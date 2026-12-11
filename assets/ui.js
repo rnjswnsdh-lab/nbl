@@ -1630,8 +1630,8 @@
       '<button type="button" class="mbtn" data-mact="zout" aria-label="축소">－</button></div>' +
       '</div>' +
       '<div class="mlegend" id="mapLegend" aria-label="범례"></div>' +
-      '</section>' +
-      '<div class="mrent' + (F.rentopen ? '' : ' hide') + '" id="mRent">' + mrentHTML() + '</div>';
+      '<div class="mrent' + (F.rentopen ? '' : ' hide') + '" id="mRent">' + mrentHTML() + '</div>' +
+      '</section>';
     html += '<aside class="mpanel" id="mapDetail" aria-label="물건 상세"></aside>';
     html += '<div class="mside-bd" id="mapBackdrop" data-mside></div>';
     html += '</div>';
@@ -1763,6 +1763,11 @@
   /* 요약 패널 — 우측 상단 */
   function vSumHTML() {
     var D = VX.demand || {}, c = vAreaCounts();
+    var areaOk = !!(VX.area && VX.area.cities && VX.area.cities.length);
+    if (!areaOk) {
+      c = { vestas: (M.all('vestas') || []).length, props: (M.all('props') || []).length,
+        dev: (M.all('dev') || []).length, mpl: (M.all('mpl') || []).length };
+    }
     var sites = c.dev + c.mpl;
     return '<div class="vsum-h"><span class="vdot"></span><b>베스타스 수요</b>' +
       '<span class="mini vsum-g">' + esc((D.scale || '약 3만 평')) + '</span>' +
@@ -1776,9 +1781,9 @@
         '<button type="button" data-mlayer="props" class="' + (MAP_LAYERS.props ? 'on' : '') + '"><i style="background:#2f6fed"></i>물류센터<b>' + n(c.props) + '</b></button>' +
         '<button type="button" data-mlayer="sites" class="' + ((MAP_LAYERS.dev || MAP_LAYERS.mpl) ? 'on' : '') + '"><i style="background:#65a30d"></i>사업지<b>' + n(sites) + '</b></button>' +
       '</div>' +
-      '<div class="vsum-n">지역 내 건수(NBL 데이터 좌표 기준) · 사업지 = 부지 ' + n(c.mpl) + ' + 개발 ' + n(c.dev) + '</div>' +
+      '<div class="vsum-n">' + (areaOk ? '지역 내 건수(NBL 데이터 좌표 기준)' : '전체 건수(좌표 기준)') + ' · 사업지 = 부지 ' + n(c.mpl) + ' + 개발 ' + n(c.dev) + '</div>' +
       '<div class="vsum-act">' +
-        '<button type="button" class="primary" data-vgo="area">수요지역 보기</button>' +
+        (areaOk ? '<button type="button" class="primary" data-vgo="area">수요지역 보기</button>' : '') +
         '<button type="button" data-vgo="list">후보 목록</button>' +
         '<button type="button" class="' + (F.zlayer ? 'on' : '') + '" data-vgo="zone">용도지역</button>' +
         '<button type="button" class="' + (SOLO.on && SOLO.key === 'vestas' ? 'on' : '') + '" data-solo="vestas">베스타스 후보만</button>' +
