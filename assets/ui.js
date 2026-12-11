@@ -1610,7 +1610,7 @@
     MAP_LAYERS.vestas = true;
     /* 수요지역은 후보 한 건의 설명장(오른쪽 400px)·목록 펼침(왼쪽 941px)과 겹치지 않게
        지도를 넓게 쓴 뒤 경계를 담습니다. 페널은 닫고 왼쪽은 기본 폭으로 돌립니다. */
-    try { if (KMAP.selected) kmapCloseDetail(); } catch (e) {}
+    try { kmapCloseDetail(); } catch (e) {}
     var sd = $('#mapSide'); if (sd) { sd.classList.remove('vmode'); sd.classList.remove('open'); }
     var mv0 = $('.mapview'); if (mv0) { mv0.classList.remove('vlist'); mv0.classList.remove('vdetail'); }
     $$('[data-vmode]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-vmode') !== 'vestas'); });
