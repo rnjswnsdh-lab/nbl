@@ -1005,8 +1005,10 @@
      기준: level 12에서 뷰포트 폭 1256px ≈ 1,100km (실측). level 1단계 = 2배. */
   function kmapLevelFor(latSpan, lngSpan) {
     var el = KMAP.el || $('#nblKMap');
-    var W = Math.max(240, (el ? el.clientWidth : 1200) - 70);
-    var H = Math.max(240, (el ? el.clientHeight : 800) - 150);
+    /* 지도 컨테이너가 아직 배치되기 전(0px)이면 창 크기로 대신 계산해 첫 화면이 엉뚱하게 당겨지지 않게 합니다. */
+    var w = el ? el.clientWidth : 0, h = el ? el.clientHeight : 0;
+    var W = w > 200 ? w - 70 : Math.max(600, window.innerWidth - 430);
+    var H = h > 200 ? h - 150 : Math.max(480, window.innerHeight - 280);
     var need = Math.max(latSpan / H, lngSpan / W);
     var lv = Math.ceil(12 + Math.log(need / 0.876) / Math.LN2);
     return Math.max(3, Math.min(13, lv));
