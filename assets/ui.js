@@ -1598,7 +1598,11 @@
     kmapUpdate();
     vAreaSync();
     var bx = vBox();
-    if (KMAP.ready && bx) kmapRegion(bx); else if (bx) mapFitBox(bx);
+    /* 목록 펼침(vmode)으로 지도 폭이 줄어든 뒤에 배율을 계산해야 네 개 시가 다 들어옵니다.
+       클래스만 바꾼 직후에는 layout 이 아직 갱신되지 않아 이전 폭으로 계산됩니다(실측). */
+    if (!bx) return;
+    var fitArea = function () { if (KMAP.ready) { kmapSize(); kmapRegion(bx); } else { mapFitBox(bx); } };
+    if (KMAP.ready) setTimeout(fitArea, 90); else fitArea();
   }
 
   /* ── 요청·회신 ───────────────────────────────────── */
