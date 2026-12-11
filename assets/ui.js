@@ -1148,7 +1148,7 @@
        타일 레이어 좌표가 어긋나 지도가 빈 배경으로 남는 현상이 있어(실측) 초기 이동을 하지 않습니다. */
     setTimeout(function () { try { KMAP.map && KMAP.map.relayout(); } catch (e) {} }, 300);
     /* 생성 후 타일 레이어가 자리 잡은 뒤에 전국으로 이동합니다(너무 이르면 타일 좌표가 어긋남). */
-    setTimeout(function () { if (KMAP.ready) kmapFit(); }, 1500);
+    setTimeout(function () { if (KMAP.ready) kmapFit(); }, 600);
     /* 컨테이너 크기가 늦게 잡히는 경우(모바일·탭 전환) 한 번 더 배치합니다. */
     [600, 1200].forEach(function (ms) { setTimeout(function () { try { KMAP.map && KMAP.map.relayout(); } catch (e) {} }, ms); });
     kakao.maps.event.addListener(KMAP.map, 'click', function () {
