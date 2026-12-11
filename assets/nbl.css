@@ -459,3 +459,78 @@ body.mapmode main{padding:0;max-width:none}
 .vt td.vad{white-space:nowrap}
 .vt td.vnm b{display:block;white-space:nowrap}
 .vt .vg .mini{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ── 2026-12-12 추가: 후보 목록 전용 보기 · 권역 임대료 · 시장/동향 · 개략 설계 ── */
+.listview{padding:18px 20px 28px}
+.lv-head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.lv-head h1{font-size:22px;margin:0}
+.lv-head h1 .mini{font-size:13px;color:var(--muted);font-weight:700;margin-left:6px}
+.lv-head .desc{margin:5px 0 0;font-size:13px;color:var(--muted)}
+.lv-head .sp{flex:1}
+.lvtbl{background:#fff;border:1px solid var(--line);border-radius:var(--radius);overflow:auto;max-height:calc(100vh - 250px)}
+.lvtbl table{width:100%;border-collapse:collapse;font-size:12.5px}
+.lvtbl thead th{position:sticky;top:0;background:#f7f9fc;border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;font-weight:800;cursor:pointer;white-space:nowrap;z-index:2}
+.lvtbl tbody td{padding:3px 8px;border-bottom:1px solid #eef1f5;height:30px;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px}
+.lvtbl tbody tr{cursor:pointer}
+.lvtbl tbody tr:hover{background:#f5f8fc}
+.lvtbl .cl-num{text-align:right;font-variant-numeric:tabular-nums}
+.lvtbl .cl-vd{white-space:normal;line-height:1.3;max-width:340px}
+.lvtbl .tk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:4px}
+.mrent{position:absolute;left:12px;top:12px;width:274px;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 22px rgba(15,35,60,.14);z-index:8;overflow:hidden}
+.mrent.hide{display:none}
+.mrent-h{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #eef1f5;background:#fbfcfd}
+.mrent-h b{font-size:12.5px}
+.mrent-h .mini{margin-left:auto}
+.mrent-x{border:0;background:#f4f6f9;color:#7b8794;width:20px;height:20px;border-radius:50%;cursor:pointer;font-size:13px;line-height:1}
+.mrent-b{max-height:198px;overflow:auto;padding:4px}
+.mrent-r{display:grid;grid-template-columns:1fr auto auto;gap:8px;width:100%;border:0;background:transparent;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:11.5px;text-align:left}
+.mrent-r:hover{background:#f2f6fb}
+.mr-r{font-weight:800;color:#12263a}
+.mr-v{color:#41556b;font-variant-numeric:tabular-nums}
+.mrent-n{padding:6px 10px;border-top:1px solid #eef1f5;font-size:10px;color:#98a4b1;line-height:1.45}
+.mchipwrap{display:inline-flex;align-items:center;gap:2px}
+.msolo{border:1px solid #d5dbe3;background:#fff;border-radius:6px;width:20px;height:24px;font-size:11px;color:#7b8794;cursor:pointer;padding:0}
+.msolo.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.mchip.solo{box-shadow:0 0 0 2px #ffe9b8 inset}
+table.mkt{width:100%;border-collapse:collapse;font-size:13px}
+table.mkt th{background:#f7f9fc;border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;font-weight:800;white-space:nowrap}
+table.mkt td{padding:8px 10px;border-bottom:1px solid #eef1f5;vertical-align:top}
+table.mkt tr.sel{background:#fff8ea}
+table.mkt tr[data-mkrow]{cursor:pointer}
+.up{color:#b91c1c;font-weight:800}
+.down{color:#1d4ed8;font-weight:800}
+.acards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.acard{border:1px solid var(--line);border-radius:10px;padding:12px 13px;background:#fff}
+.ac-t{font-weight:800;font-size:14px;line-height:1.4}
+.ac-t a{color:#12263a;text-decoration:none}
+.ac-t a:hover{text-decoration:underline}
+.ac-m{font-size:11.5px;color:#7b8794;margin-top:4px}
+.ac-s{font-size:12.5px;color:#41556b;line-height:1.55;margin-top:6px}
+.ac-f{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:11.5px}
+.ac-f a{color:var(--blue);font-weight:700;text-decoration:none}
+.rvwrap{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:start}
+.rvlist{background:#fff;border:1px solid var(--line);border-radius:var(--radius);max-height:calc(100vh - 190px);overflow:auto}
+.rvrow{display:grid;grid-template-columns:44px 1fr;gap:4px 8px;width:100%;border:0;background:transparent;padding:9px 10px;border-bottom:1px solid #eef1f5;text-align:left;cursor:pointer}
+.rvrow:hover{background:#f5f8fc}
+.rvrow.sel{background:#fff8ea}
+.rv-no{display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:11px;border-radius:6px;height:20px;width:40px}
+.rv-m b{display:block;font-size:12.5px;line-height:1.35}
+.rv-g{grid-column:2;font-size:10.5px;color:#98a4b1}
+@media (max-width:1080px){ .rvwrap{grid-template-columns:1fr} .rvlist{max-height:none} }
+@media (max-width:760px){
+  .lvtbl .cl-addr,.lvtbl .cl-opt{display:none}
+  .lvtbl table{font-size:11.5px}
+  .lvtbl tbody td{max-width:130px}
+  .mrent{left:8px;right:8px;top:54px;width:auto}
+  .mrent-b{max-height:150px}
+  .listView,.listview{padding:12px 12px 20px}
+}
+@media (max-width:760px){
+  .lvtbl table{table-layout:fixed;width:100%}
+  .lvtbl thead th,.lvtbl tbody td{padding:3px 3px;font-size:10.5px}
+  .lvtbl th.cl-no,.lvtbl td.cl-no{width:38px}
+  .lvtbl th.cl-reg,.lvtbl td.cl-reg{width:38px}
+  .lvtbl th.cl-num,.lvtbl td.cl-num{width:46px}
+  .lvtbl .cl-vd{max-width:none;white-space:normal;font-size:10px;line-height:1.2}
+  .lvtbl tbody td{max-width:none}
+}

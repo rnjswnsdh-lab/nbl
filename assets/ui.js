@@ -9,7 +9,8 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var view = $('#view');
-  var F = { q: '', region: '', sector: '', stage: '', temp: '', mine: false, sort: 'updated', tab: '', vmode: '', zlayer: false, varea: false };
+  var F = { q: '', region: '', sector: '', stage: '', temp: '', mine: false, sort: 'updated', tab: '', vmode: '', zlayer: false, varea: false,
+    lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mkregion: '', rv: '', rentopen: true };
 
   function n(v) { var x = Number(v); return isFinite(x) ? x.toLocaleString('ko-KR') : (v || ''); }
   function shortScale(x) {
@@ -45,24 +46,28 @@
   /* ── 탭 ───────────────────────────────────────────── */
   function counts() {
     return {
-      shippers: M.all('shippers').length,
+      shippers: M.all('shippers').filter(isCuratedShipper).length,
+      shippers_all: M.all('shippers').length,
       tr: M.all('tr').length + M.all('buys').length,
       lm: M.all('lm').length,
       lease: M.all('lease').length,
       props: M.all('props').length,
       dev: M.all('dev').length,
       mpl: M.all('mpl').length,
-      req: M.requests().length
+      req: M.requests().length,
+      review: ((window.NBL_REVIEW || {}).candidates || []).length
     };
   }
   var NAV = [
     { id: 'home', label: '홈', hash: '#home' },
-    { id: 'shippers', label: '화주 고객', hash: '#shippers', cnt: 'shippers' },
+    { id: 'shippers', label: '물류 화주', hash: '#shippers', cnt: 'shippers' },
     { id: 'tr', label: 'TR·매입 수요', hash: '#tr', cnt: 'tr' },
     { id: 'lm', label: '물류 물건(LM)', hash: '#lm', cnt: 'props' },
     { id: 'dev', label: '개발·인허가', hash: '#dev', cnt: 'dev' },
     { id: 'mpl', label: '물류 가능 부지', hash: '#mpl', cnt: 'mpl' },
     { id: 'map', label: '지도', hash: '#map' },
+    { id: 'market', label: '시장·동향', hash: '#market' },
+    { id: 'review', label: '개략 설계', hash: '#review', cnt: 'review' },
     { id: 'requests', label: '요청·회신', hash: '#requests', cnt: 'req' },
     { id: 'ops', label: '운영', hash: '#ops' }
   ];
@@ -151,7 +156,7 @@
 
     var html = head('홈', '물류 TFT 운영 현황 — 화주·TR·물건·부지가 한 벌의 데이터로 이어집니다.');
     html += '<div class="kpis">' +
-      kpi('화주 고객', n(M.all('shippers').filter(isCuratedShipper).length), '리멤버 명함 ' + n(c.shippers - M.all('shippers').filter(isCuratedShipper).length) + ' 별도', 'gold') +
+      kpi('물류 화주', n(M.all('shippers').filter(isCuratedShipper).length), '리멤버 명함 ' + n(c.shippers_all - c.shippers) + ' 별도', 'gold') +
       kpi('TR·매입 수요', n(c.tr), '접수 ' + n(M.all('tr').length) + ' · 매입 ' + n(M.all('buys').length), 'blue') +
       kpi('물류 물건', n(c.props), 'LM ' + n(c.lm) + ' · 임대 리스팅 ' + n(c.lease), 'green') +
       kpi('개발·인허가', n(c.dev), '착공 전 · 공사중', 'amber') +
@@ -227,7 +232,7 @@
       return matches([x.company, x.industry, x.region, x.expansion, x.role].join(' '));
     });
     list = sortByUpdated(list);
-    var html = head('화주 고객', '화주별 업종·권역·사용 센터·확장 계획. 담당과 최근 활동으로 관리 상태를 봅니다.',
+    var html = head('물류 화주', '물류 화주(창고·물류센터를 쓰는 유통·이커머스·3PL·제조 물류)만 모았습니다. 오피스·사옥 화주는 NBL 범위가 아니어서 넣지 않습니다.',
       '<button class="btn primary" data-new="shippers">＋ 화주 등록</button>');
     html += '<div class="tools">' + searchBar('회사·업종·확장 권역 검색') +
       '<select id="region"><option value="">전체 권역</option>' + opts(regions, F.region) + '</select>' +
@@ -264,7 +269,7 @@
       return matches([x.no, x.title, x.company, x.region, x.memo, x.sector].join(' '));
     });
     list = sortByUpdated(list);
-    var html = head('TR · 매입 수요', '임차 니즈(TR)와 매입 수요. 각 건에서 외부 요청서를 만들고 회신을 기록합니다.',
+    var html = head('TR · 매입 수요', '물류센터 임차(TR)·매입 수요만 표시합니다. 오피스·리테일·데이터센터 등 비물류 자산 수요는 NBL에서 제외했습니다.',
       '<button class="btn primary" data-new="tr">＋ TR 등록</button>');
     html += '<div class="tools">' + searchBar('접수번호·고객사·권역 검색') +
       '<button class="chip ' + (tab === 'tr' ? 'on' : '') + '" data-trtab="tr">임차 ' + n(trs.length) + '</button>' +
@@ -431,6 +436,38 @@
      카카오 JS 키의 Web 플랫폼 도메인 제한으로 SDK가 막히면 도형(SVG) 지도로 대체하고
      화면 상단에 실패 사유를 그대로 표시합니다 — 조용히 넘어가지 않습니다. */
   var MAP_LAYERS = { vestas: true, props: true, sites: true, tr: true, dev: false, mpl: false };
+  /* 솔로(이것만 보기) — 끄기 전 상태를 기억해 두었다가 되돌립니다. */
+  var SOLO = { on: false, key: '', prev: null };
+  function soloLayer(k) {
+    if (SOLO.on && SOLO.key === k) {
+      if (SOLO.prev) { for (var p in MAP_LAYERS) MAP_LAYERS[p] = !!SOLO.prev[p]; }
+      SOLO.on = false; SOLO.key = ''; SOLO.prev = null;
+    } else {
+      SOLO.prev = {}; for (var a in MAP_LAYERS) SOLO.prev[a] = MAP_LAYERS[a];
+      SOLO.on = true; SOLO.key = k;
+      for (var b in MAP_LAYERS) MAP_LAYERS[b] = (b === k);
+    }
+    F.mregion = '';
+    kmapUpdate();
+    setTimeout(function () { if (KMAP.ready && MAP_LAYERS[k]) kmapFit(); }, 30);
+    toast(SOLO.on ? '다른 레이어를 끄고 이것만 봅니다.' : '레이어를 이전 상태로 되돌렸습니다.');
+  }
+  function mrentHTML() {
+    var latest = MK.latest || { rows: [] }, meta = MK.meta || {};
+    var h = '<div class="mrent-h"><b>권역 평당 임대료</b><span class="mini">만원/평·월</span>' +
+      '<button type="button" class="mrent-x" data-rentx="1" aria-label="접기">–</button></div><div class="mrent-b">';
+    (MK.regions || []).forEach(function (r) {
+      var a = mkFind(latest, r.name, '상온'), b = mkFind(latest, r.name, '저온');
+      var av = (a && a.n >= 2) ? a.rent_avg.toFixed(1) : null;
+      var bv = (b && b.n >= 2) ? b.rent_avg.toFixed(1) : null;
+      h += '<button type="button" class="mrent-r" data-mrent="' + esc(r.name) + '">' +
+        '<span class="mr-r">' + esc(r.name) + '</span>' +
+        '<span class="mr-v">' + (av ? '상온 ' + av : '상온 —') + '</span>' +
+        '<span class="mr-v">' + (bv ? '저온 ' + bv : '저온 —') + '</span></button>';
+    });
+    h += '</div><div class="mrent-n">기준 ' + esc(meta.asof || '') + ' · NBL 임대 리스팅 집계 · 표본 2건 미만은 —</div>';
+    return h;
+  }
   var MAP_W = 1000, MAP_H = 1180, MAP_KMAX = 10;
   var VIEW = {
     k: 1, tx: 0, ty: 0, svg: null, g: null, pins: [], labels: null,
@@ -439,7 +476,7 @@
   };
   /* 레이어 정의 — 색은 기존 SVG 지도 범례와 같게 유지합니다. */
   var KLAYER = [
-    { k: 'vestas', n: '베스타스 임차 후보', c: '#b08d3f' },
+    { k: 'vestas', n: '베스타스 3트랙 후보', c: '#b08d3f' },
     { k: 'props', n: '물류 물건', c: '#2f6fed' },
     { k: 'sites', n: '화주 사용센터', c: '#f97316' },
     { k: 'tr', n: 'TR 수요', c: '#0ea5e9' },
@@ -840,7 +877,11 @@
     if (sub) {
       var counts = kmapCounts(), total = 0;
       KLAYER.forEach(function (L) { if (MAP_LAYERS[L.k]) total += counts[L.k]; });
-      sub.textContent = items.length < total ? '전체 ' + n(total) + '건 중 ' + n(items.length) + '건' : '지도 표시 · 중첩은 숫자';
+      if (SOLO.on && KLAYER_OF[SOLO.key]) {
+        sub.textContent = KLAYER_OF[SOLO.key].n + ' ' + n(counts[SOLO.key] || 0) + '건만 표시 (다른 레이어 ' + n(KLAYER.reduce(function (a, L) { return a + (L.k === SOLO.key ? 0 : counts[L.k]); }, 0)) + '건 꺼짐)';
+      } else {
+        sub.textContent = items.length < total ? '전체 ' + n(total) + '건 중 ' + n(items.length) + '건' : '지도 표시 · 중첩은 숫자';
+      }
     }
   }
   function kmapMarkerImage(color, count, sel) {
@@ -1238,11 +1279,309 @@
     var L = KLAYER_OF[k] || { n: label, c: '#2f6fed' };
     var on = MAP_LAYERS[k];
     var c = kmapCounts()[k] || 0;
-    return '<button type="button" class="mchip' + (on ? ' on' : '') + '" data-layer="' + k + '" aria-pressed="' + on + '">' +
+    return '<span class="mchipwrap">' +
+      '<button type="button" class="mchip' + (on ? ' on' : '') + (SOLO.on && SOLO.key === k ? ' solo' : '') + '" data-layer="' + k + '" aria-pressed="' + on + '">' +
       '<span class="dot" style="background:' + (on ? L.c : '#b9c3cf') + '"></span>' +
-      '<span class="nm">' + (label || L.n) + '</span><span class="cnt">' + n(c) + '</span></button>';
+      '<span class="nm">' + (label || L.n) + '</span><span class="cnt"' + (SOLO.on && SOLO.key !== k ? ' style="opacity:.45"' : '') + '>' + n(c) + '</span></button>' +
+      '<button type="button" class="msolo' + (SOLO.on && SOLO.key === k ? ' on' : '') + '" data-mlayersolo="' + k + '" title="' + (label || L.n) + '만 보기(다른 레이어 끔)" aria-label="' + (label || L.n) + '만 보기">⊙</button></span>';
   }
+  /* ── 시장·동향 · 개략 설계 데이터 ─────────────────── */
+  var MK = window.NBL_MARKET || { meta: {}, regions: [], latest: { rows: [] }, prev: null, reference: null, cap_assets: [] };
+  var ARTS = window.NBL_ARTICLES || { meta: {}, items: [] };
+  var RV = window.NBL_REVIEW || { candidates: [], history: [] };
+  function mkRows(snap) { return (snap && snap.rows) || []; }
+  function mkFind(snap, region, temp) {
+    var rows = mkRows(snap);
+    for (var i = 0; i < rows.length; i++) if (rows[i].region === region && rows[i].temp === temp) return rows[i];
+    return null;
+  }
+  function mkVal(r) { return r ? (r.rent_avg != null ? r.rent_avg : null) : null; }
+  function mkDelta(region, temp) {
+    var a = mkVal(mkFind(MK.latest, region, temp)), b = mkVal(mkFind(MK.prev, region, temp));
+    if (a == null || b == null) return '';
+    var d = a - b;
+    if (Math.abs(d) < 0.05) return '<span class="mini">보합</span>';
+    return '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲' : '▼') + Math.abs(d).toFixed(1) + '</span>';
+  }
+  function mkRange(r) {
+    if (!r) return '—';
+    if (r.n < 2) return '<span class="tag warn">표본 부족</span>';
+    return '<b>' + r.rent_avg.toFixed(1) + '</b><span class="mini"> (' + r.rent_low.toFixed(1) + '~' + r.rent_high.toFixed(1) + ' · n=' + r.n + ')</span>';
+  }
+  function refLast(key, k) {
+    var ref = (MK.reference && MK.reference.series) || {};
+    var s = ref[key]; if (!s) return null;
+    var idx = (s.keys || []).indexOf(k);
+    if (idx < 0) return null;
+    var vals = s.values[idx] || [];
+    for (var i = vals.length - 1; i >= 0; i--) if (vals[i] != null) return { v: vals[i], label: s.labels[i], meta: s };
+    return null;
+  }
+  function srcLine(meta) {
+    if (!meta) return '';
+    return '<div class="mk-src">' + esc(meta.src || '') + ' · 기준 ' + esc(meta.asOf || '') + ' · ' + esc(meta.grade || '') + '</div>';
+  }
+  function viewMarket() {
+    var meta = MK.meta || {};
+    var latest = MK.latest || { rows: [] };
+    var nat = mkFind(latest, '전국', '전체');
+    var h = head('시장·동향', '권역별 평당 월 임대료를 NBL 임대 리스팅으로 매일 집계하고, 공개 출처가 있는 참고 지표(임대료·공실률·캡레이트)와 물류 보도를 함께 봅니다. 값마다 출처·기준 시점·등급을 붙였습니다.',
+      '<span class="asof">임대료 기준 ' + esc(meta.asof || '') + ' ' + esc((meta.built || '').slice(11)) + ' · 자동 갱신 매일 06:15</span>');
+
+    /* 1) 참고 지표(Rsquare 물류 DB) */
+    var rRent = (MK.reference && MK.reference.series && MK.reference.series.rent) || null;
+    var cards = '';
+    [['상온', '평당 임대료'], ['저온', '평당 임대료']].forEach(function (t) {
+      var x = refLast('rent', t[0]);
+      cards += kpi(t[0] + ' ' + t[1], x ? x.v.toFixed(2) + '<small>만원/평</small>' : '미확인', x ? 'Rsquare ' + esc(x.label) : '출처 확인 중', t[0] === '상온' ? 'gold' : 'blue');
+    });
+    [['상온', '공실률'], ['저온', '공실률']].forEach(function (t) {
+      var x = refLast('vac', t[0]);
+      cards += kpi(t[0] + ' ' + t[1], x ? x.v.toFixed(1) + '<small>%</small>' : '미확인', x ? 'Rsquare ' + esc(x.label) : '출처 확인 중', 'green');
+    });
+    ['수도권', '전국'].forEach(function (r) {
+      var x = refLast('cap', r);
+      cards += kpi('캡레이트 ' + r, x ? x.v.toFixed(2) + '<small>%</small>' : '미확인', x ? 'Rsquare ' + esc(x.label) : '출처 확인 중', 'amber');
+    });
+    h += '<div class="kpis">' + cards + '</div>';
+    h += '<div class="panel"><header><h2>참고 지표 — 물류센터 시장</h2><span class="sp"></span><span class="muted">공개 출처 값만 · 추정치를 넣지 않았습니다</span></header><div class="body">' +
+      '<div class="mini" style="line-height:1.8">출처: ' + esc((MK.reference && MK.reference.meta && MK.reference.meta.source) || 'Rsquare 물류 DB') +
+      (rRent ? ' · 기준 ' + esc(rRent.asOf) + ' · ' + esc(rRent.grade) : '') +
+      '<br>임대료는 상온·저온 평균, 공실률은 수도권 대형 센터 기준 원본 값입니다. 기준 시점 이후 변동은 반영되지 않았습니다.</div></div></div>';
+
+    /* 2) 권역별 임대료 (NBL 리스팅 집계, 스냅샷 이력) */
+    h += '<div class="panel"><header><h2>권역별 평당 월 임대료</h2><span class="sp"></span><span class="muted">' + esc(latest.asof || '') + ' 집계 · 직전 스냅샷 ' + esc(meta.prev_asof || '없음') + ' · 스냅샷 ' + n(meta.history_count || 1) + '회 누적</span></header>';
+    h += '<div class="tbl-wrap"><table class="mkt"><thead><tr><th>권역</th><th>상온</th><th>저온</th><th>전체(온도 미구분 포함)</th><th>직전 대비</th></tr></thead><tbody>';
+    (MK.regions || []).forEach(function (r) {
+      var a = mkFind(latest, r.name, '상온'), b = mkFind(latest, r.name, '저온'), c = mkFind(latest, r.name, '전체');
+      h += '<tr data-mkrow="' + esc(r.name) + '" class="' + (F.mkregion === r.name ? 'sel' : '') + '"><td class="c-name">' + esc(r.name) + '</td>' +
+        '<td>' + mkRange(a) + '</td><td>' + mkRange(b) + '</td><td>' + mkRange(c) + '</td>' +
+        '<td>' + (mkDelta(r.name, '상온') || '<span class="mini">—</span>') + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    h += '<div class="body mini" style="line-height:1.8;border-top:1px solid var(--line)">전국 전체 ' + (nat ? '<b>' + nat.rent_avg.toFixed(1) + '만원/평</b> (n=' + nat.n + ')' : '—') +
+      ' · ' + esc((meta.method || '')) + '<br>' + esc((meta.excluded && meta.excluded.rule) || '') + ' (' + n((meta.excluded && meta.excluded.count) || 0) + '건 제외)' +
+      '<br>' + esc(meta.refresh_note || '') + '</div>';
+    h += '</div>';
+
+    /* 3) 캡레이트 — 출처 있는 값만 */
+    h += '<div class="panel"><header><h2>캡레이트</h2><span class="sp"></span><span class="muted">공개 출처 있는 값만 · 권역 평균은 3건 이상일 때만</span></header><div class="body">';
+    h += '<div class="mini">권역 평균 캡레이트는 표본 3건 이상일 때만 내도록 했습니다. 지금은 자산별 공개 값 ' + n((MK.cap_assets || []).length) + '건과 Rsquare 수도권·전국 통계만 있습니다.</div>';
+    if ((MK.cap_assets || []).length) {
+      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>자산</th><th>캡레이트</th><th>기준 시점</th><th>등급</th><th>출처</th></tr></thead><tbody>';
+      MK.cap_assets.forEach(function (a) {
+        h += '<tr><td class="c-name">' + esc(a.name) + '<span class="sub">' + esc(a.region || '') + '</span></td>' +
+          '<td>' + (a.cap != null ? '<b>' + a.cap.toFixed(1) + '%</b>' : esc(a.cap_text || '미확인')) + (a.cap_at_purchase ? '<span class="mini"> (매입시점 ' + a.cap_at_purchase + '%)</span>' : '') + '</td>' +
+          '<td class="mini">' + esc(a.asof || '') + '</td><td class="mini">' + esc(a.grade || '') + '</td><td class="mini">' + esc(a.src || '') + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    }
+    h += '</div></div>';
+
+    /* 4) 물류 아티클 — 최신순 + 월별 아카이브 */
+    var months = (ARTS.meta && ARTS.meta.months) || [];
+    var items = (ARTS.items || []).filter(function (a) { return !F.mkmonth || (a.published_at || '').slice(0, 7) === F.mkmonth; });
+    h += '<div class="panel"><header><h2>물류 보도</h2><span class="sp"></span><span class="muted">누적 ' + n((ARTS.items || []).length) + '건 · ' + esc((ARTS.meta && ARTS.meta.updated_at) || '') + ' 수집</span></header><div class="body">';
+    h += '<div class="tools" style="margin-bottom:10px"><button class="chip ' + (!F.mkmonth ? 'on' : '') + '" data-mkmonth="">전체</button>' +
+      months.map(function (m) { return '<button class="chip ' + (F.mkmonth === m ? 'on' : '') + '" data-mkmonth="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div>';
+    if (!items.length) {
+      h += '<p class="empty-inline">해당 월 수집분이 없습니다. 수집은 append 방식이라 과거 기사도 계속 남습니다.</p>';
+    } else {
+      h += '<div class="acards">';
+      items.forEach(function (a) {
+        h += '<article class="acard"><div class="ac-t"><a href="' + esc(a.url || '#') + '" target="_blank" rel="noopener noreferrer">' + esc(a.title) + '</a></div>' +
+          '<div class="ac-m">' + esc(a.publisher || '') + ' · ' + esc(a.published_at || '') +
+          ((a.tags || []).length ? ' ' + a.tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join(' ') : '') + '</div>' +
+          (a.summary ? '<div class="ac-s">' + esc(a.summary).replace(/\n/g, '<br>') + '</div>' : '<div class="ac-s mini">요약 없음 — 제목·출처·원문 링크만 수집</div>') +
+          '<div class="ac-f"><a href="' + esc(a.url || '#') + '" target="_blank" rel="noopener noreferrer">원문 열기 →</a>' + (a.collected_at ? '<span class="mini">수집 ' + esc(a.collected_at) + '</span>' : '') + '</div></article>';
+      });
+      h += '</div>';
+      if (items.length < 10) h += '<p class="empty-inline">수집 중 — 확인된 기사가 10건 미만입니다.</p>';
+    }
+    h += '</div></div>';
+    return h;
+  }
+
+  /* ── 개략 설계 ────────────────────────────────────── */
+  function rvCand(no) {
+    var list = RV.candidates || [];
+    var hit = list.filter(function (c) { return String(c.no) === String(no); })[0];
+    return hit || list[0] || null;
+  }
+  function rvList() {
+    var list = RV.candidates || [];
+    var html = '<div class="rvlist">';
+    if (!list.length) {
+      html += '<p class="empty-inline">후보 데이터가 아직 연결되지 않았습니다. <code>work/nbl_sync/pull_review.py --from &lt;후보 JSON&gt;</code> 로 적재하면 이 목록에 붙습니다.</p>';
+    }
+    list.forEach(function (c) {
+      var ms = c.mass_study || {};
+      html += '<button type="button" class="rvrow' + (String(F.rv || (list[0] || {}).no) === String(c.no) ? ' sel' : '') + '" data-rv="' + esc(c.no) + '">' +
+        '<span class="rv-no" style="background:' + trackColor(c.track) + '">' + esc(c.no) + '</span>' +
+        '<span class="rv-m"><b>' + esc(c.name) + '</b><span class="mini">' + esc(c.region || '') + ' · 대지 ' + (c.land_py ? n(c.land_py) + '평' : '미확인') + ' · 연면적 ' + (c.gfa_py ? n(c.gfa_py) + '평' : '미확인') + '</span></span>' +
+        '<span class="rv-g">' + esc(ms.grade || '산출불가') + '</span></button>';
+    });
+    return html + '</div>';
+  }
+  function viewReview() {
+    var c = rvCand(F.rv);
+    var h = head('개략 설계', '후보별 3만 평 달성 매스(필요 대지·건축면적·층수·증축분)와 용도지역·인허가 검토, 확인 이력을 봅니다. 사업성 수치는 넣지 않습니다.',
+      '<span class="asof">후보 ' + n((RV.candidates || []).length) + '건 · 기준 ' + esc((RV.meta && RV.meta.updated_at) || '') + '</span>');
+    h += '<div class="rvwrap"><div class="rvcol-l">' + rvList() + '</div><div class="rvcol-r">';
+    if (!c) {
+      h += '<div class="panel"><div class="body empty-inline">후보 JSON이 적재되면 이 자리에 개략설계 패널이 열립니다.</div></div>';
+    } else {
+      var ms = c.mass_study || {}, z = c.zone || {};
+      h += '<div class="panel"><header><h2>' + esc(c.no) + ' · ' + esc(c.name) + '</h2><span class="sp"></span>' +
+        '<span class="tag" style="background:' + trackColor(c.track) + ';color:#fff">' + esc(trackName(c.track)) + '</span></header><div class="body">';
+      h += '<div class="mini" style="line-height:1.8">' + esc(c.address || '') + '<br>대지 ' + (c.land_py ? n(c.land_py) + '평' : '미확인') + ' · 연면적 ' + (c.gfa_py ? n(c.gfa_py) + '평' : '미확인') +
+        (c.existing_py ? ' · 기존 ' + n(c.existing_py) + '평' : '') + ' · ' + esc(c.status || '') + '</div>';
+      var rows = [];
+      if (ms.existing_py) rows.push({ k: '기존', v: +ms.existing_py, c: '#94a3b8', t: n(ms.existing_py) + '평' });
+      if (ms.expand_py) rows.push({ k: '증축분', v: +ms.expand_py, c: '#0f766e', t: n(ms.expand_py) + '평' });
+      if (ms.cap_gfa_py) rows.push({ k: '용적 상한', v: +ms.cap_gfa_py, c: '#b08d3f', t: n(ms.cap_gfa_py) + '평' });
+      if (ms.footprint_py) rows.push({ k: '건축면적', v: +ms.footprint_py, c: '#2f6fed', t: n(ms.footprint_py) + '평' });
+      h += '<div class="sectitle">개략설계 매스 <span class="mini">목표 3만 평(30,000평)</span></div>';
+      h += rows.length ? vBar(rows) : '<p class="empty-inline">매스 값이 없어 산출불가입니다.</p>';
+      h += '<div class="vkv">';
+      function row(k, v) { if (v) h += '<div class="vr2"><span>' + k + '</span><b>' + esc(v) + '</b></div>'; }
+      row('목표 연면적', n(ms.target_py || 30000) + '평');
+      row('필요 대지면적', ms.land_py ? n(ms.land_py) + '평' : (ms.need_land_py ? n(ms.need_land_py) + '평' : '산출불가'));
+      row('건축면적', ms.footprint_py ? n(ms.footprint_py) + '평' : '산출불가');
+      row('층수', ms.floors ? String(ms.floors) + '층' : '산출불가');
+      row('건폐·용적', ms.bcr ? '건폐 ' + ms.bcr + '% · 용적 ' + ms.far + '%' : '');
+      row('3만 평 대비', ms.short_py != null ? (+ms.short_py > 0 ? '미달 ' + n(Math.abs(+ms.short_py)) + '평' : '충족 ' + n(Math.abs(+ms.short_py)) + '평') : (c.verdict || ''));
+      row('등급', ms.grade || '산출불가');
+      h += '</div>';
+      if (ms.note) h += '<p class="vnote">' + esc(ms.note) + '</p>';
+      if (ms.src) h += '<p class="vnote">출처: ' + esc(ms.src) + '</p>';
+      h += '</div></div>';
+
+      h += '<div class="panel"><header><h2>설계·인허가 검토</h2></header><div class="body"><div class="vkv">';
+      function row2(k, v) { if (v) h += '<div class="vr2"><span>' + k + '</span><b>' + esc(v) + '</b></div>'; }
+      row2('용도지역', z.use_zone || z.zone || '미확인');
+      row2('지구·지정 규제', (z.restrictions || []).join(' · ') || z.district || '');
+      row2('인허가 단계', z.permit_stage || c.status || '');
+      row2('확인 등급', z.grade || '');
+      row2('확인처', z.checked_by || z.src || '');
+      row2('확인일', z.checked_at || z.asof || c.asof || '');
+      h += '</div>';
+      if (z.permit_note) h += '<p class="vnote">' + esc(z.permit_note) + '</p>';
+      if (c.note) h += '<p class="vnote">' + esc(c.note) + '</p>';
+      h += '</div></div>';
+
+      var hist = (RV.history || []).filter(function (x) { return String(x.id) === String(c.id || c.no); });
+      h += '<div class="panel"><header><h2>검토 이력</h2><span class="sp"></span><span class="muted">' + n(hist.length) + '건</span></header><div class="body">';
+      if (!hist.length) h += '<p class="empty-inline">아직 기록이 없습니다. 후보 JSON을 다시 적재하면 변경 사항이 여기에 쌓입니다.</p>';
+      else h += '<ul class="timeline">' + hist.slice().reverse().map(function (x) {
+        return '<li><b>' + esc(x.at) + ' · ' + esc(x.by || '') + '</b>' + esc(x.change) + '</li>';
+      }).join('') + '</ul>';
+      h += '</div></div>';
+    }
+    h += '</div></div>';
+    return h;
+  }
+
+  /* ── 후보 목록 전용 보기(표 모드) ──────────────────── */
+  function candSortVal(x, k) {
+    if (k === 'land_py' || k === 'gfa_py' || k === 'existing_py') return +(x[k] || 0);
+    return String(x[k] == null ? '' : x[k]);
+  }
+  function candRows() {
+    var out = (VITEMS || []).slice();
+    var q = String(F.mq || '').trim().toLowerCase();
+    out = out.filter(function (x) {
+      if (F.ltrack && String(x.track || '') !== F.ltrack) return false;
+      if (F.lregion && String(x.region || '') !== F.lregion) return false;
+      if (F.lverdict) {
+        var v = String(x.verdict || '');
+        if (F.lverdict === '충족' && !/^충족/.test(v)) return false;
+        if (F.lverdict === '조건부' && !/^조건부/.test(v)) return false;
+        if (F.lverdict === '미달' && !/^미달/.test(v)) return false;
+        if (F.lverdict === '산출불가' && !/산출불가/.test(v)) return false;
+      }
+      if (q) { var hay = [x.no, x.name, x.address, x.region, x.owner, x.verdict, x.track].join(' ').toLowerCase(); if (hay.indexOf(q) < 0) return false; }
+      return true;
+    });
+    var key = F.lsort, dir = F.ldir || 1;
+    out.sort(function (a, b) {
+      var A = candSortVal(a, key), B = candSortVal(b, key);
+      if (A === B) return 0;
+      return (A > B ? 1 : -1) * dir;
+    });
+    return out;
+  }
+  function candListHTML() {
+    var all = candRows();
+    var per = 100, pages = Math.max(1, Math.ceil(all.length / per));
+    if (F.lpage > pages) F.lpage = 1;
+    var page = Math.min(Math.max(1, F.lpage || 1), pages);
+    var rows = all.slice((page - 1) * per, page * per);
+    var regions = {}; (VITEMS || []).forEach(function (x) { if (x.region) regions[x.region] = 1; });
+    var h = '<div class="listview">';
+    h += '<div class="lv-head"><div><h1>후보 목록 <span class="mini">' + n(all.length) + ' / ' + n((VITEMS || []).length) + '건</span></h1>' +
+      '<p class="desc">3트랙(A 신축부지 · B 리모델링·증축 · D 운용사 보유) 후보를 표로만 봅니다. 행을 누르면 지도 설명장이 열립니다.</p></div>' +
+      '<span class="sp"></span>' +
+      '<button class="chip ' + (F.lcond ? 'on' : '') + '" data-lcond="1">조건 보기</button>' +
+      '<button class="btn primary" data-lmode="1">지도 보기</button></div>';
+    h += '<div class="tools">' +
+      '<input type="search" id="lq" placeholder="번호·명칭·소재지 검색" value="' + esc(F.mq || '') + '">' +
+      '<button class="chip ' + (!F.ltrack ? 'on' : '') + '" data-ltrack="">전체</button>' +
+      TRACKS.map(function (t) { return '<button class="chip ' + (F.ltrack === t.k ? 'on' : '') + '" data-ltrack="' + t.k + '">' + esc(t.n) + '</button>'; }).join('') +
+      '<select id="lregion"><option value="">전체 권역</option>' + Object.keys(regions).sort().map(function (r) {
+        return '<option value="' + esc(r) + '"' + (F.lregion === r ? ' selected' : '') + '>' + esc(r) + '</option>';
+      }).join('') + '</select>' +
+      '<select id="lverdict"><option value="">판정 전체</option>' + ['충족', '조건부', '미달', '산출불가'].map(function (v) {
+        return '<option value="' + v + '"' + (F.lverdict === v ? ' selected' : '') + '>' + v + '</option>';
+      }).join('') + '</select>' +
+      '<span class="sp"></span><span class="mini">' + n(page) + ' / ' + n(pages) + '쪽 · ' + n(per) + '행씩</span></div>';
+    var cols = [['no', '번호', 'cl-no'], ['name', '명칭', 'cl-name'], ['region', '권역', 'cl-reg'], ['address', '소재지', 'cl-addr'],
+      ['land_py', '대지(평)', 'cl-num'], ['gfa_py', '연면적(평)', 'cl-num'], ['verdict', '3만 평 달성 방식', 'cl-vd']];
+    var opt = [['zone_use', '용도지역'], ['bcr_far', '건폐/용적'], ['rent', '임대료(평당 월)'], ['mgmt', '관리비'], ['deposit', '보증금'], ['term', '임대기간'],
+      ['owner', '소유/임대인'], ['grade', '등급'], ['asof', '기준일'], ['source', '출처'], ['memo', '비고']];
+    h += '<div class="lvtbl"><table><thead><tr>';
+    cols.forEach(function (c) { h += '<th class="' + c[2] + '" data-lsort="' + c[0] + '">' + c[1] + (F.lsort === c[0] ? (F.ldir > 0 ? ' ▲' : ' ▼') : '') + '</th>'; });
+    if (F.lcond) opt.forEach(function (c) { h += '<th class="cl-opt">' + c[1] + '</th>'; });
+    h += '</tr></thead><tbody>';
+    if (!rows.length) h += '<tr><td colspan="' + (cols.length + (F.lcond ? opt.length : 0)) + '" class="empty">조건에 맞는 후보가 없습니다.</td></tr>';
+    rows.forEach(function (x) {
+      var ms = massOf(x), z = x.zone || {};
+      h += '<tr data-lopen="' + esc(x.no) + '">' +
+        '<td class="cl-no"><b>' + esc(x.no) + '</b></td>' +
+        '<td class="cl-name">' + esc(x.name) + ' <span class="tk" style="background:' + trackColor(x.track) + '"></span></td>' +
+        '<td class="cl-reg">' + esc(x.region || '') + '</td>' +
+        '<td class="cl-addr mini">' + esc(x.address || '') + '</td>' +
+        '<td class="cl-num">' + (x.land_py ? n(x.land_py) : '—') + '</td>' +
+        '<td class="cl-num">' + (x.gfa_py ? n(x.gfa_py) : '—') + '</td>' +
+        '<td class="cl-vd mini">' + esc(x.verdict || '—') + '</td>';
+      if (F.lcond) {
+        h += '<td class="cl-opt mini">' + esc(z.use_zone || z.zone || '—') + '</td>' +
+          '<td class="cl-opt mini">' + (ms.bcr ? '건폐 ' + ms.bcr + ' / 용적 ' + ms.far : '—') + '</td>' +
+          '<td class="cl-opt mini">' + esc(x.rent || '—') + '</td>' +
+          '<td class="cl-opt mini">' + esc(x.mgmt || '—') + '</td>' +
+          '<td class="cl-opt mini">' + esc(x.deposit || '—') + '</td>' +
+          '<td class="cl-opt mini">' + esc(x.term || '—') + '</td>' +
+          '<td class="cl-opt mini">' + esc(x.owner || x.landlord || '—') + '</td>' +
+          '<td class="cl-opt mini">' + esc(x.grade || ms.grade || '—') + '</td>' +
+          '<td class="cl-opt mini">' + esc(x.asof || '') + '</td>' +
+          '<td class="cl-opt mini">' + esc(String(x.source || ms.src || '').slice(0, 70)) + '</td>' +
+          '<td class="cl-opt mini">' + esc(String(x.note || '').slice(0, 90)) + '</td>';
+      }
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+    if (pages > 1) {
+      h += '<div class="tools"><button class="chip" data-lpage="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>‹ 이전</button>' +
+        '<span class="mini">' + n(page) + ' / ' + n(pages) + '</span>' +
+        '<button class="chip" data-lpage="' + (page + 1) + '"' + (page >= pages ? ' disabled' : '') + '>다음 ›</button></div>';
+    }
+    h += '<div class="mini" style="margin-top:8px">조건 열(용도지역·건폐/용적·임대료·소유/임대인·등급·기준일·출처)은 기본으로 숨겨 두고, <b>조건 보기</b>를 켜면 함께 보입니다. 사업성 지표는 넣지 않습니다.</div>';
+    h += '</div>';
+    return h;
+  }
+
   function viewMap() {
+    if (F.lmode) return candListHTML();
     var my = M.all('sites').length;
     var chips = KLAYER.map(function (L) { return layerChip(L.k, L.n); }).join('');
     var regions = MAP_REGIONS.map(function (r) {
@@ -1262,6 +1601,10 @@
       '<div class="mftitle">레이어 <button type="button" class="mini" id="mapLayerAll" data-mlayerall="1">전체 선택</button></div>' +
       '<div class="mchips">' + chips + '</div>' +
       '<div class="mfrow"><label for="mapRegion">권역</label><select id="mapRegion" title="권역으로 이동">' + regions + '</select></div>' +
+      '<div class="mfrow" style="display:flex;gap:5px;flex-wrap:wrap;grid-column:1/-1">' +
+      '<button type="button" class="chip' + (SOLO.on && SOLO.key === 'vestas' ? ' on' : '') + '" data-solo="vestas">베스타스 후보만</button>' +
+      '<button type="button" class="chip" data-lmode="1">목록만 보기</button>' +
+      '<button type="button" class="chip' + (F.rentopen ? ' on' : '') + '" data-rentx="1">권역 임대료</button></div>' +
       '</div>' +
       '<div class="mlist-head"><b id="mapCount">—</b><span id="mapCountSub" class="mini"></span></div>' +
       '<div class="mlist" id="mapList"></div>' +
@@ -1277,6 +1620,9 @@
       '<div class="vsum" id="vSum" aria-label="베스타스 수요 요약">' + vSumHTML() + '</div>' +
       '<div class="mtools" role="group" aria-label="지도 조작">' +
       kmapTypeChips() +
+      '<button type="button" class="mbtn' + (SOLO.on && SOLO.key === 'vestas' ? ' on' : '') + '" data-solo="vestas" title="다른 레이어를 끄고 베스타스 후보만">베스타스 후보만</button>' +
+      '<button type="button" class="mbtn" data-lmode="1" title="지도를 숨기고 후보 목록을 화면 전체로">목록만 보기</button>' +
+      '<button type="button" class="mbtn' + (F.rentopen ? ' on' : '') + '" data-rentx="1" title="권역별 평당 임대료">권역 임대료</button>' +
       '<button type="button" class="mbtn" data-mact="cluster" aria-pressed="true" title="마커 클러스터링 켜기/끄기">◍ 클러스터</button>' +
       '<button type="button" class="mbtn" data-mact="fit" title="현재 목록이 모두 보이도록 이동">전체 보기</button>' +
       '<button type="button" class="mbtn" data-mact="seoul" title="서울시청으로 이동">서울</button>' +
@@ -1284,7 +1630,8 @@
       '<button type="button" class="mbtn" data-mact="zout" aria-label="축소">－</button></div>' +
       '</div>' +
       '<div class="mlegend" id="mapLegend" aria-label="범례"></div>' +
-      '</section>';
+      '</section>' +
+      '<div class="mrent' + (F.rentopen ? '' : ' hide') + '" id="mRent">' + mrentHTML() + '</div>';
     html += '<aside class="mpanel" id="mapDetail" aria-label="물건 상세"></aside>';
     html += '<div class="mside-bd" id="mapBackdrop" data-mside></div>';
     html += '</div>';
@@ -1335,6 +1682,31 @@
   var VITEMS = VX.items || [];
   var VBY = {};
   VITEMS.forEach(function (x) { VBY[String(x.no)] = x; });
+
+  /* ── 3트랙(A 신축부지 / B 리모델링·증축 / D 운용사 보유) 후보 ─────────
+     데이터 파일(nbl_vestas.js)은 그대로 두고, 화면이 쓰는 필드만 여기서 맞춥니다. */
+  var TRACKS = [
+    { k: 'A', n: 'A 신축부지', c: '#b08d3f' },
+    { k: 'B', n: 'B 리모델링·증축', c: '#0f766e' },
+    { k: 'D', n: 'D 운용사 보유', c: '#7c3aed' }
+  ];
+  var TRACK_OF = {}; TRACKS.forEach(function (t) { TRACK_OF[t.k] = t; });
+  function trackName(k) { return (TRACK_OF[k] || {}).n || (k ? k + ' 트랙' : '트랙 미구분'); }
+  function trackColor(k) { return (TRACK_OF[k] || {}).c || '#94a3b8'; }
+  function massOf(x) { return (x && (x.mass_study || x.mass)) || {}; }
+  VITEMS.forEach(function (x) {
+    var ms = massOf(x);
+    if (!x.mass) {
+      x.mass = {
+        gfa_py: ms.cap_gfa_py || ms.need_gfa_py, floors: ms.floors,
+        existing_py: ms.existing_py, expand_py: ms.expand_py, note: ms.note,
+        verdict: x.verdict || '', delta: (ms.cap_gfa_py ? +ms.cap_gfa_py - 30000 : 0)
+      };
+    }
+    if (!x.code) x.code = { bcr: ms.bcr, far: ms.far, basis: ms.grade };
+    if (x.avail_py == null && ms.cap_gfa_py != null) x.avail_py = ms.cap_gfa_py;
+    if (x.track && !x.status) x.status = x.verdict || '';
+  });
   function vTempColor(t) {
     var s = String(t || '');
     if (/복합/.test(s)) return '#0f766e';
@@ -1342,10 +1714,14 @@
     if (/상온/.test(s)) return '#b08d3f';
     return '#94a3b8';
   }
-  function vColor(it) { return (F.zlayer && it.zone && it.zone.color) ? it.zone.color : vTempColor(it.temp); }
+  function vColor(it) {
+    if (F.zlayer && it.zone && it.zone.color) return it.zone.color;
+    if (it.track) return trackColor(it.track);
+    return vTempColor(it.temp);
+  }
   function vValid(it) { return it.lat != null && it.lng != null && isFinite(+it.lat) && isFinite(+it.lng) && +it.lat > 33 && +it.lng > 124; }
-  function vFull(it) { return it.avail_py != null && +it.avail_py >= 30000; }
-  function vNear(it) { return it.avail_py != null && +it.avail_py >= 27000; }
+  function vFull(it) { return /^충족/.test(String(it.verdict || '')) || (it.avail_py != null && +it.avail_py >= 30000); }
+  function vNear(it) { return /^조건부/.test(String(it.verdict || '')) || (it.avail_py != null && +it.avail_py >= 27000); }
   function inRing(lat, lng, ring) {
     var c = false;
     for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -1396,7 +1772,7 @@
       '<div class="vsr"><span>방식</span><b>' + esc((D.modes || []).join(' / ')) + '</b></div>' +
       '<div class="vsr"><span>미팅</span><b>' + esc(D.meeting || '') + '</b></div>' +
       '<div class="vsum-cnt">' +
-        '<button type="button" data-mlayer="vestas" class="' + (MAP_LAYERS.vestas ? 'on' : '') + '"><i style="background:#b08d3f"></i>임차 후보<b>' + n(c.vestas) + '</b></button>' +
+        '<button type="button" data-mlayer="vestas" class="' + (MAP_LAYERS.vestas ? 'on' : '') + '"><i style="background:#b08d3f"></i>3트랙 후보<b>' + n(c.vestas) + '</b></button>' +
         '<button type="button" data-mlayer="props" class="' + (MAP_LAYERS.props ? 'on' : '') + '"><i style="background:#2f6fed"></i>물류센터<b>' + n(c.props) + '</b></button>' +
         '<button type="button" data-mlayer="sites" class="' + ((MAP_LAYERS.dev || MAP_LAYERS.mpl) ? 'on' : '') + '"><i style="background:#65a30d"></i>사업지<b>' + n(sites) + '</b></button>' +
       '</div>' +
@@ -1405,36 +1781,33 @@
         '<button type="button" class="primary" data-vgo="area">수요지역 보기</button>' +
         '<button type="button" data-vgo="list">후보 목록</button>' +
         '<button type="button" class="' + (F.zlayer ? 'on' : '') + '" data-vgo="zone">용도지역</button>' +
+        '<button type="button" class="' + (SOLO.on && SOLO.key === 'vestas' ? 'on' : '') + '" data-solo="vestas">베스타스 후보만</button>' +
       '</div></div>';
   }
 
   /* 후보 목록 표 */
   function vTableHTML() {
     if (!VITEMS.length) {
-      return '<div class="vempty"><b>임차 후보 데이터가 아직 연결되지 않았습니다.</b><br>' +
-        '<span class="mini">기존 20건(매입·신축·리모델링)은 2026-12-11 지시로 폐기했습니다. 임차 전용 후보 산출물이 나오면 <code>data/nbl_vestas.js</code> 의 <code>items</code> 에 넣으면 이 목록·지도·설명장이 그대로 붙습니다.</span></div>';
+      return '<div class="vempty"><b>후보 데이터가 아직 연결되지 않았습니다.</b><br>' +
+        '<span class="mini">3트랙(A 신축부지 / B 리모델링·증축 / D 운용사 보유) 후보가 나오면 <code>data/nbl_vestas.js</code> 의 <code>items</code> 에 넣으면 이 목록·지도·설명장이 그대로 붙습니다.</span></div>';
     }
     var rows = VITEMS.map(function (it) {
       var key = vFull(it);
       var sel = KMAP.selected === 'vestas:' + it.no;
-      var st = String(it.status || '');
-      var occ = /공실/.test(st) ? 'vac' : (/만기/.test(st) ? 'due' : '');
       return '<tr data-vrow="' + esc(it.no) + '" class="' + (sel ? 'sel' : '') + '">' +
         '<td class="vn"><b>' + esc(it.no) + '</b></td>' +
-        '<td class="vnm"><b>' + esc(it.name) + '</b>' + (key ? '<span class="vok">3만 평 충족</span>' : (vNear(it) ? '<span class="vnear">3만 평 근접</span>' : '')) + '</td>' +
-        '<td class="vad">' + esc(it.address || '') + (it.jibun ? '<span class="mini">' + esc(it.jibun) + '</span>' : '') + '</td>' +
-        '<td class="vsz"><span>' + esc(it.gfa || '미확인') + '</span><span class="mini">대지 ' + esc(it.land || '미확인') + '</span></td>' +
-        '<td class="vav"><b>' + esc(it.avail || '미확인') + '</b><span class="mini">' + esc(it.avail_grade || '') + '</span></td>' +
-        '<td class="vtp"><span class="vtd" style="background:' + vTempColor(it.temp) + '"></span>' + esc(it.temp || '미확인') + '</td>' +
-        '<td class="vr">' + esc(it.rent || '미확인') + '</td>' +
-        '<td class="vst ' + occ + '">' + esc(it.status || '미확인') + '</td>' +
-        '<td class="vow">' + esc(it.landlord || it.owner || '미확인') + '</td>' +
-        '<td class="vg"><span class="mini">' + esc(String(it.grade || '').slice(0, 40)) + '</span></td></tr>';
+        '<td class="vnm"><b>' + esc(it.name) + '</b>' + (key ? '<span class="vok">3만 평 충족</span>' : (vNear(it) ? '<span class="vnear">3만 평 조건부</span>' : '')) + '</td>' +
+        '<td class="vad">' + esc(it.address || '') + '</td>' +
+        '<td class="vsz"><span>' + esc(it.land ? '대지 ' + it.land : '대지 미확인') + '</span><span class="mini">' + esc(it.gfa ? '연면적 ' + it.gfa : '') + '</span></td>' +
+        '<td class="vtp"><span class="vtd" style="background:' + trackColor(it.track) + '"></span>' + esc(it.track ? trackName(it.track) : '—') + '</td>' +
+        '<td class="vst">' + esc(String(it.verdict || it.status || '—').slice(0, 40)) + '</td>' +
+        '<td class="vow">' + esc(it.owner || '—') + '</td>' +
+        '<td class="vg"><span class="mini">' + esc(String(it.grade || massOf(it).grade || '').slice(0, 40)) + '</span></td></tr>';
     }).join('');
     return '<div class="vtw"><table class="vt"><thead><tr>' +
-      '<th class="c1">번호</th><th class="c2">명칭</th><th class="c3">소재지</th><th class="c4">연면적 / 대지</th><th class="c5">임대가능</th><th class="c6">온도</th><th class="c7">임대료</th><th class="c8">상태</th><th class="c9">소유·임대인</th><th class="c10">등급</th>' +
+      '<th class="c1">번호</th><th class="c2">명칭</th><th class="c3">소재지</th><th class="c4">대지 / 연면적</th><th class="c6">트랙</th><th class="c8">3만 평 판정</th><th class="c9">소유</th><th class="c10">등급</th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="vfoot mini">행을 누르면 지도로 이동하고 설명장이 열립니다. 좌표가 없는 건은 목록에만 남습니다.</div>';
+      '<div class="vfoot mini">행을 누르면 지도로 이동하고 설명장(개략설계 매스 포함)이 열립니다. 좌표가 없는 건은 목록에만 남습니다.</div>';
   }
 
   /* 설명장 */
@@ -1480,23 +1853,50 @@
     if (m.note) html += '<p class="vnote">' + esc(m.note) + '</p>';
     return html + '</section>';
   }
+  function vMassStudyHTML(it) {
+    var ms = massOf(it); if (!ms || !Object.keys(ms).length) return '';
+    var co = it.code || {};
+    function rw(k, v, cls) { return v ? '<div class="vr2"><span>' + k + '</span><b class="' + (cls || '') + '">' + esc(v) + '</b></div>' : ''; }
+    var shortTxt = '';
+    if (ms.short_py != null) shortTxt = (+ms.short_py > 0) ? '미달 ' + n(Math.abs(+ms.short_py)) + '평' : '충족 ' + n(Math.abs(+ms.short_py)) + '평';
+    var html = '<section class="vsec"><h4>개략설계 매스 <span class="mini">목표 3만 평(30,000평)</span></h4><div class="vkv">';
+    html += rw('목표 연면적', n(ms.target_py || 30000) + '평');
+    html += rw('필요 대지', ms.land_py ? n(ms.land_py) + '평' : (ms.need_land_py ? n(ms.need_land_py) + '평' : '산출불가'));
+    html += rw('건축면적', ms.footprint_py ? n(ms.footprint_py) + '평' : '산출불가');
+    html += rw('층수', ms.floors ? esc(String(ms.floors)) + '층' : '산출불가');
+    html += rw('용적 상한', ms.cap_gfa_py ? n(ms.cap_gfa_py) + '평' : '산출불가');
+    html += rw('기존 연면적', ms.existing_py ? n(ms.existing_py) + '평' : '');
+    html += rw('증축분', ms.expand_py ? n(ms.expand_py) + '평' : '');
+    html += rw('3만 평 대비', shortTxt, shortTxt.indexOf('미달') === 0 ? 'bad' : 'ok');
+    html += rw('건폐·용적', co.bcr ? '건폐 ' + ms.bcr + '% · 용적 ' + ms.far + '%' : '');
+    html += rw('등급', ms.grade || '산출불가', /확인/.test(String(ms.grade || '')) ? 'ok' : '');
+    html += '</div>';
+    if (it.verdict) html += '<p class="vnote">판정: ' + esc(it.verdict) + '</p>';
+    if (ms.note) html += '<p class="vnote">' + esc(ms.note) + '</p>';
+    if (ms.src) html += '<p class="vnote">출처: ' + esc(ms.src) + '</p>';
+    return html + '</section>';
+  }
   function vSlideHTML(it) {
     var z = it.zone || {}, co = it.code || {}, m = it.mass || {};
     var full = vFull(it);
     var html = '<div class="vs-head"><span class="vs-no">' + esc(it.no) + '</span>' +
-      '<span class="vs-tag" style="background:' + vTempColor(it.temp) + '">' + esc(it.temp || '온도 미확인') + '</span>' +
-      (full ? '<span class="vs-ok">3만 평 충족</span>' : (vNear(it) ? '<span class="vs-near">3만 평 근접</span>' : '')) +
+      '<span class="vs-tag" style="background:' + (it.track ? trackColor(it.track) : vTempColor(it.temp)) + '">' + esc(it.track ? trackName(it.track) : (it.temp || '온도 미확인')) + '</span>' +
+      (full ? '<span class="vs-ok">3만 평 충족</span>' : (vNear(it) ? '<span class="vs-near">3만 평 조건부</span>' : '')) +
       '<span class="sp"></span><button type="button" class="mp-x" data-kclose aria-label="닫기">×</button></div>';
     html += '<h2 class="vs-t">' + esc(it.name) + '</h2>';
     html += '<div class="vs-loc">' + esc(it.address || '') + (it.jibun ? ' · ' + esc(it.jibun) : '') + '</div>';
     html += '<div class="vs-loc mini">핀 ' + (vValid(it) ? esc(it.prec || '좌표 확인') : '위치 미확인(좌표 없음)') + ' · 기준일 ' + esc(it.asof || VX.meta && VX.meta.built || '') + '</div>';
     html += '<div class="mp-scroll">';
     html += vMassHTML(it);
+    html += vMassStudyHTML(it);
+    var hasRent = !!(it.avail || it.rent || it.mgmt || it.deposit || it.term);
+    if (hasRent) {
     html += '<section class="vsec"><h4>임대 조건</h4><div class="vkv">';
     [['임대 가능', it.avail], ['임대료', it.rent], ['관리비', it.mgmt], ['보증금', it.deposit], ['임대 기간', it.term], ['상태', it.status]].forEach(function (r) {
       if (r[1]) html += '<div class="vr2"><span>' + r[0] + '</span><b>' + esc(r[1]) + '</b></div>';
     });
     html += '</div>' + (it.rent_grade ? '<p class="vnote">임대료 등급: ' + esc(it.rent_grade) + '</p>' : '') + '</section>';
+    }
     html += '<section class="vsec"><h4>필지 조건</h4><div class="vkv">';
     html += '<div class="vr2"><span>용도지역</span><b>' + esc(z.zone || '미확인') + '</b></div>';
     if (z.grade) html += '<div class="vr2"><span>확인 등급</span><b>' + esc(z.grade) + (z.asof ? ' · ' + esc(z.asof) : '') + '</b></div>';
@@ -1894,6 +2294,8 @@
     else if (current === 'dev') view.innerHTML = viewDev();
     else if (current === 'mpl') view.innerHTML = viewMPL();
     else if (current === 'map') view.innerHTML = viewMap();
+    else if (current === 'market') view.innerHTML = viewMarket();
+    else if (current === 'review') view.innerHTML = viewReview();
     else if (current === 'requests') view.innerHTML = viewRequests();
     else view.innerHTML = viewOps();
     wire();
@@ -1905,11 +2307,23 @@
       if (mp) initSVGMap(mp);
       else { VIEW.svg = null; VIEW.g = null; VIEW.pins = []; VIEW.labels = null; }
     }
+    if (current === 'map' && F.mapbox) {
+      var bx = F.mapbox; F.mapbox = null;
+      setTimeout(function () { if (!bx) return; if (KMAP.ready) kmapRegion(bx); else mapFitBox(bx); }, 160);
+    }
+    if (current === 'map' && F.pendingCand) {
+      var pc = F.pendingCand; F.pendingCand = '';
+      setTimeout(function () { vOpen(pc, { pan: true }); }, 200);
+    }
     window.scrollTo(0, keepScroll ? y : 0);
   }
 
   function wire() {
     bindSearch(render);
+    var lq = $('#lq');
+    if (lq) lq.addEventListener('input', function () { F.mq = lq.value; F.lpage = 1; render(true); });
+    var lreg = $('#lregion'); if (lreg) lreg.onchange = function () { F.lregion = lreg.value; F.lpage = 1; render(true); };
+    var lver = $('#lverdict'); if (lver) lver.onchange = function () { F.lverdict = lver.value; F.lpage = 1; render(true); };
     var region = $('#region'); if (region) region.onchange = function () { F.region = region.value; render(true); };
     var sector = $('#sector'); if (sector) sector.onchange = function () { F.sector = sector.value; render(true); };
     var stage = $('#stage'); if (stage) stage.onchange = function () { F.stage = stage.value; render(true); };
@@ -1980,8 +2394,30 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold]');
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-rv]');
     if (!t) return;
+    if (t.hasAttribute('data-solo')) { soloLayer(t.getAttribute('data-solo')); return; }
+    if (t.hasAttribute('data-mlayersolo')) { soloLayer(t.getAttribute('data-mlayersolo')); return; }
+    if (t.hasAttribute('data-lmode')) { F.lmode = !F.lmode; F.lpage = 1; render(); return; }
+    if (t.hasAttribute('data-lcond')) { F.lcond = !F.lcond; render(true); return; }
+    if (t.hasAttribute('data-ltrack')) { F.ltrack = t.getAttribute('data-ltrack'); F.lpage = 1; render(true); return; }
+    if (t.hasAttribute('data-lsort')) {
+      var lk = t.getAttribute('data-lsort');
+      if (F.lsort === lk) F.ldir = -F.ldir; else { F.lsort = lk; F.ldir = 1; }
+      render(true); return;
+    }
+    if (t.hasAttribute('data-lpage')) { F.lpage = Math.max(1, +t.getAttribute('data-lpage')); render(true); return; }
+    if (t.hasAttribute('data-lopen')) { F.pendingCand = t.getAttribute('data-lopen'); F.lmode = false; render(); return; }
+    if (t.hasAttribute('data-rentx')) { F.rentopen = !F.rentopen; var re = $('#mRent'); if (re) re.classList.toggle('hide', !F.rentopen); t.classList.toggle('on', F.rentopen); return; }
+    if (t.hasAttribute('data-mrent')) { F.mkregion = t.getAttribute('data-mrent'); F.lmode = false; location.hash = '#market'; return; }
+    if (t.hasAttribute('data-mkrow')) { F.mkregion = (F.mkregion === t.getAttribute('data-mkrow')) ? '' : t.getAttribute('data-mkrow'); render(true); return; }
+    if (t.hasAttribute('data-mkmap')) {
+      var mrn = F.mkregion;
+      var rr = (MK.regions || []).filter(function (x) { return x.name === mrn; })[0];
+      F.mapbox = rr ? rr.box : null; F.lmode = false; location.hash = '#map'; return;
+    }
+    if (t.hasAttribute('data-mkmonth')) { F.mkmonth = t.getAttribute('data-mkmonth'); render(true); return; }
+    if (t.hasAttribute('data-rv')) { F.rv = t.getAttribute('data-rv'); render(true); return; }
     if (t.hasAttribute('data-vrow')) {
       vOpen(t.getAttribute('data-vrow'), {});
       var sd2 = $('#mapSide'); if (sd2 && window.innerWidth > 1080) sd2.classList.add('vfold');
