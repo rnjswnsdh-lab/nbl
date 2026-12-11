@@ -1087,10 +1087,27 @@
     var t = kmapFitTarget();
     kmapMoveTo(t.lat, t.lng, t.level);
   }
-  function kmapRegion(box) {
+  function kmapRegion(box, pad) {
     if (!KMAP.ready || !KMAP.map) return;
     if (!box) { kmapFit(); return; }
-    kmapMoveTo((box[1] + box[3]) / 2, (box[0] + box[2]) / 2, kmapLevelFor((box[3] - box[1]) * 111, (box[2] - box[0]) * 88));
+    var p = pad || 0, dl = (box[2] - box[0]) * p, dt = (box[3] - box[1]) * p;
+    var b0 = [box[0] - dl, box[1] - dt, box[2] + dl, box[3] + dt];
+    var lat = (b0[1] + b0[3]) / 2, lng = (b0[0] + b0[2]) / 2;
+    var lv = kmapLevelFor((b0[3] - b0[1]) * 111, (b0[2] - b0[0]) * 88);
+    kmapMoveTo(lat, lng, lv);
+    /* 배율 계산값과 실제 표시 범위가 어긋나는 경우(실측 오차)가 있어, 경계가 다 들어올 때까지
+       한 단계씩 멀어집니다. 최대 3단계. */
+    (function ensure(n) {
+      setTimeout(function () {
+        try {
+          var b = KMAP.map.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast();
+          if (sw.getLat() <= b0[1] && sw.getLng() <= b0[0] && ne.getLat() >= b0[3] && ne.getLng() >= b0[2]) return;
+          if (n <= 0) return;
+          kmapMoveTo(lat, lng, lv + 1); lv += 1;
+          ensure(n - 1);
+        } catch (e) {}
+      }, 260);
+    })(3);
   }
   function kmapSetType(t, remember) {
     if (t !== 'HYBRID') t = 'ROADMAP';
@@ -1589,20 +1606,21 @@
     if (ag) ag.setAttribute('opacity', F.varea ? 1 : 0);
   }
   function vGoArea() {
-    F.varea = true; F.vmode = 'vestas';
-    vAreaSync();
+    F.varea = true; F.vmode = '';
     MAP_LAYERS.vestas = true;
-    var sd = $('#mapSide'); if (sd) sd.classList.add('vmode');
-    var sg = $('[data-vgo="zone"]'); /* 상태만 갱신 */
-    $$('[data-vmode]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-vmode') === 'vestas'); });
+    /* 수요지역은 후보 한 건의 설명장(오른쪽 400px)·목록 펼침(왼쪽 941px)과 겹치지 않게
+       지도를 넓게 쓴 뒤 경계를 담습니다. 페널은 닫고 왼쪽은 기본 폭으로 돌립니다. */
+    try { if (KMAP.selected) kmapCloseDetail(); } catch (e) {}
+    var sd = $('#mapSide'); if (sd) { sd.classList.remove('vmode'); sd.classList.remove('open'); }
+    var mv0 = $('.mapview'); if (mv0) { mv0.classList.remove('vlist'); mv0.classList.remove('vdetail'); }
+    $$('[data-vmode]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-vmode') !== 'vestas'); });
     kmapUpdate();
     vAreaSync();
     var bx = vBox();
-    /* 목록 펼침(vmode)으로 지도 폭이 줄어든 뒤에 배율을 계산해야 네 개 시가 다 들어옵니다.
-       클래스만 바꾼 직후에는 layout 이 아직 갱신되지 않아 이전 폭으로 계산됩니다(실측). */
     if (!bx) return;
-    var fitArea = function () { if (KMAP.ready) { kmapSize(); kmapRegion(bx); } else { mapFitBox(bx); } };
-    if (KMAP.ready) setTimeout(fitArea, 90); else fitArea();
+    /* 폭이 바뀐 뒤(다음 프레임) 배율을 계산하고, 실제 표시 범위가 경계를 담는지 확인합니다. */
+    var fitArea = function () { if (KMAP.ready) { kmapSize(); kmapRegion(bx, 0.07); } else { mapFitBox(bx); } };
+    if (KMAP.ready) setTimeout(fitArea, 120); else fitArea();
   }
 
   /* ── 요청·회신 ───────────────────────────────────── */
