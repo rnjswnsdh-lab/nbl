@@ -37,5 +37,11 @@ window.NBL_CONFIG = {
   inbound: { connected: false, mailbox: 'jk@naikorea.com', note: 'NAI 메일함 미연결 — 지금은 붙여넣기로 등록하고, 검토 후 확정합니다.' },
 
   gapDays: 30,                 // 활동 공백 기준(일)
-  snapshotAsOf: '2026-12-11'   // 데이터 스냅샷 기준일
+  snapshotAsOf: '2026-12-11',  // 데이터 스냅샷 기준일
+
+  /* 카카오맵 JavaScript 키 — 지도 탭에서 사용합니다.
+     카카오 개발자 콘솔 → 내 애플리케이션 → [플랫폼] → Web 플랫폼에
+     이 앱을 여는 도메인(예: https://rnjswnsdh-lab.github.io)이 등록되어 있어야 합니다.
+     등록되지 않은 도메인에서는 SDK가 401(domain mismatched)로 막히고, 앱은 도형 지도 + 사유 표시로 대체됩니다. */
+  KAKAO_JS_KEY: '38ad693430e19f1395ff6005d6250dce'
 };
