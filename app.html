@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NAI 비스킷 로지스틱스 (NBL)</title>
+<link rel="stylesheet" href="assets/nbl.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span>NAI 비스킷 로지스틱스</span><span class="badge">NBL</span></div>
+  <span class="mini" style="color:#9db4cd" id="topTag"></span>
+  <span class="sp"></span>
+  <span class="who" id="who"></span>
+  <button class="btn sm line" id="logoutBtn">나가기</button>
+</header>
+
+<nav class="tabs" id="tabs"></nav>
+
+<main id="view"></main>
+
+<div class="drawer" id="drawer">
+  <header><h3 id="drawerTitle"></h3><button class="x" data-close-drawer>×</button></header>
+  <div class="content" id="drawerBody"></div>
+  <div class="foot" id="drawerFoot"></div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="card">
+    <header><h3 id="modalTitle"></h3><button class="x" data-close-modal>×</button></header>
+    <div class="body" id="modalBody"></div>
+    <div class="foot" id="modalFoot"></div>
+  </div>
+</div>
+
+<div class="mtip hide" id="mtip"></div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/config.js"></script>
+<script src="data/nbl_data.js"></script>
+<script src="data/korea_paths.js"></script>
+<script src="assets/store.js"></script>
+<script>NBL.load();</script>
+<script src="assets/ui.js"></script>
+</body>
+</html>

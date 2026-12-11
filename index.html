@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NAI 비스킷 로지스틱스 (NBL) — 접속</title>
+<link rel="stylesheet" href="assets/nbl.css">
+</head>
+<body>
+<div class="login-wrap">
+  <section class="login-brand">
+    <div>
+      <div class="mark"><b>NAI Korea</b><span class="badge">NBL</span></div>
+      <h1>NAI 비스킷 로지스틱스<br>물류 TFT 운영 화면</h1>
+      <p>화주 고객과 TR·물류 물건(LM)·개발 인허가·후보 부지를 한 곳에서 관리하고, 멤버가 등록한 활동이 그대로 데이터로 쌓입니다.</p>
+      <ul>
+        <li>화주 고객 관리 — 업종·권역·센터·확장 계획</li>
+        <li>TR 임차 니즈 → 외부 요청 → 회신 기록</li>
+        <li>물류 물건(LM)·개발 인허가·물류 가능 부지</li>
+        <li>멤버별 담당·활동 이력과 활동 공백 표시</li>
+      </ul>
+    </div>
+    <footer>
+      사내 운영 도구 · 외부 공개하지 않습니다.<br>
+      화주 담당자 이름·연락처는 화면과 내보내기에 표시하지 않습니다.
+    </footer>
+  </section>
+
+  <section class="login-form">
+    <div class="login-card">
+      <h2>본인 인증</h2>
+      <p class="sub">이름과 NAI 회사 메일로 들어옵니다.</p>
+      <div id="inviteNote" class="note hide"></div>
+      <div id="err" class="err hide"></div>
+      <form id="loginForm" autocomplete="off">
+        <div class="field">
+          <label for="name">이름</label>
+          <input id="name" name="name" placeholder="예) 권준오" required>
+        </div>
+        <div class="field">
+          <label for="email">회사 메일</label>
+          <input id="email" name="email" type="email" placeholder="name@naikorea.com" required>
+          <div class="hint">NAI 메일(@naikorea.com) 주소만 사용합니다.</div>
+        </div>
+        <div class="field" id="codeField" style="display:none">
+          <label for="code">접속코드</label>
+          <input id="code" name="code" type="password" placeholder="관리자가 알려 준 코드">
+        </div>
+        <button class="btn primary block" type="submit">들어가기</button>
+      </form>
+      <div class="login-foot">
+        계정 문의는 관리자에게 해 주세요.<br>
+        멤버 초대는 관리자가 설정 화면에서 메일을 등록하면, 그 주소로 접속할 수 있습니다. 초대 메일은 자동 발송하지 않습니다.
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="assets/config.js"></script>
+<script src="data/nbl_data.js"></script>
+<script src="assets/store.js"></script>
+<script>
+(function(){
+  NBL.load();
+  var CFG = NBL.cfg;
+  document.title = CFG.appName + ' (' + CFG.appShort + ') — 접속';
+  var params = new URLSearchParams(location.search);
+  var invite = params.get('invite') || '';
+  if (invite) {
+    document.getElementById('email').value = invite;
+    var n = document.getElementById('inviteNote');
+    n.classList.remove('hide');
+    n.textContent = '초대 링크로 들어왔습니다: ' + invite + ' — 이름을 입력해 주세요.';
+  }
+  if (CFG.accessCode) document.getElementById('codeField').style.display = '';
+  if (NBL.me()) location.replace('app.html');
+
+  document.getElementById('loginForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var err = document.getElementById('err');
+    var r = NBL.login(
+      document.getElementById('name').value,
+      document.getElementById('email').value,
+      document.getElementById('code') ? document.getElementById('code').value : ''
+    );
+    if (!r.ok) { err.textContent = r.error; err.classList.remove('hide'); return; }
+    location.href = 'app.html';
+  });
+})();
+</script>
+</body>
+</html>
