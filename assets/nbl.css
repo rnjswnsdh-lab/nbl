@@ -336,3 +336,126 @@ body.mapmode main{padding:0;max-width:none}
   .mtools .mbtn{padding:6px 9px;font-size:11px}
   .mlegend{font-size:10.5px;padding:7px 9px;gap:3px 8px}
 }
+
+/* ── 베스타스 수요 레이어 ───────────────────────────────── */
+.mside.vmode{width:min(54vw,980px);min-width:0}
+.vmode-tabs{display:flex;gap:4px;padding:8px 12px 0;border-bottom:1px solid #eef1f5}
+.vmode-tabs button{border:0;background:transparent;padding:7px 10px;font-size:12px;font-weight:800;color:#6b7c8f;border-bottom:2px solid transparent;cursor:pointer}
+.vmode-tabs button.on{color:var(--navy);border-bottom-color:var(--navy)}
+.vsec-all{display:flex;flex-direction:column;min-height:0;flex:1}
+.vsec-vestas{display:none;flex-direction:column;min-height:0;flex:1;overflow:hidden}
+.mside.vmode .vsec-all{display:none}
+.mside.vmode .vsec-vestas{display:flex}
+.mapview.vlist .mstage{background:#eef2f7}
+
+.vtw{flex:1;overflow:auto;min-height:0}
+.vt{width:100%;min-width:940px;border-collapse:separate;border-spacing:0;font-size:11px}
+.vt thead th{position:sticky;top:0;z-index:2;background:#f7f9fb;border-bottom:1px solid #dfe5ec;padding:8px 7px;text-align:left;font-size:10.5px;font-weight:800;color:#5b6a7a;white-space:nowrap}
+.vt tbody td{padding:8px 7px;border-bottom:1px solid #eff2f6;vertical-align:top;line-height:1.45;color:#2c3e50}
+.vt tbody tr{cursor:pointer}
+.vt tbody tr:hover{background:#f6f9fd}
+.vt tbody tr.sel{background:#fff7e6;box-shadow:inset 3px 0 0 #b08d3f}
+.vt .vn b{font-size:11.5px;color:#12263a}
+.vt .vnm b{display:block;font-size:12px;color:#12263a;letter-spacing:-.01em}
+.vt .vad{color:#41556b}
+.vt .vad .mini,.vt .vsz .mini,.vt .vav .mini{display:block;color:#8b97a4;font-size:10px;margin-top:1px}
+.vt .vsz span{display:block;white-space:nowrap}
+.vt .vav b{font-weight:800;color:#b45309;white-space:nowrap}
+.vt .vst.vac{color:#0f766e;font-weight:800}
+.vt .vst.due{color:#b45309;font-weight:800}
+.vok{display:inline-block;margin-top:2px;background:#fff2dd;color:#a16207;border:1px solid #f1d9a8;border-radius:999px;padding:0 6px;font-size:9.5px;font-weight:800}
+.vt .vg .mini{display:block;max-width:170px;color:#8b97a4;font-size:9.5px;line-height:1.35}
+.vt .vt{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.vfoot{padding:8px 12px;border-top:1px solid #eef1f5;color:#8b97a4}
+.vempty{padding:26px 18px;color:#41556b;font-size:12.5px;line-height:1.7}
+.vempty code{background:#f2f5f9;padding:1px 4px;border-radius:4px;font-size:11px}
+
+/* 요약 패널 — 우측 상단 */
+.vsum{position:absolute;top:12px;right:14px;width:284px;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 22px rgba(15,35,60,.14);z-index:7;overflow:hidden;transition:right .18s ease}
+.mapview.vdetail .vsum{right:414px}
+.vsum-h{display:flex;align-items:center;gap:7px;padding:10px 12px;background:linear-gradient(180deg,#fffaf0,#fff);border-bottom:1px solid #f2ead9}
+.vsum-h b{font-size:13px;color:#12263a;letter-spacing:-.01em}
+.vsum-g{margin-left:auto;color:#a16207;font-weight:800}
+.vdot{width:9px;height:9px;border-radius:50%;background:#b08d3f;box-shadow:0 0 0 3px rgba(176,141,63,.16)}
+.vsum-x{border:0;background:#f4f6f9;color:#7b8794;width:22px;height:22px;border-radius:50%;font-size:14px;line-height:1;cursor:pointer}
+.vsum-b{padding:10px 12px 12px}
+.vsum.fold .vsum-b{display:none}
+.vsr{display:flex;gap:8px;font-size:11.5px;padding:2px 0}
+.vsr span{width:34px;color:#8b97a4;flex:none}
+.vsr b{color:#1d3450;font-weight:700}
+.vsum-cnt{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-top:9px}
+.vsum-cnt button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid #dde3ea;background:#fff;border-radius:8px;padding:6px 7px;font-size:10px;font-weight:700;color:#7b8794;cursor:pointer;text-align:left}
+.vsum-cnt button i{width:8px;height:8px;border-radius:50%;display:block;margin-bottom:2px;opacity:.45}
+.vsum-cnt button b{font-size:14px;color:#c3ccd6;letter-spacing:-.02em}
+.vsum-cnt button.on{border-color:#cbd6e2;background:#f8fafc;color:#41556b}
+.vsum-cnt button.on i{opacity:1}
+.vsum-cnt button.on b{color:#12263a}
+.vsum-n{margin-top:6px;font-size:9.5px;color:#98a4b1;line-height:1.45}
+.vsum-act{display:flex;gap:5px;margin-top:9px}
+.vsum-act button{flex:1;border:1px solid #d5dbe3;background:#fff;border-radius:7px;padding:6px 4px;font-size:11px;font-weight:800;color:#41556b;cursor:pointer}
+.vsum-act button.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.vsum-act button.on{background:#fff2dd;border-color:#e9d3a6;color:#a16207}
+
+/* 설명장 */
+.vs-head{display:flex;align-items:center;gap:6px;padding:12px 14px 0}
+.vs-no{font-size:11px;font-weight:800;color:#8b97a4;letter-spacing:.02em}
+.vs-tag{color:#fff;font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 8px}
+.vs-ok{background:#fff2dd;color:#a16207;border:1px solid #f1d9a8;border-radius:999px;padding:2px 8px;font-size:10.5px;font-weight:800}
+.vs-t{margin:6px 14px 2px;font-size:17px;font-weight:800;color:#12263a;letter-spacing:-.02em;line-height:1.3}
+.vs-loc{margin:0 14px;font-size:12px;color:#41556b}
+.vs-loc.mini{font-size:10.5px;color:#8b97a4;margin-top:2px}
+.vs-head .sp{flex:1}
+.vsec{padding:10px 14px;border-top:1px solid #eef1f5}
+.vsec h4{margin:0 0 7px;font-size:11px;font-weight:800;color:#8b97a4;letter-spacing:.02em;display:flex;gap:6px;align-items:baseline}
+.vkv{display:flex;flex-direction:column;gap:3px}
+.vr2{display:flex;gap:8px;font-size:11.5px;line-height:1.5}
+.vr2 span{width:74px;flex:none;color:#8b97a4}
+.vr2 b{color:#1d3450;font-weight:700;word-break:keep-all}
+.vr2 b.ok{color:#0f766e}
+.vr2 b.bad{color:#b45309}
+.vr2 b.mini{font-weight:500;color:#5b6a7a;font-size:10.5px}
+.vnote{margin:6px 0 0;font-size:10.5px;color:#8b97a4;line-height:1.55}
+.vsvg{width:100%;height:auto;display:block;margin-bottom:6px}
+.vs-foot{display:flex;align-items:center;gap:6px;padding:9px 12px;border-top:1px solid #eef1f5;background:#fbfcfe}
+.vs-foot .sp{flex:1}
+@media(max-width:1080px){
+  .mside.vmode{width:min(96vw,980px)}
+  .vsum{top:10px;left:10px;right:10px;width:auto}
+  .mapview.vdetail .vsum{right:10px}
+  .vsum.fold .vsum-b{display:none}
+}
+
+/* 베스타스 표 — 열 폭·점 색 수정 */
+.mside.vmode{width:min(56vw,1000px)}
+.vt{table-layout:fixed;min-width:900px}
+.vt th.c1,.vt td.vn{width:44px}
+.vt th.c2,.vt td.vnm{width:160px}
+.vt th.c3,.vt td.vad{width:140px}
+.vt th.c4,.vt td.vsz{width:122px}
+.vt th.c5,.vt td.vav{width:72px}
+.vt th.c6,.vt td.vtp{width:62px}
+.vt th.c7,.vt td.vr{width:90px;color:#41556b}
+.vt th.c8,.vt td.vst{width:58px}
+.vt th.c9,.vt td.vow{width:100px}
+.vt th.c10,.vt td.vg{width:72px}
+.vt .vtd{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle;flex:none}
+.vt td.vtp{font-size:10.5px;color:#41556b;white-space:nowrap}
+.vt td.vnm b{line-height:1.35}
+.vt td.vad{line-height:1.4;font-size:10.5px}
+.vt td.vr{font-size:10.5px;line-height:1.4}
+.vt td.vow{font-size:10.5px;line-height:1.4}
+.vnear{display:inline-block;margin-top:2px;background:#eef2f7;color:#5b6a7a;border:1px solid #dbe2ea;border-radius:999px;padding:0 6px;font-size:9.5px;font-weight:800}
+.vs-near{background:#eef2f7;color:#41556b;border:1px solid #dbe2ea;border-radius:999px;padding:2px 8px;font-size:10.5px;font-weight:800}
+
+/* 목록 접기 — 행 클릭 시 지도·설명장 확보 */
+.mside.vfold{width:0;min-width:0;border-right:0;overflow:hidden;box-shadow:none}
+.vlistbtn{display:none;position:absolute;left:12px;top:12px;z-index:8;border:1px solid #d5dbe3;background:#fff;border-radius:8px;padding:7px 11px;font-size:12px;font-weight:800;color:#33465b;box-shadow:0 2px 8px rgba(15,35,60,.14);cursor:pointer}
+.mapview.vlist .vlistbtn{display:inline-flex}
+@media(max-width:1080px){ .mside.vfold{width:min(96vw,980px)} }
+
+/* 표 셀 넘침 방지 */
+.vt td{overflow:hidden}
+.vt td.vsz span,.vt td.vad,.vt td.vnm b,.vt td.vow,.vt td.vr{overflow:hidden;text-overflow:ellipsis}
+.vt td.vad{white-space:nowrap}
+.vt td.vnm b{display:block;white-space:nowrap}
+.vt .vg .mini{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

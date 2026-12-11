@@ -158,6 +158,11 @@
     else if (type === 'lm') base = withMeta(SNAP.lm, 'lm');
     else if (type === 'mpl') base = withMeta(SNAP.mpl, 'mpl');
     else if (type === 'lease') base = withMeta(SNAP.lease, 'lease');
+    else if (type === 'vestas') base = withMeta(((window.NBL_VESTAS && window.NBL_VESTAS.items) || []).map(function (x) {
+      var y = {}; for (var k in x) y[k] = x[k];
+      if (y.id == null) y.id = y.no;
+      return y;
+    }), 'vestas');
     var mine = (S.records[type] || []).map(function (x) { var y = {}; for (var k in x) y[k] = x[k]; y._type = type; y._local = true; return y; });
     return mine.concat(base);
   }
