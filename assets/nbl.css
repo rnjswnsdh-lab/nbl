@@ -122,10 +122,24 @@ tbody tr:last-child td{border-bottom:0}
 .empty{padding:34px;text-align:center;color:var(--muted);font-size:15px}
 
 /* ── 지도 ─────────────────────────────── */
-.mapbox{position:relative;background:#dce8f3;border-radius:var(--radius);overflow:hidden;border:1px solid #cddae6}
-.mapbox{border:1px solid #d5e0ea}
-.mapbox svg{display:block;width:100%;height:auto;max-height:68vh}
+.mapbox{position:relative;background:#dfeaf4;border-radius:var(--radius);overflow:hidden;border:1px solid #d5e0ea}
+.mapstage{position:relative}
+.mapbox svg{display:block;width:100%;height:auto;max-height:74vh;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.mapbox svg.dragging{cursor:grabbing}
+.mapbox svg:focus-visible{outline:2px solid #9fbcdf;outline-offset:-2px}
 .mapbox.mini svg{max-height:430px}
+.mappin{cursor:pointer}
+.mappin:hover{stroke:#12263a;stroke-width:2.4}
+.mapctl{position:absolute;left:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.mapbtn{width:38px;height:38px;border:1px solid #cfd7e2;border-radius:9px;background:#fff;color:#1b2a3a;font-size:19px;font-weight:700;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(15,39,67,.14)}
+.mapbtn:hover{background:#f3f7fb}
+.mapbtn:disabled{opacity:.42;cursor:default;background:#fff}
+.mapz{position:absolute;right:12px;bottom:12px;background:rgba(255,255,255,.94);border:1px solid #cfd7e2;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;color:#41556b;z-index:5;font-variant-numeric:tabular-nums}
+@media(max-width:720px){
+  .mapctl{left:10px;bottom:10px;gap:5px}
+  .mapbtn{width:40px;height:40px;font-size:20px}
+  .mapz{right:10px;bottom:10px;padding:4px 9px;font-size:12px}
+}
 .maplg{display:flex;gap:14px;flex-wrap:wrap;padding:10px 14px;background:#fff;border-top:1px solid var(--line);font-size:13.5px}
 .maplg span{display:inline-flex;align-items:center;gap:6px;color:#42536a;font-weight:600}
 .maplg i{width:11px;height:11px;border-radius:50%;display:inline-block}
@@ -180,3 +194,20 @@ td .owner{max-width:120px}
 .tbl-wrap table{font-size:14px}
 .tbl-wrap thead th{padding:9px 10px}
 .tbl-wrap tbody td{padding:9px 10px}
+
+/* ── 좁은 화면(휴대폰) ─────────────────── */
+@media(max-width:720px){
+  .top{gap:10px;padding:0 12px;height:56px}
+  .top .brand{font-size:15px;gap:7px;min-width:0;white-space:nowrap}
+  .top .brand>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .top .brand .badge{flex:none;font-size:11px;padding:2px 6px}
+  #topTag{display:none}
+  .top .who{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top .btn.sm{flex:none;padding:6px 10px;font-size:13px}
+  .tabs{top:56px;padding:0 8px}
+  .tabs a{padding:13px 11px;font-size:14.5px}
+  main{padding:16px 12px 54px}
+  .pagehead h1{font-size:22px}
+  .pagehead .asof{font-size:12px}
+  .panel .body{padding:10px}
+}

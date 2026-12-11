@@ -425,13 +425,242 @@
     return html;
   }
 
-  /* ── 지도 ─────────────────────────────────────────── */
+  /* ── 지도 ───────────────────────────────────────────
+     확대·축소·이동(휠·핀치·드래그)·초기화가 되는 지도로 개편 (2026-12-11).
+     지도는 외부 API 없이 한국 SVG 한 장 위에 점을 찍습니다. 점·해안선·라벨을 모두
+     같은 변환 그룹(mapView) 안에 두므로 확대해도 좌표가 어긋나지 않습니다.
+     점의 크기·라벨 글자는 줌 배율의 역수를 곱해 화면에서 항상 같은 크기로 보이게 합니다. */
   var MAP_LAYERS = { props: true, sites: true, dev: false, mpl: false, tr: true };
+  var MAP_W = 1000, MAP_H = 1180, MAP_KMAX = 10;
+  var VIEW = {
+    k: 1, tx: 0, ty: 0, svg: null, g: null, pins: [], labels: null,
+    dotsAt: 0, scaleAt: 0, moved: false, suppress: false, anim: 0,
+    ptrs: {}, pd: 0, pm: null, lx: 0, ly: 0, ox: 0, oy: 0
+  };
+  /* 권역 이동 대상 — [서경도, 남위도, 동경도, 북위도] */
+  var MAP_REGIONS = [
+    { v: '', n: '전국' },
+    { v: 'sud', n: '수도권', box: [126.30, 36.85, 127.95, 38.30] },
+    { v: 'chung', n: '충청', box: [126.05, 35.95, 128.25, 37.25] },
+    { v: 'honam', n: '호남', box: [125.85, 34.15, 127.85, 36.15] },
+    { v: 'young', n: '영남', box: [127.40, 34.40, 129.65, 36.65] },
+    { v: 'gang', n: '강원', box: [127.35, 36.95, 129.45, 38.65] },
+    { v: 'jeju', n: '제주', box: [126.05, 33.05, 127.05, 33.75] }
+  ];
   function project(lat, lng) {
     var LNG0 = 124.6, LNG1 = 131.9, LAT0 = 33.0, LAT1 = 38.7, W = 1000, H = 1180;
     var merc = function (la) { return Math.log(Math.tan(Math.PI / 4 + (la * Math.PI / 180) / 2)); };
     var y0 = merc(LAT1), y1 = merc(LAT0);
     return [((lng - LNG0) / (LNG1 - LNG0)) * W, ((merc(lat) - y0) / (y1 - y0)) * H];
+  }
+
+  /* ── 지도 조작 ───────────────────────────────────── */
+  function clampT(k, tx, ty) {
+    return [Math.min(0, Math.max(MAP_W - MAP_W * k, tx)), Math.min(0, Math.max(MAP_H - MAP_H * k, ty))];
+  }
+  function mapUserScale() {
+    if (!VIEW.svg) return 0;
+    var m = VIEW.svg.getScreenCTM();
+    return m ? Math.abs(m.a) : 0;
+  }
+  function mapPaint() {
+    var v = VIEW; if (!v.g) return;
+    v.g.setAttribute('transform', 'translate(' + v.tx.toFixed(2) + ' ' + v.ty.toFixed(2) + ') scale(' + v.k.toFixed(4) + ')');
+    var z = document.getElementById('mapz');
+    if (z) z.textContent = Math.round(v.k * 100) + '%';
+    var bi = document.querySelector('.mapbtn[data-mz="in"]');
+    var bo = document.querySelector('.mapbtn[data-mz="out"]');
+    var br = document.querySelector('.mapbtn[data-mz="reset"]');
+    if (bi) bi.disabled = v.k >= MAP_KMAX - 0.001;
+    if (bo) bo.disabled = v.k <= 1.001;
+    if (br) br.disabled = v.k <= 1.001 && Math.abs(v.tx) < 0.5 && Math.abs(v.ty) < 0.5;
+  }
+  /* 점·라벨은 줌 배율의 역수를 곱해 화면 크기를 일정하게 유지합니다. */
+  function mapPaintPins(force) {
+    var v = VIEW; if (!v.svg || !v.pins.length) return;
+    var a = mapUserScale(); if (!a) return;
+    if (!force && Math.abs(v.k - v.dotsAt) < 0.004 && Math.abs(a - v.scaleAt) < 0.0015) return;
+    v.dotsAt = v.k; v.scaleAt = a;
+    var r = (5.4 / (v.k * a)).toFixed(3);
+    for (var i = 0; i < v.pins.length; i++) v.pins[i].setAttribute('r', r);
+    if (v.labels) v.labels.setAttribute('font-size', (12.5 / (v.k * a)).toFixed(2));
+  }
+  var mapRaf = 0;
+  function mapPaintSoon() {
+    if (mapRaf) return;
+    var f = function () { mapRaf = 0; mapPaint(); mapPaintPins(false); };
+    mapRaf = window.requestAnimationFrame ? window.requestAnimationFrame(f) : setTimeout(f, 16);
+  }
+  function mapStopAnim() {
+    if (VIEW.anim) { try { cancelAnimationFrame(VIEW.anim); } catch (e) {} VIEW.anim = 0; }
+  }
+  function mapAnimateTo(k, tx, ty) {
+    var v = VIEW; if (!v.svg) return;
+    mapStopAnim();
+    if (!window.requestAnimationFrame) { v.k = k; v.tx = tx; v.ty = ty; mapPaint(); mapPaintPins(true); return; }
+    var k0 = v.k, x0 = v.tx, y0 = v.ty, t0 = Date.now(), dur = 230;
+    var step = function () {
+      var p = Math.min(1, (Date.now() - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      v.k = k0 + (k - k0) * e; v.tx = x0 + (tx - x0) * e; v.ty = y0 + (ty - y0) * e;
+      mapPaint(); mapPaintPins(false);
+      v.anim = p < 1 ? requestAnimationFrame(step) : 0;
+    };
+    v.anim = requestAnimationFrame(step);
+  }
+  /* 화면 좌표(clientX·clientY)를 기준으로 배율을 바꿉니다 — 커서 아래 지점이 고정됩니다. */
+  function mapZoomAt(f, cx, cy) {
+    var v = VIEW; if (!v.svg) return;
+    var m = v.svg.getScreenCTM(); if (!m) return;
+    var pt = v.svg.createSVGPoint(); pt.x = cx; pt.y = cy;
+    var u = pt.matrixTransform(m.inverse());
+    var k2 = Math.max(1, Math.min(MAP_KMAX, v.k * f));
+    if (Math.abs(k2 - v.k) < 0.0005) return;
+    var px = (u.x - v.tx) / v.k, py = (u.y - v.ty) / v.k;
+    var t = clampT(k2, u.x - px * k2, u.y - py * k2);
+    v.k = k2; v.tx = t[0]; v.ty = t[1];
+    mapPaintSoon();
+  }
+  function mapZoomCenter(f) {
+    var v = VIEW; if (!v.svg) return;
+    var r = v.svg.getBoundingClientRect();
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var m = v.svg.getScreenCTM(); if (!m) return;
+    var pt = v.svg.createSVGPoint(); pt.x = cx; pt.y = cy;
+    var u = pt.matrixTransform(m.inverse());
+    var k2 = Math.max(1, Math.min(MAP_KMAX, v.k * f));
+    var px = (u.x - v.tx) / v.k, py = (u.y - v.ty) / v.k;
+    var t = clampT(k2, u.x - px * k2, u.y - py * k2);
+    mapAnimateTo(k2, t[0], t[1]);
+  }
+  function mapPanPx(dx, dy) {
+    var v = VIEW, a = mapUserScale(); if (!a) return;
+    v.tx += dx / (v.k * a); v.ty += dy / (v.k * a);
+    var t = clampT(v.k, v.tx, v.ty); v.tx = t[0]; v.ty = t[1];
+    mapPaintSoon();
+  }
+  function mapReset() {
+    mapAnimateTo(1, 0, 0);
+    var sel = $('#mapRegion'); if (sel) { sel.value = ''; F.mregion = ''; }
+  }
+  function mapFitBox(box) {
+    var a = project(box[1], box[0]), b = project(box[3], box[2]);
+    var x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
+    var y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+    var bw = Math.max(8, x1 - x0), bh = Math.max(8, y1 - y0);
+    var k = Math.min(MAP_W / bw, MAP_H / bh) * 0.84;
+    k = Math.max(1, Math.min(MAP_KMAX, k));
+    var t = clampT(k, MAP_W / 2 - ((x0 + x1) / 2) * k, MAP_H / 2 - ((y0 + y1) / 2) * k);
+    mapAnimateTo(k, t[0], t[1]);
+  }
+
+  function onMapWheel(e) {
+    e.preventDefault();
+    mapStopAnim();
+    var d = e.deltaY;
+    if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= 400;
+    var f = Math.exp(-d * 0.0016);
+    f = Math.max(0.5, Math.min(2, f));
+    mapZoomAt(f, e.clientX, e.clientY);
+  }
+  function onMapDown(e) {
+    var v = VIEW, svg = v.svg;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    mapStopAnim();
+    try { svg.setPointerCapture(e.pointerId); } catch (e0) { /* noop */ }
+    v.ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var ids = Object.keys(v.ptrs);
+    if (ids.length === 1) {
+      v.moved = false; v.ox = e.clientX; v.oy = e.clientY; v.lx = e.clientX; v.ly = e.clientY;
+      v.pd = 0; v.pm = null;
+    } else if (ids.length === 2) {
+      var p1 = v.ptrs[ids[0]], p2 = v.ptrs[ids[1]];
+      v.pd = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+      v.pm = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      v.moved = true;
+    }
+    var tip = $('#mtip'); if (tip) tip.classList.add('hide');
+  }
+  function onMapMove(e) {
+    var v = VIEW; if (!v.ptrs[e.pointerId]) return;
+    v.ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var ids = Object.keys(v.ptrs);
+    if (ids.length >= 2) {
+      var p1 = v.ptrs[ids[0]], p2 = v.ptrs[ids[1]];
+      var d = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+      var mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      if (v.pd > 0 && d > 0) mapZoomAt(d / v.pd, mid.x, mid.y);
+      if (v.pm) mapPanPx(mid.x - v.pm.x, mid.y - v.pm.y);
+      v.pd = d; v.pm = mid; v.moved = true;
+    } else if (ids.length === 1) {
+      if (!v.moved) {
+        var jx = e.clientX - v.ox, jy = e.clientY - v.oy;
+        if (Math.sqrt(jx * jx + jy * jy) < 5) return;
+        v.moved = true;
+        v.svg.classList.add('dragging');
+        var tip = $('#mtip'); if (tip) tip.classList.add('hide');
+      }
+      var dx = e.clientX - v.lx, dy = e.clientY - v.ly;
+      v.lx = e.clientX; v.ly = e.clientY;
+      mapPanPx(dx, dy);
+    }
+  }
+  function onMapUp(e) {
+    var v = VIEW;
+    if (!v.ptrs[e.pointerId]) return;
+    delete v.ptrs[e.pointerId];
+    var ids = Object.keys(v.ptrs);
+    if (ids.length < 2) { v.pd = 0; v.pm = null; }
+    if (ids.length === 1) { v.lx = v.ptrs[ids[0]].x; v.ly = v.ptrs[ids[0]].y; v.moved = true; }
+    if (!ids.length) {
+      if (v.svg) v.svg.classList.remove('dragging');
+      if (v.moved) {
+        v.suppress = true;
+        setTimeout(function () { v.suppress = false; }, 420);
+      } else {
+        /* 포인터 캡처를 잡으면 click 이 svg 로 갑니다 — 짧은 탭은 여기서 직접 엽니다. */
+        openPinAt(e.clientX, e.clientY);
+      }
+    }
+  }
+  function openPinAt(x, y) {
+    var el = document.elementFromPoint(x, y);
+    var c = el && el.closest ? el.closest('circle[data-map]') : null;
+    if (!c) return false;
+    if (VIEW.suppress) { VIEW.suppress = false; return true; }
+    var q = c.getAttribute('data-map').split(':');
+    openDrawer(q[0], q.slice(1).join(':'));
+    VIEW.suppress = true;
+    setTimeout(function () { VIEW.suppress = false; }, 420);
+    return true;
+  }
+  function onMapKey(e) {
+    var step = 70, used = true;
+    if (e.key === 'ArrowLeft') mapPanPx(step, 0);
+    else if (e.key === 'ArrowRight') mapPanPx(-step, 0);
+    else if (e.key === 'ArrowUp') mapPanPx(0, step);
+    else if (e.key === 'ArrowDown') mapPanPx(0, -step);
+    else if (e.key === '+' || e.key === '=') mapZoomCenter(1.5);
+    else if (e.key === '-' || e.key === '_') mapZoomCenter(1 / 1.5);
+    else if (e.key === '0') mapReset();
+    else used = false;
+    if (used) e.preventDefault();
+  }
+  function initMap(svg) {
+    var v = VIEW;
+    v.svg = svg;
+    v.g = svg.querySelector('#mapView');
+    v.labels = svg.querySelector('#mapLabels');
+    v.pins = $$('circle.mappin', svg);
+    v.ptrs = {}; v.pd = 0; v.pm = null; v.anim = 0;
+    v.moved = false; v.suppress = false; v.dotsAt = 0; v.scaleAt = 0;
+    var t = clampT(v.k, v.tx, v.ty); v.tx = t[0]; v.ty = t[1];
+    mapPaint(); mapPaintPins(true);
+    svg.addEventListener('wheel', onMapWheel, { passive: false });
+    svg.addEventListener('pointerdown', onMapDown);
+    svg.addEventListener('pointermove', onMapMove);
+    svg.addEventListener('pointerup', onMapUp);
+    svg.addEventListener('pointercancel', onMapUp);
+    svg.addEventListener('keydown', onMapKey);
   }
   function mapPoints() {
     var pts = [];
@@ -444,12 +673,12 @@
   }
   function mapSVG(o) {
     o = o || {};
-    var paths = (window.NBL_KOREA || []).map(function (d) { return '<path d="' + d + '"/>'; }).join('');
+    var paths = (window.NBL_KOREA || []).map(function (d) { return '<path d="' + d + '" vector-effect="non-scaling-stroke"/>'; }).join('');
     var pts = mapPoints();
     var circles = pts.map(function (p) {
       var xy = project(p.x.lat, p.x.lng);
       var label = p.x.name || p.x.company || p.x.title || '';
-      return '<circle cx="' + xy[0].toFixed(1) + '" cy="' + xy[1].toFixed(1) + '" r="' + (o.mini ? 4.5 : 5.2) + '" fill="' + p.c + '" fill-opacity=".82" stroke="#fff" stroke-width="1"' +
+      return '<circle class="mappin" cx="' + xy[0].toFixed(1) + '" cy="' + xy[1].toFixed(1) + '" r="9" fill="' + p.c + '" fill-opacity=".85" stroke="#fff" stroke-width="1" vector-effect="non-scaling-stroke"' +
         ' data-map="' + esc(p.t) + ':' + esc(p.x.id) + '" data-name="' + esc(label) + '" data-region="' + esc(p.x.region || '') + '"></circle>';
     }).join('');
     var legend = o.mini ? '' : '<div class="maplg">' +
@@ -459,24 +688,38 @@
       '<span><i style="background:#8b5cf6"></i>개발·인허가 ' + n(M.all('dev').filter(function (x) { return x.lat; }).length) + '</span>' +
       '<span><i style="background:#65a30d"></i>부지 ' + n(M.all('mpl').filter(function (x) { return x.lat; }).length) + '</span>' +
       '</div>';
-    return '<div class="mapbox"><svg viewBox="0 0 1000 1180" style="' + (o.mini ? 'max-height:260px' : '') + '">' +
-      '<defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6eff8"/><stop offset="1" stop-color="#d3e3f1"/></linearGradient></defs>' +
-      '<rect width="1000" height="1180" fill="url(#sea)"/>' +
+    var labels = '<g id="mapLabels" fill="#6d8299" font-size="19" font-weight="700" text-anchor="middle" opacity=".55">' +
+      (window.NBL_KOREA_LABELS || []).filter(function (l) { return ['서울', '인천', '세종'].indexOf(l.n) < 0; }).map(function (l) {
+        var dy = l.n === '경기' ? -26 : 0;
+        return '<text x="' + l.x + '" y="' + (l.y + dy) + '">' + esc(l.n) + '</text>';
+      }).join('') + '</g>';
+    var ctl = o.mini ? '' : '<div class="mapctl" role="group" aria-label="지도 확대·축소·초기화">' +
+      '<button type="button" class="mapbtn" data-mz="in" title="확대" aria-label="확대">＋</button>' +
+      '<button type="button" class="mapbtn" data-mz="out" title="축소" aria-label="축소">−</button>' +
+      '<button type="button" class="mapbtn" data-mz="reset" title="처음 위치로 (전국)" aria-label="초기화">⟲</button>' +
+      '</div>' +
+      '<div class="mapz" id="mapz" aria-live="off">100%</div>';
+    return '<div class="mapbox">' +
+      '<div class="mapstage">' +
+      '<svg id="nblMap" viewBox="0 0 1000 1180" preserveAspectRatio="xMidYMid meet" tabindex="0" role="application"' +
+      ' aria-label="전국 물류 물건·화주 센터·TR 수요·개발 인허가·후보 부지 지도. 휠이나 핀치로 확대·축소하고 끌어서 이동합니다.">' +
+      '<rect x="-4000" y="-4000" width="9000" height="9000" fill="#dfeaf4"/>' +
+      '<g id="mapView">' +
       '<g fill="#ffffff" stroke="#7791a8" stroke-width="1.7" stroke-linejoin="round">' + paths + '</g>' +
       '<g>' + circles + '</g>' +
-      (o.mini ? '' : '<g fill="#6d8299" font-size="19" font-weight="700" text-anchor="middle" opacity=".55">' +
-        (window.NBL_KOREA_LABELS || []).filter(function (l) { return ['서울', '인천', '세종'].indexOf(l.n) < 0; }).map(function (l) {
-          var dy = l.n === '경기' ? -26 : 0;
-          return '<text x="' + l.x + '" y="' + (l.y + dy) + '">' + esc(l.n) + '</text>';
-        }).join('') + '</g>') +
-      '</svg>' + legend + '</div>';
+      labels +
+      '</g></svg>' + ctl +
+      '</div>' + legend + '</div>';
   }
   function viewMap() {
     var html = head('지도', '물류 물건·화주 사용센터·TR 수요·개발 인허가·후보 부지를 한 장에 겹쳐 봅니다.');
     html += '<div class="tools">' +
+      '<select id="mapRegion" title="권역으로 이동">' + MAP_REGIONS.map(function (r) {
+        return '<option value="' + r.v + '"' + (r.v === (F.mregion || '') ? ' selected' : '') + '>' + r.n + '</option>';
+      }).join('') + '</select>' +
       layerChip('props', '물류 물건') + layerChip('sites', '화주 사용센터') + layerChip('tr', 'TR 수요') +
       layerChip('dev', '개발·인허가') + layerChip('mpl', '후보 부지') +
-      '<span class="sp"></span><span class="mini">점을 누르면 상세가 열립니다</span></div>';
+      '<span class="sp"></span><span class="mini">점 ' + n(mapPoints().length) + '개 · 휠·핀치 확대 · 끌어서 이동 · 점을 누르면 상세</span></div>';
     html += '<div class="panel"><div class="body">' + mapSVG({}) + '</div></div>';
     return html;
   }
@@ -757,6 +1000,9 @@
     else if (current === 'requests') view.innerHTML = viewRequests();
     else view.innerHTML = viewOps();
     wire();
+    var mp = $('#nblMap');
+    if (mp) initMap(mp);
+    else { VIEW.svg = null; VIEW.g = null; VIEW.pins = []; VIEW.labels = null; }
     window.scrollTo(0, keepScroll ? y : 0);
   }
 
@@ -766,6 +1012,12 @@
     var sector = $('#sector'); if (sector) sector.onchange = function () { F.sector = sector.value; render(true); };
     var stage = $('#stage'); if (stage) stage.onchange = function () { F.stage = stage.value; render(true); };
     var temp = $('#temp'); if (temp) temp.onchange = function () { F.temp = temp.value; render(true); };
+    var mreg = $('#mapRegion');
+    if (mreg) mreg.onchange = function () {
+      F.mregion = mreg.value;
+      var r = MAP_REGIONS.filter(function (x) { return x.v === mreg.value; })[0];
+      if (!r || !r.box) mapReset(); else mapFitBox(r.box);
+    };
     var mine = $('#mineBtn'); if (mine) mine.onclick = function () { F.mine = !F.mine; render(true); };
     var card = $('#cardBtn'); if (card) card.onclick = function () { F.card = !F.card; render(true); };
     var role = $('#role'); if (role) role.onchange = function () { F.role = role.value; render(true); };
@@ -812,8 +1064,15 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply]');
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply]');
     if (!t) return;
+    if (t.hasAttribute('data-mz')) {
+      var mz = t.getAttribute('data-mz');
+      if (mz === 'in') mapZoomCenter(1.6);
+      else if (mz === 'out') mapZoomCenter(1 / 1.6);
+      else mapReset();
+      return;
+    }
     if (t.hasAttribute('data-open')) { var p = t.getAttribute('data-open').split(':'); openDrawer(p[0], p.slice(1).join(':')); return; }
     if (t.hasAttribute('data-new')) {
       var ty = t.getAttribute('data-new');
@@ -852,6 +1111,7 @@
   document.addEventListener('mousemove', function (e) {
     var c = e.target.closest('circle[data-open],circle[data-map]');
     var tip = $('#mtip');
+    if (VIEW.ptrs && Object.keys(VIEW.ptrs).length) { tip.classList.add('hide'); return; }
     if (!c) { tip.classList.add('hide'); return; }
     tip.classList.remove('hide');
     tip.style.left = (e.clientX + 14) + 'px';
@@ -864,8 +1124,16 @@
   document.addEventListener('click', function (e) {
     var c = e.target.closest ? e.target.closest('circle[data-map]') : null;
     if (!c) return;
+    /* 지도를 끌어서 이동한 직후의 클릭은 상세 열기로 보지 않습니다. */
+    if (VIEW.suppress) { VIEW.suppress = false; return; }
     var v2 = c.getAttribute('data-map').split(':');
     openDrawer(v2[0], v2.slice(1).join(':'));
+  });
+
+  var mapResizeT = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(mapResizeT);
+    mapResizeT = setTimeout(function () { if (VIEW.g) { mapPaint(); mapPaintPins(true); } }, 120);
   });
 
   $('#logoutBtn').onclick = function () { M.logout(); location.href = 'index.html'; };
