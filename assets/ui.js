@@ -986,8 +986,8 @@
         var pos = new kakao.maps.LatLng(+it.x.lat, +it.x.lng);
         /* 너무 멀리서 골랐으면 동네 단위(level 8)까지만 당깁니다. 이미 가까우면 그대로 둡니다. */
         var lv = Math.min(KMAP.map.getLevel(), 8);
-        KMAP.map.setCenter(pos);
         KMAP.map.setLevel(lv);
+        KMAP.map.setCenter(pos);
       } catch (e) {}
     }
   }
