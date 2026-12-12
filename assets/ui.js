@@ -9,7 +9,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var view = $('#view');
-  var F = { q: '', region: '', sector: '', stage: '', temp: '', mine: false, sort: 'updated', tab: '', vmode: '', zlayer: false, varea: false,
+  var F = { q: '', region: '', pzone: '', sector: '', stage: '', temp: '', mine: false, sort: 'updated', tab: '', vmode: '', zlayer: false, varea: false,
     lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mkregion: '', rv: '', hmkopen: true,
     mapOpen: null, mapReturn: null, nocoord: '', ship: null, mapfold: null,
     dcTgt: {}, dcLand: {}, trPick: {}, trMatch: '' };
@@ -431,12 +431,14 @@
     var base = tab === 'lm' ? lm : props;
     var list2 = base.filter(function (x) {
       if (F.region && x.region !== F.region) return false;
+      if (F.pzone && (x.zone_cls || '') !== F.pzone) return false;
       if (F.mine && !isMine(x)) return false;
-      return matches([x.name, x.address, x.status, x.sub, x.owner].join(' '));
+      return matches([x.name, x.address, x.status, x.sub, x.owner, x.zone, x.zone_jigu].join(' '));
     });
     list2 = sortByUpdated(list2);
     var html2 = head1 + chips +
       '<select id="region"><option value="">전체 권역</option>' + opts(regionList(props), F.region) + '</select>' +
+      '<select id="pzone"><option value="">전체 용도지역</option>' + opts(['관리지역', '도시지역'], F.pzone) + '</select>' +
       '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' +
       '<span class="sp"></span><span class="mini">' + n(list2.length) + '건</span>' +
       '<button class="btn sm line" id="csvBtn">CSV</button></div>';
@@ -444,13 +446,22 @@
     if (!list2.length) html2 += '<tr><td colspan="7" class="empty">등록된 물건이 없습니다.</td></tr>';
     list2.forEach(function (x) {
       var isLm = (x._type === 'lm') || /임대/.test(x.status || '');
-      html2 += '<tr data-gomap="' + (x._type === 'lm' ? 'lm' : 'props') + ':' + esc(x.id) + '" title="누르면 지도에서 이 물건의 위치를 엽니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
+      html2 += '<tr data-gomap="' + (x._type === 'lm' ? 'lm' : 'props') + ':' + esc(x.id) + '" title="누르면 지도에서 이 물건의 위치를 엽니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.address || '') + (x.zone ? ' · ' + esc(x.zone) : '') + '</span></td>' +
         '<td><span class="tag ' + (isLm ? 'lm' : 'dev') + '">' + esc(isLm ? '임대(LM)' : (x.sub || '물류센터')) + '</span></td>' +
         '<td>' + esc(x.region || '') + '</td>' +
         '<td class="num">' + esc(shortScale(x) || py(x.size_py) || '') + '</td><td title="' + esc(x.status || '') + '">' + esc(shortStatus(x)) + '</td>' +
         '<td>' + ageCell(x) + '</td><td>' + ownerChip(x.owner) + '</td></tr>';
     });
     html2 += '</tbody></table></div></div>';
+    var zc = {}, zCount = 0;
+    props.forEach(function (x) {
+      if (!x.zone_src) return;
+      zCount += 1;
+      if (x.zone_cls) zc[x.zone_cls] = (zc[x.zone_cls] || 0) + 1;
+    });
+    if (zCount) html2 += '<div class="panel"><div class="body mini">용도지역·지구·구역·법정/적용 용적률·지목·필지면적을 토지이음(eum.go.kr) 전수 확인(2026-12-13) 값으로 ' + n(zCount) + '건에 반영했습니다' +
+      (Object.keys(zc).length ? ' — ' + Object.keys(zc).map(function (k) { return k + ' ' + n(zc[k]) + '건'; }).join(' · ') : '') +
+      '. 건별 출처와 기준시점은 항목 상세에 함께 표시됩니다.</div></div>';
     return html2;
   }
 
@@ -3090,7 +3101,7 @@
     function row(k, v) { if (v) html += '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>'; }
     if (type === 'shippers') { row('업종', it.industry); row('구분', it.role); row('권역', it.region); row('사용 센터', it.centers); row('온도', it.temp); row('확장·부족 권역', it.expansion); }
     else if (type === 'tr' || type === 'buys') { row('접수번호', it.no); row('구분', it.deal); row('섹터', it.sector); row('고객사', it.company); row('권역', it.region); row('면적', it.area); row('임대료', it.rent); row('예산', it.price); row('입주 시기', it.timeline); row('접수일', it.created); row('상태', it.status); }
-    else if (type === 'props' || type === 'lm' || type === 'mpl') { row('구분', it.sub); row('소재지', it.address); row('권역', it.region); row('규모', it.scale || py(it.size_py)); row('금액', it.price); row('소유·운용', it.amc || it.owner); row('용도지역', it.zone); row('상태', it.status); row('메모', it.notes); }
+    else if (type === 'props' || type === 'lm' || type === 'mpl') { row('구분', it.sub); row('소재지', it.address); row('지번', it.zone_jibun); row('권역', it.region); row('규모', it.scale || py(it.size_py)); row('금액', it.price); row('소유·운용', it.amc || it.owner); row('용도지역', it.zone); row('지구·구역', it.zone_jigu); row('법정 용적률', it.zone_far_legal); row('적용 용적률', it.zone_far_applied || (it.zone_src ? '미확인' : '')); row('지목', it.zone_jimok); row('필지면적', it.zone_pilji_m2); row('대지면적', it.zone_daeji); row('상태', it.status); row('메모', it.notes); }
     else if (type === 'dev') { row('소재지', it.address); row('권역', it.region); row('용도지역', it.zone); row('주용도', it.use); row('단계', it.stage || it.status); row('건축허가일', it.permit); row('연면적', it.gfa || it.scale); row('대지면적', it.land); row('메모', it.notes); }
     else if (type === 'lease') { row('소재지', it.address); row('권역', it.region); row('온도', it.temp); row('임대 가능', py(it.avail)); row('임대료', money(it.rent)); row('상태', it.status); }
     else if (type === 'sites') { row('화주', it.co); row('소재지', it.address); row('규모', it.scale); row('상태', it.status); }
@@ -3109,6 +3120,9 @@
     row('갱신', it.updated || it.created);
     row('담당', it.owner || '미지정');
     html += '</dl>';
+    if ((type === 'props' || type === 'lm') && it.zone_src) {
+      html += '<p class="mini" style="margin:6px 0 0">용도지역 출처: ' + esc(it.zone_src) + (it.zone_note ? ' · ' + esc(it.zone_note) : '') + '</p>';
+    }
 
     if (type === 'shippers') {
       html += '<div class="sectitle">컨택 포인트</div><dl class="kv">';
@@ -3241,7 +3255,7 @@
   var CSV_COLS = {
     shippers: [['company', '회사명'], ['industry', '업종'], ['role', '구분'], ['region', '권역'], ['centers', '사용센터수'], ['temp', '온도'], ['expansion', '확장·부족권역'], ['owner', '담당'], ['updated', '갱신일']],
     tr: [['no', '접수번호'], ['sector', '섹터'], ['company', '고객사'], ['region', '권역'], ['area', '면적'], ['rent', '임대료'], ['price', '예산'], ['timeline', '입주시기'], ['status', '상태'], ['owner', '담당'], ['created', '접수일']],
-    props: [['name', '물건명'], ['address', '소재지'], ['region', '권역'], ['sub', '구분'], ['scale', '규모'], ['status', '상태'], ['owner', '담당'], ['updated', '갱신일']],
+    props: [['name', '물건명'], ['address', '소재지'], ['region', '권역'], ['sub', '구분'], ['scale', '규모'], ['zone', '용도지역'], ['zone_jigu', '지구·구역'], ['zone_far_legal', '법정용적률'], ['zone_far_applied', '적용용적률'], ['zone_jimok', '지목'], ['zone_pilji_m2', '필지면적'], ['status', '상태'], ['owner', '담당'], ['updated', '갱신일']],
     dev: [['name', '물건명'], ['address', '소재지'], ['zone', '용도지역'], ['use', '주용도'], ['stage', '단계'], ['permit', '허가일'], ['gfa', '연면적'], ['owner', '담당'], ['updated', '갱신일']],
     mpl: [['name', '부지'], ['address', '소재지'], ['region', '권역'], ['size_py', '대지평'], ['zone', '용도지역'], ['status', '상태'], ['owner', '담당'], ['updated', '갱신일']],
     lease: [['name', '물건명'], ['address', '소재지'], ['region', '권역'], ['temp', '온도'], ['avail', '임대가능평'], ['rent', '임대료'], ['status', '상태'], ['updated', '갱신일']]
@@ -3306,6 +3320,7 @@
     var lreg = $('#lregion'); if (lreg) lreg.onchange = function () { F.lregion = lreg.value; F.lpage = 1; render(true); };
     var lver = $('#lverdict'); if (lver) lver.onchange = function () { F.lverdict = lver.value; F.lpage = 1; render(true); };
     var region = $('#region'); if (region) region.onchange = function () { F.region = region.value; render(true); };
+    var pzone = $('#pzone'); if (pzone) pzone.onchange = function () { F.pzone = pzone.value; render(true); };
     var sector = $('#sector'); if (sector) sector.onchange = function () { F.sector = sector.value; render(true); };
     var stage = $('#stage'); if (stage) stage.onchange = function () { F.stage = stage.value; render(true); };
     var temp = $('#temp'); if (temp) temp.onchange = function () { F.temp = temp.value; render(true); };
