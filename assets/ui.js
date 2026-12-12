@@ -1151,15 +1151,7 @@
         m.setZIndex(sel ? 10 : 1);
       } catch (e) {}
     });
-    if (o.pan && KMAP.ready && KMAP.map && it.x.lat != null) {
-      try {
-        var pos = new kakao.maps.LatLng(+it.x.lat, +it.x.lng);
-        /* 목록에서 부른 경우 동네 단위(기본 level 7)로 당깁니다. */
-        var lv = o.level || Math.min(KMAP.map.getLevel(), 8);
-        KMAP.map.setLevel(lv);
-        KMAP.map.setCenter(pos);
-      } catch (e) {}
-    }
+    if (o.pan && it.x.lat != null) mapFocusSet(it.x, o.level || 7);
   }
   /* ── 공용: 목록 → 지도 열기 ───────────────────────────────────────────
      개략 설계 · 개발·인허가 · 물류 물건 · 목록 전용 보기 · 물류 화주가 모두 이 함수를 씁니다.
@@ -1186,6 +1178,21 @@
     if (t !== 'sites' || !F.ship) MAP_LAYERS[t] = true;
     if ((location.hash || '') === '#map') render(); else location.hash = '#map';
     return true;
+  }
+  var KFOCUS = null;
+  function mapFocusSet(x, level) {
+    if (!hasCoord(x)) return;
+    var lv = level || 7;
+    if (KMAP.ready && KMAP.map) {
+      try { KMAP.map.setLevel(lv); KMAP.map.setCenter(new kakao.maps.LatLng(+x.lat, +x.lng)); } catch (e) {}
+    } else {
+      KFOCUS = { lat: +x.lat, lng: +x.lng, level: lv };   /* SDK 준비 전이면 준비 뒤에 이동 */
+    }
+  }
+  function mapFocusApply() {
+    if (!KFOCUS || !KMAP.ready || !KMAP.map) return;
+    var f = KFOCUS; KFOCUS = null;
+    try { KMAP.map.setLevel(f.level); KMAP.map.setCenter(new kakao.maps.LatLng(f.lat, f.lng)); } catch (e) {}
   }
   function mapSelect(t, id, o) {
     o = o || {};
@@ -1573,6 +1580,8 @@
     setTimeout(function () { try { KMAP.map && KMAP.map.relayout(); } catch (e) {} }, 300);
     /* 생성 후 타일 레이어가 자리 잡은 뒤에 전국으로 이동합니다(너무 이르면 타일 좌표가 어긋남). */
     setTimeout(function () { if (KMAP.ready) kmapFit(); }, 600);
+    /* 목록에서 지도로 넘어온 경우 — 초기 전국 맞춤 뒤에 그 건으로 이동합니다. */
+    setTimeout(function () { mapFocusApply(); if (F.ship) { var sh0 = M.all('shippers').filter(function (x) { return String(x.id) === String(F.ship.id); })[0]; if (sh0) shipperFit(sh0); } }, 900);
     /* 컨테이너 크기가 늦게 잡히는 경우(모바일·탭 전환) 한 번 더 배치합니다. */
     [600, 1200].forEach(function (ms) { setTimeout(function () { try { KMAP.map && KMAP.map.relayout(); } catch (e) {} }, ms); });
     kakao.maps.event.addListener(KMAP.map, 'click', function () {
@@ -2757,7 +2766,7 @@
     $$('[data-vrow]').forEach(function (b) { b.classList.toggle('sel', b.getAttribute('data-vrow') === String(it.no)); });
     var row = $('[data-vrow].sel'); if (row && row.scrollIntoView) { try { row.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
     vDim(it.no);
-    if (vValid(it)) { if (KMAP.ready) vFocus(it); else vFocusSvg(it); }
+    if (vValid(it)) { mapFocusSet(it, 7); }
     else toast('위치 미확인 — 좌표가 없어 지도로 이동하지 않습니다.');
   }
   function vStep(d) {
@@ -2939,7 +2948,8 @@
   function openTrMatch(trId) {
     var tr = findItem('tr', trId) || findItem('buys', trId);
     if (!tr) { toast('TR을 찾지 못했습니다.'); return; }
-    var rows = trMatches(tr).slice(0, 10);
+    var allMatched = trMatches(tr);
+    var rows = allMatched.filter(function (r) { return r.score >= 30; }).slice(0, 10);
     var picks = F.trPick[trId] || [];
     var body = '<div class="note" style="margin-bottom:10px">' +
       '<b>' + esc(tr.no || '') + ' · ' + esc(tr.company || '') + '</b><br>' +
@@ -2948,7 +2958,7 @@
     body += '<div class="case-sub">축·배점 (합계 100점)</div><table class="case-tbl"><thead><tr><th>축</th><th>배점</th><th>기준</th></tr></thead><tbody>' +
       TR_AXES.map(function (a) { return '<tr><th>' + a.n + '</th><td class="num">' + a.w + '</td><td class="src">' + esc(a.d) + '</td></tr>'; }).join('') +
       '</tbody></table>';
-    body += '<div class="case-sub">후보 ' + n(rows.length) + '건 (상위 10건)</div>';
+    body += '<div class="case-sub">후보 ' + n(rows.length) + '건 <span>평가 ' + n(allMatched.length) + '건 중 30점 이상 · 상위 10건</span></div>';
     if (!rows.length) body += '<div class="case-gate sm">후보 0건 — 조건에 맞는 후보가 NBL 데이터에 없습니다.</div>';
     else {
       body += '<div class="case-scroll"><table class="case-tbl trm"><thead><tr><th>점수</th><th>판정</th><th>후보</th><th>구분·권역</th><th>면적</th><th>축별 근거</th><th>담기</th></tr></thead><tbody>';
@@ -2961,6 +2971,7 @@
       });
       body += '</tbody></table></div>';
     }
+    if (!rows.length) body += '<p class="case-note">30점 이상 후보가 없습니다 — 희망 조건에 맞는 후보가 NBL 데이터에 없다는 뜻입니다(추정으로 채우지 않았습니다).</p>';
     body += '<p class="case-note">점수는 NBL 데이터(권역·면적·온도·거래형태·가격)만으로 계산한 <b>후보 추천</b>이며 계약 가능성 판단이 아닙니다. 값이 비어 있는 축은 점수를 만들지 않고 사유를 적었습니다. 기준일 ' + esc(D.meta.as_of || '') + '.</p>';
     openModal('NBL 자동 매칭 — ' + esc(tr.no || tr.company || ''), body,
       '<button class="btn line" data-close-modal>닫기</button>' + (rows.length ? '<button class="btn primary" data-trpickall="' + esc(trId) + '">상위 5건 요청서에 담기</button>' : ''));
