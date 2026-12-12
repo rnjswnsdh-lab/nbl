@@ -1193,8 +1193,8 @@
     }
   }
   function mapFocusApply() {
-    if (!KFOCUS || !KMAP.ready || !KMAP.map) return;
-    var f = KFOCUS; KFOCUS = null;
+    if (!KFOCUS || !kmapLive()) return;
+    var f = KFOCUS;
     try { KMAP.map.setLevel(f.level); KMAP.map.setCenter(new kakao.maps.LatLng(f.lat, f.lng)); } catch (e) {}
   }
   function mapSelect(t, id, o) {
@@ -1584,11 +1584,13 @@
     /* 생성 후 타일 레이어가 자리 잡은 뒤에 전국으로 이동합니다(너무 이르면 타일 좌표가 어긋남). */
     setTimeout(function () { if (KMAP.ready) kmapFit(); }, 600);
     /* 목록에서 지도로 넘어온 경우 — 초기 전국 맞춤 뒤에 그 건으로 이동합니다. */
+    /* 전국 맞춤(600ms)이 끝난 뒤 다시 걸어 줍니다 — 마지막에 한 번 더 적용하고 대기값을 비웁니다. */
     [400, 900, 1600].forEach(function (ms) {
       setTimeout(function () {
         if (!kmapLive()) return;
         mapFocusApply();
         if (F.ship) { var sh0 = M.all('shippers').filter(function (x) { return String(x.id) === String(F.ship.id); })[0]; if (sh0) shipperFit(sh0); }
+        if (ms === 1600) KFOCUS = null;
       }, ms);
     });
     /* 컨테이너 크기가 늦게 잡히는 경우(모바일·탭 전환) 한 번 더 배치합니다. */
