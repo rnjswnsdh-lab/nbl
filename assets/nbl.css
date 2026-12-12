@@ -678,3 +678,5 @@ table.mkt tr[data-mkrow]{cursor:pointer}
   .rvtools input{flex:1 1 100%}
   .rvkinds{row-gap:4px}
 }
+/* 화주 필터 바와 접기 바가 겹치지 않게 */
+.mshipbar ~ .mfoldbar{top:58px}
