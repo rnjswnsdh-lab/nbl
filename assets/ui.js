@@ -1524,6 +1524,8 @@
     if (!el) return;
     if (KMAP.state === 'fail') { var s0 = $('#nblMap'); if (s0) initSVGMap(s0); return; }
     if (KMAP.ready && KMAP.el === el) { kmapSize(); return; }
+    /* 탭을 오가면 지도 DOM이 새로 만들어집니다 — 이전 요소에 붙은 지도 객체를 쓰지 않도록 비웁니다. */
+    if (KMAP.el && KMAP.el !== el) { KMAP.ready = false; KMAP.map = null; KMAP.markers = []; KMAP.index = {}; KMAP.state = 'idle'; KMAP.loading = false; }
     KMAP.el = el;
     kmapSize();
     if (!KMAP.items.length) { KMAP.items = kmapItems(); kmapRenderList(); kmapChipStates(); }
