@@ -534,3 +534,55 @@ table.mkt tr[data-mkrow]{cursor:pointer}
   .lvtbl .cl-vd{max-width:none;white-space:normal;font-size:10px;line-height:1.2}
   .lvtbl tbody td{max-width:none}
 }
+
+/* ── 홈: 시장·동향 요약 ─────────────────────────────── */
+.hmk>header{flex-wrap:wrap;row-gap:6px}
+.hmk>header h2{white-space:nowrap}
+.hmk-stamp{white-space:nowrap;font-variant-numeric:tabular-nums}
+.hmk-more{white-space:nowrap;font-weight:700}
+.hmk-tg{flex:none}
+.hmk .body.hmk-body{padding-top:12px}
+.hmk-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:16px;max-width:780px}
+.hmk-s{background:#f7f9fb;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.hmk-s .k{font-size:12.5px;color:var(--muted);font-weight:700}
+.hmk-s .v{font-size:24px;font-weight:800;letter-spacing:-.02em;margin-top:2px;line-height:1.25;font-variant-numeric:tabular-nums}
+.hmk-s .v small{font-size:12px;font-weight:700;color:var(--muted);margin-left:3px}
+.hmk-s .d{font-size:12px;color:#93a0ad;margin-top:2px;font-variant-numeric:tabular-nums}
+.hmk-cols{display:grid;grid-template-columns:1fr 1.15fr;gap:22px;align-items:start}
+.hmk-h{font-size:13.5px;font-weight:800;color:#33475c;padding-bottom:6px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.hmk-h .mini{font-weight:600}
+.hmk-tbl{overflow:visible}
+.hmk-tbl table{font-size:13px}
+.hmk-tbl thead th{position:static;background:#f7f9fc;padding:7px 8px;font-size:12px}
+.hmk-tbl tbody td{padding:7px 8px;border-bottom:1px solid #eef1f5;font-variant-numeric:tabular-nums}
+.hmk-tbl tbody tr:last-child td{border-bottom:0}
+.hmk-tbl tbody tr[data-mrent]{cursor:pointer}
+.hmk-tbl tbody tr[data-mrent]:hover{background:#fff8ea}
+.hmk-news{list-style:none;margin:0;padding:0}
+.hmk-news li{padding:7px 0;border-bottom:1px solid #eef1f5}
+.hmk-news li:last-child{border-bottom:0}
+.hmk-news .n-t{display:block;font-weight:800;font-size:13.5px;line-height:1.4;color:#12263a}
+.hmk-news .n-t:hover{text-decoration:underline}
+.hmk-news .n-m{font-size:11.5px;color:#7b8794;margin-top:2px}
+.hmk-news .n-s{font-size:12.5px;color:#41556b;line-height:1.5;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hmk-news .n-s.mini{color:var(--muted)}
+.hmk-note{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);line-height:1.75}
+@media(max-width:1080px){.hmk-cols{grid-template-columns:1fr}.hmk-stats{max-width:none}}
+@media(max-width:720px){
+  .hmk>header{gap:8px;padding:11px 12px}
+  .hmk>header h2{font-size:15.5px}
+  .hmk-stamp{font-size:11.5px;order:3;flex-basis:100%}
+  .hmk-more{order:4;flex-basis:100%}
+  .hmk-stats{grid-template-columns:repeat(3,1fr);gap:8px}
+  .hmk-s{padding:8px 9px}
+  .hmk-s .k{font-size:11.5px}
+  .hmk-s .v{font-size:19px}
+  .hmk-s .v small{display:block;font-size:10.5px;margin:1px 0 0}
+  .hmk-s .d{font-size:10.5px}
+  .hmk-s .tag.warn{font-size:10.5px;padding:1px 5px}
+  .hmk-tbl{overflow-x:auto}
+  .hmk-tbl table{font-size:12px}
+  .hmk-tbl thead th,.hmk-tbl tbody td{padding:6px}
+  .hmk-tbl .tag.warn{font-size:10.5px;padding:1px 5px}
+  .hmk-news .n-t{font-size:13px}
+}

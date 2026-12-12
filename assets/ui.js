@@ -10,7 +10,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var view = $('#view');
   var F = { q: '', region: '', sector: '', stage: '', temp: '', mine: false, sort: 'updated', tab: '', vmode: '', zlayer: false, varea: false,
-    lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mkregion: '', rv: '', rentopen: true };
+    lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mkregion: '', rv: '', rentopen: true, hmkopen: true };
 
   function n(v) { var x = Number(v); return isFinite(x) ? x.toLocaleString('ko-KR') : (v || ''); }
   function shortScale(x) {
@@ -141,6 +141,90 @@
       '<span><i style="display:inline-block;width:10px;height:10px;background:#65a30d;border-radius:2px;margin-right:4px"></i>후보 부지</span></div>';
     return html;
   }
+  /* ── 홈: 시장·동향 요약 — 시장·동향 탭이 쓰는 값(NBL_MARKET·NBL_ARTICLES)을 그대로 읽습니다 ── */
+  var HMK_REGIONS = ['이천·광주', '안성·평택', '수도권 동남', '수도권 서부', '영남', '충청'];
+  var HMK_ARTICLES = 4;
+  function mkAsOf() {
+    var lat = MK.latest || {}, meta = MK.meta || {};
+    var at = lat.collected_at || meta.built || '';
+    if (at) return '임대료 기준 ' + at + ' 집계';
+    var d = lat.asof || meta.asof || '';
+    return d ? '임대료 기준 ' + d : '임대료 기준 미확인';
+  }
+  function hmkCell(r) {
+    if (!r) return '<span class="mini">—</span>';
+    if (r.n < 2) return '<span class="tag warn">표본 부족</span>';
+    var t = (r.rent_low != null && r.rent_high != null ? r.rent_low.toFixed(1) + '~' + r.rent_high.toFixed(1) + '만원 · ' : '') + 'n=' + r.n;
+    return '<b title="' + esc(t) + '">' + r.rent_avg.toFixed(1) + '</b><span class="mini"> n=' + r.n + '</span>';
+  }
+  function hmkHTML() {
+    var latest = MK.latest || {};
+    var latRows = latest.rows || [];
+    var arts0 = ARTS.items || [];
+    var h = '<div class="panel hmk"><header><h2>시장·동향 요약</h2><span class="sp"></span>' +
+      '<span class="muted hmk-stamp">' + esc(mkAsOf()) + ' · 매일 06:25 자동 갱신</span>' +
+      '<a class="mini hmk-more" href="#market">시장·동향 전체 보기 →</a>' +
+      '<button type="button" class="btn sm line hmk-tg" data-hmkt="1">' + (F.hmkopen ? '접기' : '펼치기') + '</button></header>';
+    h += '<div class="body hmk-body' + (F.hmkopen ? '' : ' hide') + '" id="hmkBody">';
+    if (!latRows.length && !arts0.length) {
+      h += '<p class="empty-inline">시장 지표와 물류 보도 데이터가 아직 연결되지 않았습니다. 집계가 돌면 이 자리에 표시됩니다.</p></div></div>';
+      return h;
+    }
+
+    /* (a) 전국 임대료 — 표본수까지 */
+    h += '<div class="hmk-stats">';
+    [['상온', '전국 상온'], ['저온', '전국 저온'], ['전체', '전국 전체']].forEach(function (t) {
+      var r = mkFind(latest, '전국', t[0]);
+      h += '<div class="hmk-s"><div class="k">' + t[1] + '</div>';
+      if (!r) h += '<div class="v mini">미집계</div><div class="d">—</div>';
+      else if (r.n < 2) h += '<div class="v"><span class="tag warn">표본 부족</span></div><div class="d">n=' + r.n + '</div>';
+      else h += '<div class="v">' + r.rent_avg.toFixed(1) + '<small>만원/평</small></div><div class="d">' +
+        (r.rent_low != null ? r.rent_low.toFixed(1) + '~' + r.rent_high.toFixed(1) + ' · ' : '') + 'n=' + r.n + '</div>';
+      h += '</div>';
+    });
+    h += '</div>';
+
+    /* (b) 주요 권역 표 + (c) 최신 물류 보도 */
+    h += '<div class="hmk-cols"><div>';
+    h += '<div class="hmk-h">권역별 평당 월 임대료 <span class="mini">만원/평 · n=표본수 · 누르면 시장·동향 탭에서 자세히</span></div>';
+    h += '<div class="hmk-tbl"><table class="mkt"><thead><tr><th>권역</th><th>상온</th><th>저온</th><th>전체</th></tr></thead><tbody>';
+    var any = 0;
+    HMK_REGIONS.forEach(function (name) {
+      var a = mkFind(latest, name, '상온'), b = mkFind(latest, name, '저온'), c = mkFind(latest, name, '전체');
+      if (!a && !b && !c) return;
+      any++;
+      h += '<tr data-mrent="' + esc(name) + '"><td class="c-name">' + esc(name) + '</td>' +
+        '<td>' + hmkCell(a) + '</td><td>' + hmkCell(b) + '</td><td>' + hmkCell(c) + '</td></tr>';
+    });
+    if (!any) h += '<tr><td colspan="4" class="empty">권역 집계가 아직 없습니다.</td></tr>';
+    h += '</tbody></table></div>';
+    h += '</div><div>';
+    h += '<div class="hmk-h">최신 물류 보도 <span class="mini">누적 ' + n(arts0.length) + '건 중 최신 ' + HMK_ARTICLES + '건</span></div>';
+    var arts = arts0.slice().sort(function (a, b) {
+      var A = (a.published_at || '') + ' ' + (a.collected_at || ''), B = (b.published_at || '') + ' ' + (b.collected_at || '');
+      return A < B ? 1 : A > B ? -1 : 0;
+    }).slice(0, HMK_ARTICLES);
+    if (!arts.length) h += '<p class="empty-inline">수집된 물류 보도가 없습니다.</p>';
+    else {
+      h += '<ul class="hmk-news">';
+      arts.forEach(function (a) {
+        h += '<li><a class="n-t" href="' + esc(a.url || '#') + '" target="_blank" rel="noopener noreferrer">' + esc(a.title) + '</a>' +
+          '<div class="n-m">' + esc(a.publisher || '') + (a.published_at ? ' · ' + esc(a.published_at) : '') + '</div>' +
+          (a.summary ? '<div class="n-s">' + esc(a.summary).replace(/\n/g, '<br>') + '</div>'
+            : '<div class="n-s mini">요약 없음 — 제목·매체·원문 링크만 수집</div>') + '</li>';
+      });
+      h += '</ul>';
+    }
+    h += '</div></div>';
+
+    /* 기준·표본 규칙 */
+    h += '<div class="mini hmk-note">임대료는 NBL 임대 리스팅 중 임대료가 적힌 건만 집계합니다(온도 미상은 전체에만 포함, 단위 불명·300평 미만 제외). ' +
+      '권역×온도 표본 2건 미만은 숫자를 만들지 않고 <span class="tag warn">표본 부족</span>으로 표시합니다. ' +
+      '수도권은 권역 단위 집계라 통합 평균을 만들지 않았습니다. 참고 지표(Rsquare 물류 DB 25.4Q · 기준 2025-12-31 · 확정 원본)와 캡레이트는 <a href="#market">시장·동향</a> 탭에 있습니다.</div>';
+    h += '</div></div>';
+    return h;
+  }
+
   function viewHome() {
     var c = counts();
     var allItems = [].concat(M.all('shippers').filter(isCuratedShipper), M.all('tr'), M.all('lm'), M.all('props'), M.all('dev'), M.all('mpl'));
@@ -163,6 +247,8 @@
       kpi('물류 가능 부지', n(c.mpl), '대지 3,000평 이상 후보', '') +
       kpi('내 담당', n(mine.length), '등록·관리 중인 건', '') +
       '</div>';
+
+    html += hmkHTML();
 
     html += '<div class="grid2">';
     html += '<div>';
@@ -1326,7 +1412,7 @@
     var latest = MK.latest || { rows: [] };
     var nat = mkFind(latest, '전국', '전체');
     var h = head('시장·동향', '권역별 평당 월 임대료를 NBL 임대 리스팅으로 매일 집계하고, 공개 출처가 있는 참고 지표(임대료·공실률·캡레이트)와 물류 보도를 함께 봅니다. 값마다 출처·기준 시점·등급을 붙였습니다.',
-      '<span class="asof">임대료 기준 ' + esc(meta.asof || '') + ' ' + esc((meta.built || '').slice(11)) + ' · 자동 갱신 매일 06:15</span>');
+      '<span class="asof">' + esc(mkAsOf()) + ' · 매일 06:25 자동 갱신</span>');
 
     /* 1) 참고 지표(Rsquare 물류 DB) */
     var rRent = (MK.reference && MK.reference.series && MK.reference.series.rent) || null;
@@ -2399,7 +2485,7 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-rv]');
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-rv],[data-hmkt]');
     if (!t) return;
     if (t.hasAttribute('data-solo')) { soloLayer(t.getAttribute('data-solo')); return; }
     if (t.hasAttribute('data-mlayersolo')) { soloLayer(t.getAttribute('data-mlayersolo')); return; }
@@ -2422,6 +2508,13 @@
       F.mapbox = rr ? rr.box : null; F.lmode = false; location.hash = '#map'; return;
     }
     if (t.hasAttribute('data-mkmonth')) { F.mkmonth = t.getAttribute('data-mkmonth'); render(true); return; }
+    if (t.hasAttribute('data-hmkt')) {
+      F.hmkopen = !F.hmkopen;
+      var hb = $('#hmkBody');
+      if (hb) hb.classList.toggle('hide', !F.hmkopen);
+      t.textContent = F.hmkopen ? '접기' : '펼치기';
+      return;
+    }
     if (t.hasAttribute('data-rv')) { F.rv = t.getAttribute('data-rv'); render(true); return; }
     if (t.hasAttribute('data-vrow')) {
       vOpen(t.getAttribute('data-vrow'), {});
