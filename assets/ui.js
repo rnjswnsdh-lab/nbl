@@ -3060,7 +3060,7 @@
     html += '<div class="panel"><header><h2>데이터·서버</h2></header><div class="body mini" style="line-height:1.9">' +
       '스냅샷 기준 ' + esc(D.meta.as_of) + ' · ' + esc(D.meta.built) + '<br>' +
       '원본: ' + esc(D.meta.source) + '<br>' +
-      '등록·활동 저장: 지금은 이 브라우저(localStorage). 멤버 간 공유는 서버(Mbl.gs) 배포 후.<br>' +
+      '등록·활동 저장: 지금은 이 브라우저(localStorage). 멤버 간 공유는 서버 배포 후.<br>' +
       '내보내기: CSV, 연락처 컬럼 없음</div></div>';
     html += '<div class="panel"><header><h2>내보내기</h2></header><div class="body">' +
       '<button class="btn line sm" data-csv="shippers">화주</button> <button class="btn line sm" data-csv="tr">TR</button> ' +
