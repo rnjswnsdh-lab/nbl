@@ -1180,13 +1180,16 @@
     return true;
   }
   var KFOCUS = null;
+  function kmapLive() {
+    return !!(KMAP.ready && KMAP.map && KMAP.el && KMAP.el.isConnected && document.body.contains(KMAP.el));
+  }
   function mapFocusSet(x, level) {
     if (!hasCoord(x)) return;
     var lv = level || 7;
-    if (KMAP.ready && KMAP.map) {
+    if (kmapLive()) {
       try { KMAP.map.setLevel(lv); KMAP.map.setCenter(new kakao.maps.LatLng(+x.lat, +x.lng)); } catch (e) {}
     } else {
-      KFOCUS = { lat: +x.lat, lng: +x.lng, level: lv };   /* SDK 준비 전이면 준비 뒤에 이동 */
+      KFOCUS = { lat: +x.lat, lng: +x.lng, level: lv };   /* SDK·지도 준비 전이면 준비 뒤에 이동 */
     }
   }
   function mapFocusApply() {
@@ -1581,7 +1584,13 @@
     /* 생성 후 타일 레이어가 자리 잡은 뒤에 전국으로 이동합니다(너무 이르면 타일 좌표가 어긋남). */
     setTimeout(function () { if (KMAP.ready) kmapFit(); }, 600);
     /* 목록에서 지도로 넘어온 경우 — 초기 전국 맞춤 뒤에 그 건으로 이동합니다. */
-    setTimeout(function () { mapFocusApply(); if (F.ship) { var sh0 = M.all('shippers').filter(function (x) { return String(x.id) === String(F.ship.id); })[0]; if (sh0) shipperFit(sh0); } }, 900);
+    [400, 900, 1600].forEach(function (ms) {
+      setTimeout(function () {
+        if (!kmapLive()) return;
+        mapFocusApply();
+        if (F.ship) { var sh0 = M.all('shippers').filter(function (x) { return String(x.id) === String(F.ship.id); })[0]; if (sh0) shipperFit(sh0); }
+      }, ms);
+    });
     /* 컨테이너 크기가 늦게 잡히는 경우(모바일·탭 전환) 한 번 더 배치합니다. */
     [600, 1200].forEach(function (ms) { setTimeout(function () { try { KMAP.map && KMAP.map.relayout(); } catch (e) {} }, ms); });
     kakao.maps.event.addListener(KMAP.map, 'click', function () {
