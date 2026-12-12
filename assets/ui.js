@@ -1186,10 +1186,10 @@
   function mapFocusSet(x, level) {
     if (!hasCoord(x)) return;
     var lv = level || 7;
+    /* 초기 전국 맞춤(kmapFit)이 나중에 덮어쓰므로, 값을 남겨 두고 준비 시점마다 다시 겁니다. */
+    KFOCUS = { lat: +x.lat, lng: +x.lng, level: lv };
     if (kmapLive()) {
       try { KMAP.map.setLevel(lv); KMAP.map.setCenter(new kakao.maps.LatLng(+x.lat, +x.lng)); } catch (e) {}
-    } else {
-      KFOCUS = { lat: +x.lat, lng: +x.lng, level: lv };   /* SDK·지도 준비 전이면 준비 뒤에 이동 */
     }
   }
   function mapFocusApply() {
