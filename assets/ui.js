@@ -3007,14 +3007,14 @@
     var html = head('운영', '멤버·파트너·메일 접수·활동 이력. 계정과 이름은 이 화면에서만 바꿉니다.');
     html += '<div class="grid2"><div>';
     html += '<div class="panel"><header><h2>멤버</h2><span class="sp"></span><span class="muted">관리자: ' + esc(CFG.adminEmail) + '</span></header><div class="body">';
-    html += '<table><thead><tr><th>이름</th><th>직함</th><th>메일</th><th>역할</th><th>초대</th></tr></thead><tbody>';
+    html += '<div class="case-scroll"><table><thead><tr><th>이름</th><th>직함</th><th>메일</th><th>역할</th><th>초대</th></tr></thead><tbody>';
     M.members().forEach(function (m) {
       html += '<tr><td class="c-name">' + esc(m.name) + '</td><td>' + esc(m.title || '') + '</td>' +
         '<td class="mini">' + esc(m.email || '미등록') + '</td>' +
         '<td><span class="tag ' + (m.role === 'admin' ? 'tr' : '') + '">' + (m.role === 'admin' ? '관리자' : '멤버') + '</span></td>' +
         '<td>' + (m.email ? '<button class="btn sm line" data-copy="' + esc(m.email) + '">링크 복사</button>' : '<span class="mini">—</span>') + '</td></tr>';
     });
-    html += '</tbody></table>';
+    html += '</tbody></table></div>';
     if (admin) {
       html += '<div class="sectitle">멤버 추가 / 초대 링크 발급 (메일 자동 발송 안 함)</div>' +
         '<div class="formgrid"><div class="field"><label>이름</label><input id="nmName" placeholder="예) 박태현"></div>' +
@@ -3024,27 +3024,27 @@
     html += '</div></div>';
 
     html += '<div class="panel"><header><h2>외부 요청 대상</h2><span class="sp"></span><span class="muted">이름만 바꿔 끼울 수 있습니다</span></header><div class="body">';
-    html += '<table><thead><tr><th>이름</th><th>구분</th><th>메일</th><th></th></tr></thead><tbody>';
+    html += '<div class="case-scroll"><table><thead><tr><th>이름</th><th>구분</th><th>메일</th><th></th></tr></thead><tbody>';
     M.partners().forEach(function (p) {
       html += '<tr><td><input class="p-name" data-pid="' + esc(p.id) + '" value="' + esc(p.name) + '" style="width:100%;padding:7px 9px;border:1px solid #cfd7e2;border-radius:6px"></td>' +
         '<td>' + esc(p.kind) + '</td><td class="mini">' + esc(p.email || '미등록') + '</td>' +
         '<td><button class="btn sm line" data-psave="' + esc(p.id) + '">저장</button></td></tr>';
     });
-    html += '</tbody></table><p class="mini" style="margin-top:10px">' + esc(CFG.outbound.note) + '</p></div></div>';
+    html += '</tbody></table></div><p class="mini" style="margin-top:10px">' + esc(CFG.outbound.note) + '</p></div></div>';
 
     html += '<div class="panel"><header><h2>메일 접수 → 검토 대기</h2><span class="sp"></span><span class="muted">' + esc(CFG.inbound.note) + '</span></header><div class="body">';
     html += '<textarea id="mailPaste" rows="5" placeholder="받은 메일 내용을 그대로 붙여넣으세요. (회사 / 지역 / 면적 / 시기 / 평당 임대료가 있으면 자동으로 읽습니다)" style="width:100%;padding:11px;border:1px solid #cfd7e2;border-radius:8px;font-size:14.5px"></textarea>';
     html += '<div style="margin-top:10px"><button class="btn primary sm" id="pasteBtn">검토 대기로 등록</button></div>';
     var inb = M.inbound();
     if (inb.length) {
-      html += '<div class="sectitle">검토 대기 ' + inb.length + '건</div><table><thead><tr><th>회사</th><th>구분</th><th>권역</th><th>면적</th><th>상태</th><th></th></tr></thead><tbody>';
+      html += '<div class="sectitle">검토 대기 ' + inb.length + '건</div><div class="case-scroll"><table><thead><tr><th>회사</th><th>구분</th><th>권역</th><th>면적</th><th>상태</th><th></th></tr></thead><tbody>';
       inb.forEach(function (d) {
         html += '<tr><td class="c-name">' + esc(d.company || '미인식') + '<span class="sub">' + esc((d.subject || d.raw || '').slice(0, 70)) + '</span></td>' +
           '<td>' + esc(d.kind) + '</td><td>' + esc(d.region || '') + '</td><td>' + esc(d.area || '') + '</td>' +
           '<td><span class="tag ' + (d.status === '검토 대기' ? 'warn' : 'done') + '">' + esc(d.status) + '</span></td>' +
           '<td>' + (d.status === '검토 대기' ? '<button class="btn sm" data-confirm="' + esc(d.id) + '" data-kind="' + (d.kind === 'LM' ? 'lm' : 'tr') + '">확정</button> <button class="btn sm line" data-drop="' + esc(d.id) + '">제외</button>' : '<span class="mini">확정됨</span>') + '</td></tr>';
       });
-      html += '</tbody></table>';
+      html += '</tbody></table></div>';
     }
     html += '</div></div>';
     html += '</div><div>';

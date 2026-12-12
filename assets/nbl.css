@@ -88,6 +88,12 @@ main{padding:22px 24px 60px;max-width:1560px;margin:0 auto}
 .panel .body{padding:14px 16px}
 .grid2{display:grid;grid-template-columns:1.4fr 1fr;gap:18px}
 @media(max-width:1180px){.grid2{grid-template-columns:1fr}}
+@media(max-width:720px){
+  /* 운영 화면 2단 → 1단: 트랙이 내용 최소폭에 끌려 화면보다 넓어지지 않게 하고, 넓은 표는 패널 안에서만 가로 스크롤 */
+  .grid2{grid-template-columns:minmax(0,1fr)}
+  .grid2>div{min-width:0}
+  .panel>header{flex-wrap:wrap}
+}
 
 .tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .tools input[type=search],.tools select{padding:9px 12px;border:1px solid #cfd7e2;border-radius:8px;font-size:14.5px;background:#fff;min-width:150px}
