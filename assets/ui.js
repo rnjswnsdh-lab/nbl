@@ -1171,6 +1171,10 @@
       render(true);
       return false;
     }
+    if (F.ship) { /* 다른 탭에서 특정 건을 열면 화주 필터는 풉니다 */
+      if (SHPREV.on) { for (var pk in MAP_LAYERS) MAP_LAYERS[pk] = !!SHPREV.prev[pk]; SHPREV.on = false; SHPREV.prev = null; }
+      F.ship = null;
+    }
     F.mapReturn = { hash: (location.hash || '#home'), lmode: !!F.lmode };
     F.nocoord = '';
     F.mapOpen = { t: t, id: String(id), level: o.level || 7 };
@@ -1998,7 +2002,12 @@
   /* 후보에 공개 가격이 있으면 그 값을 매입가 기본값으로, 없으면 역산값 */
   function candPrice(c) {
     var x = c.x || {}, now = x.price_now || [];
-    for (var i = 0; i < now.length; i++) if (now[i].eok) return { v: +now[i].eok, label: now[i].kind + ' ' + now[i].text, src: now[i].src, grade: now[i].grade };
+    var pref = [/호가/, /최저/, /검토가/, /감정/];
+    for (var pi = 0; pi < pref.length; pi++) {
+      for (var i = 0; i < now.length; i++) {
+        if (now[i].eok && pref[pi].test(now[i].kind)) return { v: +now[i].eok, label: now[i].kind + ' ' + now[i].text, src: now[i].src, grade: now[i].grade };
+      }
+    }
     var deals = x.deals || [];
     for (var j = deals.length - 1; j >= 0; j--) if (deals[j].eok && /매매/.test(deals[j].type)) return { v: +deals[j].eok, label: '최근 거래가 ' + deals[j].text + ' (' + deals[j].date + ')', src: deals[j].src, grade: deals[j].grade };
     return null;
@@ -2095,7 +2104,9 @@
     /* ④ 가정치 · 출처 · 등급 (딜브릿지 항목/값/출처/기준시점/등급 표) */
     var as = [];
     as.push(['대지면적', cN(inp.site) + '평', '후보 데이터' + (c.zoneGrade ? ' (' + c.zoneGrade + ')' : ''), c.x && c.x.asof || '2026-12-12', c.grade || '확인']);
-    as.push(['용도지역 / 건폐·용적', esc(c.zone || '미확인') + ' / ' + cD1(inp.cap > 0 ? (rvMass(c, RVT.target).far) : '—') + '%', rvMass(c, RVT.target).basis || (c.zoneGrade || ''), '2026', rvMass(c, RVT.target).grade]);
+    var mForRows = rvMass(c, RVT.target);
+    as.push(['용도지역 / 건폐·용적', esc((c.zone && !/미확인/.test(String(c.zone))) ? c.zone : '미확인') + ' / 건폐 ' + cD1(mForRows.bcr) + '% · 용적 ' + cD1(mForRows.far) + '%',
+      mForRows.basis || (c.zoneGrade || '후보 데이터'), '2026', mForRows.grade]);
     as.push(['개발 연면적', cN(inp.gfa) + '평', inp.mode === '기존' ? '기존 연면적(공부·공시)' : '목표 연면적 ' + cN(RVT.target) + '평 · 용적 상한 ' + cN(inp.cap) + '평 중 작은 값', '산출', '실측(산출)']);
     as.push(['평당 월 임대료', cN(inp.rent) + '원', 'NBL 임대 리스팅 집계 · ' + inp.region + ' ' + inp.temp + ' (n=' + (inp.rentRow ? inp.rentRow.n : 0) + ')', inp.rentRow ? inp.rentRow.asof : '', '실측(집계)']);
     as.push(['공실률', cD1(inp.vacPct) + '%', 'Rsquare 물류 DB 25.4Q · ' + (inp.vacMeta ? inp.vacMeta.label : '') + ' 전국 대형센터', inp.vacMeta ? inp.vacMeta.meta.asOf : '', '확정(원본)']);
