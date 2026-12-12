@@ -10,6 +10,8 @@
   var CFG = window.NBL_CONFIG || {};
   var KEY = 'mbl:v1';
   var SNAP = window.NBL_DATA || { meta: {}, shippers: [], sites: [], tr: [], buys: [], props: [], dev: [], lm: [], mpl: [], lease: [] };
+  /* 통합 DB 회의록에서 가져온 항목(별도 파일) — 스냅샷은 그대로 두고 읽기 전용으로 합쳐 봅니다. */
+  var IMP = window.NBL_IMPORT || { meta: {}, meetings: [], items: [], pending: [] };
 
   var S = {
     session: null,
@@ -147,8 +149,19 @@
       return y;
     });
   }
+  function imported(type) {
+    return (IMP.items || []).filter(function (x) { return x.type === type; }).map(function (x) {
+      var y = {};
+      for (var k in x) y[k] = x[k];
+      y._type = type;
+      y._imported = true;
+      if (!y.name) y.name = x.title;
+      if (!y.notes) y.notes = x.memo;
+      return y;
+    });
+  }
   function all(type) {
-    var base = [];
+    var base = [], imp = [];
     if (type === 'shippers') base = withMeta(SNAP.shippers, 'shippers');
     else if (type === 'sites') base = withMeta(SNAP.sites, 'sites');
     else if (type === 'tr') base = withMeta(SNAP.tr, 'tr');
@@ -163,8 +176,9 @@
       if (y.id == null) y.id = y.no;
       return y;
     }), 'vestas');
+    if (type === 'tr' || type === 'buys' || type === 'props' || type === 'mpl') imp = imported(type);
     var mine = (S.records[type] || []).map(function (x) { var y = {}; for (var k in x) y[k] = x[k]; y._type = type; y._local = true; return y; });
-    return mine.concat(base);
+    return mine.concat(imp, base);
   }
   function requests() { return S.records.requests || []; }
   function inbound() { return S.records.inbound || []; }
@@ -314,6 +328,10 @@
     load: load, save: save, me: me, isAdmin: isAdmin, members: members, addMember: addMember,
     login: login, logout: logout, inviteLink: inviteLink,
     all: all, requests: requests, inbound: inbound, repliesOf: repliesOf,
+    imported: imported,
+    meetings: function () { return (IMP.meetings || []).slice(); },
+    importPending: function () { return (IMP.pending || []).slice(); },
+    importMeta: function () { return IMP.meta || {}; },
     add: add, update: update, touch: touch, createRequest: createRequest, addReply: addReply, setRequestStatus: setRequestStatus,
     addInbound: addInbound, confirmInbound: confirmInbound, dropInbound: dropInbound,
     activity: activity, activityFor: activityFor, lastTouch: lastTouch, gapDays: gapDays, isStale: isStale,
