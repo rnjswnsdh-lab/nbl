@@ -157,6 +157,13 @@
     var t = (r.rent_low != null && r.rent_high != null ? r.rent_low.toFixed(1) + '~' + r.rent_high.toFixed(1) + '만원 · ' : '') + 'n=' + r.n;
     return '<b title="' + esc(t) + '">' + r.rent_avg.toFixed(1) + '</b><span class="mini"> n=' + r.n + '</span>';
   }
+  function hmkSummary(a) {
+    var s = String(a.summary || '').trim();
+    var norm = function (x) { return String(x || '').replace(/[\s.,·…"'\-–—]+/g, '').toLowerCase(); };
+    /* RSS 설명문이 제목을 그대로 되풀이한 경우는 요약으로 치지 않습니다. */
+    if (!s || norm(a.title).indexOf(norm(s)) === 0) return '<div class="n-s mini">요약 없음 — 제목·매체·원문 링크만 수집</div>';
+    return '<div class="n-s">' + esc(s).replace(/\n/g, '<br>') + '</div>';
+  }
   function hmkHTML() {
     var latest = MK.latest || {};
     var latRows = latest.rows || [];
@@ -199,7 +206,7 @@
     if (!any) h += '<tr><td colspan="4" class="empty">권역 집계가 아직 없습니다.</td></tr>';
     h += '</tbody></table></div>';
     h += '</div><div>';
-    h += '<div class="hmk-h">최신 물류 보도 <span class="mini">누적 ' + n(arts0.length) + '건 중 최신 ' + HMK_ARTICLES + '건</span></div>';
+    h += '<div class="hmk-h">최신 물류 보도 <span class="mini">누적 ' + n(arts0.length) + '건 중 최신 ' + HMK_ARTICLES + '건 · RSS 설명문이 없는 건은 요약 없음</span></div>';
     var arts = arts0.slice().sort(function (a, b) {
       var A = (a.published_at || '') + ' ' + (a.collected_at || ''), B = (b.published_at || '') + ' ' + (b.collected_at || '');
       return A < B ? 1 : A > B ? -1 : 0;
@@ -210,8 +217,7 @@
       arts.forEach(function (a) {
         h += '<li><a class="n-t" href="' + esc(a.url || '#') + '" target="_blank" rel="noopener noreferrer">' + esc(a.title) + '</a>' +
           '<div class="n-m">' + esc(a.publisher || '') + (a.published_at ? ' · ' + esc(a.published_at) : '') + '</div>' +
-          (a.summary ? '<div class="n-s">' + esc(a.summary).replace(/\n/g, '<br>') + '</div>'
-            : '<div class="n-s mini">요약 없음 — 제목·매체·원문 링크만 수집</div>') + '</li>';
+          hmkSummary(a) + '</li>';
       });
       h += '</ul>';
     }
