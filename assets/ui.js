@@ -1748,7 +1748,7 @@
   }
 
   /* ── 개략 설계 · 사업수지 ────────────────────────────────────────────────
-     딜브릿지(DealBridge) 「개략 가설계 → 개발 사업수지」 구조를 NBL 물류 후보에
+     사내 개발 사업수지 엔진(개략 가설계 → 사업수지) 구조를 NBL 물류 후보에
      그대로 옮긴 화면입니다. 기준 소스: devcase.js · mass_study.js (2026-12-10
      b48fdcc '개략설계 → 사업수지(공사비·IRR·역산 매입가) 연결 고리').
        · 매스     대지면적 × 건폐율·용적률 → 건축면적·지상 연면적·층수, 목표 연면적 기준 필요 대지
@@ -2084,12 +2084,12 @@
     h += '<div class="case-sub">② 수입 · NOI <span>(억원/년)</span></div><div class="case-scroll"><table class="case-tbl"><tbody>';
     h += '<tr><th>임대면적 ' + cN(m.leasable) + '평 × 평당 ' + cN(inp.rent) + '원/월 × 12</th><td class="num">' + cN(m.gross) + '</td><td class="src">' + esc(inp.region + ' ' + inp.temp) + ' 임대료 — NBL 리스팅 집계 n=' + (inp.rentRow ? inp.rentRow.n : '—') + ' · ' + esc(inp.rentRow ? inp.rentRow.asof : '') + ' ' + gradeTag('실측(집계)') + '</td></tr>';
     h += '<tr><th>공실 ' + cD1(inp.vacPct) + '% 차감</th><td class="num">−' + cN(m.gross - m.egi) + '</td><td class="src">Rsquare 물류 DB 25.4Q · ' + esc(inp.vacMeta ? inp.vacMeta.label : '') + ' (전국 대형센터)</td></tr>';
-    h += '<tr><th>운영비 ' + cD1(inp.opexPct) + '% (관리·유지·보험·제세)</th><td class="num">−' + cN(m.opex) + '</td><td class="src">출처 없음 — 딜브릿지 물류 기본값(실사 필요) ' + gradeTag('미확인') + '</td></tr>';
+    h += '<tr><th>운영비 ' + cD1(inp.opexPct) + '% (관리·유지·보험·제세)</th><td class="num">−' + cN(m.opex) + '</td><td class="src">출처 없음 — 사내 물류 기본값(실사 필요) ' + gradeTag('미확인') + '</td></tr>';
     h += '<tr class="sum"><th>NOI</th><td class="num">' + cN(m.noi) + '</td><td class="src">보유 ' + m.H + '년 · NOI 상승 ' + cD1(inp.growthPct) + '%/년</td></tr>';
     h += '<tr><th>Exit Cap ' + cD2(inp.capPct) + '% 매각가</th><td class="num">' + cN(m.exitVal) + '</td><td class="src">Rsquare 물류 DB 25.4Q · ' + esc(inp.capMeta ? inp.capMeta.label : '') + ' · 매각비용 0.5%</td></tr>';
     h += '</tbody></table></div>';
 
-    /* ③ 매입가 조정 → IRR (딜브릿지 민감도 표와 같은 ±30% 7구간) */
+    /* ③ 매입가 조정 → IRR (±30% 7구간 민감도) */
     h += '<div class="case-sub">③ 매입가 조정 → IRR 변화 <span>(±30%, 7구간)</span></div><div class="case-scroll"><table class="case-tbl"><thead><tr><th>매입가</th><th>평당</th><th>총사업비</th><th>사업 IRR</th><th>순이익</th><th>목표 대비</th></tr></thead><tbody>';
     var base = landInfo.v || 0;
     [-30, -20, -10, 0, 10, 20, 30].forEach(function (p) {
@@ -2101,7 +2101,7 @@
     h += '</tbody></table></div>';
     h += '<p class="case-note">목표 ' + cD1(target) + '%를 넘는 매입가 구간이 지불 가능한 상한입니다. 역산 최대 매입가 ' + (isFinite(sv.v) ? cN(sv.v) + '억' : '계산 불가') + '.</p>';
 
-    /* ④ 가정치 · 출처 · 등급 (딜브릿지 항목/값/출처/기준시점/등급 표) */
+    /* ④ 가정치 · 출처 · 등급 (항목/값/출처/기준시점/등급) */
     var as = [];
     as.push(['대지면적', cN(inp.site) + '평', '후보 데이터' + (c.zoneGrade ? ' (' + c.zoneGrade + ')' : ''), c.x && c.x.asof || '2026-12-12', c.grade || '확인']);
     var mForRows = rvMass(c, RVT.target);
@@ -2114,8 +2114,8 @@
     as.push(['평당 공사비', cN(inp.buildCost) + '만원', inp.mode === '기존' ? '기존 자산 — 신축 공사비 없음' : inp.buildMeta.src, '2024~2026', inp.mode === '기존' ? '해당 없음' : inp.buildMeta.grade]);
     as.push(['취득 부대비용', cD1(inp.acqPct) + '%', '취득세 4.0 + 지방교육세 0.4(지방세법 §11) + 등기·법무 0.2(가정)', '2026', '확정(법령)·일부 가정']);
     as.push(['설계·감리·인허가 / 예비비', cD1(inp.designPct) + '% / ' + cD1(inp.reservePct) + '%', '출처 없음 — 공사비 대비 통상 범위', '', '미확인']);
-    as.push(['운영비율', cD1(inp.opexPct) + '%', '출처 없음 — 딜브릿지 물류 기본값', '', '미확인']);
-    as.push(['보유·개발기간 / NOI 상승 / 안정화', m.H + '년 / ' + m.Td + '년 / ' + cD1(inp.growthPct) + '% / ' + inp.stabMonths + '개월', '출처 없음 — 딜브릿지 사업수지 기본값', '', '미확인']);
+    as.push(['운영비율', cD1(inp.opexPct) + '%', '출처 없음 — 사내 물류 사업수지 기본값', '', '미확인']);
+    as.push(['보유·개발기간 / NOI 상승 / 안정화', m.H + '년 / ' + m.Td + '년 / ' + cD1(inp.growthPct) + '% / ' + inp.stabMonths + '개월', '출처 없음 — 사내 사업수지 기본값', '', '미확인']);
     as.push(['목표 수익률', cD1(target) + '%', 'valuation.js VA_PROFILE(코어 5.5 · 코어플러스 8.0 · 밸류애드 12.0 · 오퍼튜닉 17.0)', '2026-12', '확정(사내 기준)']);
     h += '<div class="case-sub">④ 가정치 · 출처 · 등급</div><div class="case-scroll"><table class="case-tbl"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>기준시점</th><th>등급</th></tr></thead><tbody>';
     as.forEach(function (r) {
@@ -2239,7 +2239,7 @@
     var c = candOf(String(key).split(':')[0], String(key).split(':').slice(1).join(':'));
     var h = head('개략 설계', '후보별 매스(대지·건폐/용적 → 건축면적·층수·필요 대지)와 용도지역·인허가 검토, 소유·매도 주체와 가격, 사업수지(공사비·IRR·역산 매입가)를 한 화면에서 봅니다. 값마다 출처·기준시점·등급을 붙였고, 입력이 없는 항목은 산출하지 않습니다.',
       '<span class="asof">후보 ' + n(list.length) + '건 · 기준 ' + esc((RV.meta && RV.meta.updated_at) || (RV.meta && RV.meta.as_of) || '2026-12-12') + '</span>');
-    /* 목표 연면적 — 딜브릿지 개략설계처럼 화면에서 바꾸면 매스·사업수지가 함께 재계산됩니다 */
+    /* 목표 연면적 — 화면에서 바꾸면 매스·사업수지가 함께 재계산됩니다 */
     h += '<div class="rvgoal"><label for="rvtarget">목표 연면적</label>' +
       '<input id="rvtarget" type="number" min="1000" step="1000" value="' + RVT.target + '"><span class="unit">평</span>' +
       [10000, 20000, 30000, 50000].map(function (v) { return '<button type="button" class="chip ' + (RVT.target === v ? 'on' : '') + '" data-rvtarget="' + v + '">' + n(v) + '평</button>'; }).join('') +
@@ -2862,7 +2862,7 @@
   }
 
   /* ── TR·매입 수요 → NBL 내부 자동 매칭 ────────────────────────────────
-     데이터는 앱 안에 있는 것만 씁니다(외부 호출 없음). 축·배점은 딜브릿지 파트너 매칭과
+     데이터는 앱 안에 있는 것만 씁니다(외부 호출 없음). 축·배점은 사내 파트너 매칭과
      같은 방식(축별 배점 합계 100점)으로 두고, 값이 비어 있는 축은 점수를 만들지 않고
      '확인 필요'로 표시합니다. 결과는 후보 추천이며 계약 가능성 판단이 아닙니다. */
   var TR_AXES = [
