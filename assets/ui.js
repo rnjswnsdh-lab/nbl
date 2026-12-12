@@ -3578,6 +3578,22 @@
     refreshCaseArea();
   });
 
+  /* QA 확인용(화면에는 영향 없음) — 지도 중심·배율과 매칭 결과 수를 읽습니다. */
+  window.NBL_QA = {
+    mapCenter: function () {
+      try { var c = KMAP.map.getCenter(); return { lat: c.getLat(), lng: c.getLng(), level: KMAP.map.getLevel(), ready: KMAP.ready }; }
+      catch (e) { return { ready: false }; }
+    },
+    trMatchCounts: function () {
+      var out = [];
+      M.all('tr').concat(M.all('buys')).forEach(function (x) {
+        var r = trMatches(x);
+        out.push({ no: x.no, deal: x.deal, candidates: r.length, top: r[0] ? r[0].score : 0, topName: r[0] ? r[0].c.name : '' });
+      });
+      return out;
+    },
+    reviewCount: function () { return rvPop().length; }
+  };
   window.addEventListener('hashchange', function () { render(); });
   $('#who').innerHTML = '<b>' + esc(M.me().name) + '</b> ' + esc(M.me().title || '') + ' · ' + esc(M.me().role === 'admin' ? '관리자' : '멤버');
   $('#topTag').textContent = CFG.tagline;
