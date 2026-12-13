@@ -2237,7 +2237,7 @@
       var noCoord = !hasCoord(c.x);
       h += '<button type="button" class="rvrow' + (sel ? ' sel' : '') + '" data-rv="' + esc(c.key) + '">' +
         '<span class="rv-no" style="background:' + (c.t === 'vestas' ? trackColor(c.x && c.x.track) : (c.t === 'props' ? '#2f6fed' : (c.t === 'dev' ? '#8b5cf6' : '#65a30d'))) + '">' + esc(c.t === 'vestas' ? c.id : (c.t === 'props' ? '물건' : (c.t === 'dev' ? '개발' : '부지'))) + '</span>' +
-        '<span class="rv-m"><b>' + esc(c.name) + '</b>' +
+        '<span class="rv-m"><b>' + esc(c.name) + '</b>' + ((c.x && c.x.new_of) ? '<span class="vnew">신규</span>' : '') +
         '<span class="mini">' + esc(c.kind) + ' · ' + esc(c.region || '') + ' · 대지 ' + (c.land ? cN(c.land) + '평' : '미확인') + ' · 연면적 ' + (c.gfa ? cN(c.gfa) + '평' : '미확인') + (noCoord ? ' · 좌표 미확인' : '') + '</span></span>' +
         '<span class="rv-g">' + (mm.gates.length ? '산출 불가' : '달성 ' + cD1(mm.achv) + '%') + '</span></button>';
     });
@@ -2621,7 +2621,7 @@
       var sel = KMAP.selected === 'vestas:' + it.no;
       return '<tr data-vrow="' + esc(it.no) + '" class="' + (sel ? 'sel' : '') + '">' +
         '<td class="vn"><b>' + esc(it.no) + '</b></td>' +
-        '<td class="vnm"><b>' + esc(it.name) + '</b>' + (key ? '<span class="vok">3만 평 충족</span>' : (vNear(it) ? '<span class="vnear">3만 평 조건부</span>' : '')) + '</td>' +
+        '<td class="vnm"><b>' + esc(it.name) + '</b>' + (it.new_of ? '<span class="vnew">신규</span>' : '') + (key ? '<span class="vok">3만 평 충족</span>' : (vNear(it) ? '<span class="vnear">3만 평 조건부</span>' : '')) + '</td>' +
         '<td class="vad">' + esc(it.address || '') + '</td>' +
         '<td class="vsz"><span>' + esc(it.land ? '대지 ' + it.land : '대지 미확인') + '</span><span class="mini">' + esc(it.gfa ? '연면적 ' + it.gfa : '') + '</span></td>' +
         '<td class="vtp"><span class="vtd" style="background:' + trackColor(it.track) + '"></span>' + esc(it.track ? trackName(it.track) : '—') + '</td>' +

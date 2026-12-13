@@ -686,3 +686,5 @@ table.mkt tr[data-mkrow]{cursor:pointer}
 }
 /* 화주 필터 바와 접기 바가 겹치지 않게 */
 .mshipbar ~ .mfoldbar{top:58px}
+
+.vnew{display:inline-block;margin-top:2px;margin-left:4px;background:#f3e8ff;color:#6b21a8;border:1px solid #e0cffc;border-radius:999px;padding:0 6px;font-size:9.5px;font-weight:800}
