@@ -3504,7 +3504,7 @@
     if (type === 'vestas') { vOpen(id, { pan: true }); return; }
     var it = findItem(type, id);
     if (!it) { toast('건을 찾지 못했습니다.'); return; }
-    $('#drawerTitle').textContent = it.company || it.name || it.title || it.id;
+    F.detailLabel = it.company || it.name || it.title || it.id;
     var html = '<div style="margin-bottom:10px"><span class="tag">' + typeLabel(type) + '</span> ' +
       (it._local ? '<span class="tag local">직접 등록</span>' : '') +
       (M.isStale(it) ? ' <span class="tag warn">' + M.gapDays(it) + '일 미갱신</span>' : '') + '</div>';
@@ -3551,15 +3551,14 @@
       });
     }
 
-    $('#drawerBody').innerHTML = html;
     F.drawer = { type: type, id: it.id };
     F.detail = { type: type, id: it.id };
     var foot = '<button class="btn line sm" data-touch="' + esc(type) + ':' + esc(it.id) + '">확인 표시</button>';
     if (type === 'tr' || type === 'buys') foot += '<button class="btn primary sm" data-makereq="' + esc(it.id) + '">요청서 만들기</button>';
     if (type === 'request') foot += '<button class="btn primary sm" data-reply="' + esc(it.id) + '">회신 기록</button>';
     if (it.address) foot += '<button class="btn line sm" data-gomap="' + esc(type + ':' + it.id) + '">지도에서 보기</button>';
-    $('#drawerFoot').innerHTML = foot;
-    $('#drawer').classList.add('open');
+    foot += '<button class="btn primary sm" data-close-modal>닫기</button>';
+    openModal((it.company || it.name || it.title || it.id), html, foot, true);
   }
   function closeDrawer() { $('#drawer').classList.remove('open'); }
 
@@ -4094,6 +4093,7 @@
       else mapReset();
       return;
     }
+    if (t.hasAttribute('data-open') && String(t.getAttribute('data-open')).indexOf('shippers:') === 0) { F.editCt = ''; openShipperDetail(String(t.getAttribute('data-open')).split(':')[1]); return; }
     if (t.hasAttribute('data-open')) { var p = t.getAttribute('data-open').split(':'); openDrawer(p[0], p.slice(1).join(':')); return; }
     if (t.hasAttribute('data-new')) {
       var ty = t.getAttribute('data-new');
@@ -4112,7 +4112,7 @@
     if (t.hasAttribute('data-close-modal')) { closeModal(); return; }
     if (t.hasAttribute('data-touch')) {
       var q = t.getAttribute('data-touch').split(':');
-      M.touch(q[0], q.slice(1).join(':'), ($('#drawerTitle').textContent || ''), '확인 표시');
+      M.touch(q[0], q.slice(1).join(':'), (F.detailLabel || ''), '확인 표시');
       toast('확인으로 기록했습니다.'); openDrawer(q[0], q.slice(1).join(':')); return;
     }
     if (t.hasAttribute('data-makereq')) { openMakeReq(t.getAttribute('data-makereq')); return; }
