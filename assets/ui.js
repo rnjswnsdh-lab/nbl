@@ -4282,7 +4282,7 @@
     },
     reviewCount: function () { return rvPop().length; }
   };
-  window.addEventListener('hashchange', function () { render(); });
+  window.addEventListener('hashchange', function () { closeModal(); closeDrawer(); render(); });
   $('#who').innerHTML = '<b>' + esc(M.me().name) + '</b> ' + esc(M.me().title || '') + ' · ' + esc(M.me().role === 'admin' ? '관리자' : '멤버');
   $('#topTag').textContent = CFG.tagline;
   render();
