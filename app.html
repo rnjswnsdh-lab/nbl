@@ -1,6 +1,18 @@
 <!doctype html>
 <html lang="ko">
 <head>
+<script>
+/* ── 접속 게이트 통과 확인 (2026-12-15) ─────────────────────────────────
+   통과 기록이 없으면 본문(데이터 스크립트 포함)을 읽기 전에 접속 화면으로 돌립니다.
+   → 게이트를 거치지 않은 직접 접근(/app.html)으로는 목록·지도 데이터가 실행되지 않습니다. */
+(function () {
+  var ok = false;
+  try { ok = !!localStorage.getItem('nbl:gate:v1'); } catch (e) { /* 저장소 차단 */ }
+  if (ok) return;
+  try { document.documentElement.style.visibility = 'hidden'; } catch (e) { }
+  location.replace('index.html' + (location.search || '') + (location.hash || ''));
+})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NBL</title>

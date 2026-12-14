@@ -3,11 +3,78 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
 <title>NBL — 접속</title>
 <link rel="stylesheet" href="assets/nbl.css?v=20261215p">
+<style>
+  /* ── 접속 게이트 (2026-12-15) — 통과 전에는 아래 본인 인증 화면도 데이터도 열리지 않습니다 ── */
+  .nblgate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;
+    background:radial-gradient(120% 90% at 50% 0%,#163a5c 0%,#0b2338 55%,#071726 100%);box-sizing:border-box}
+  .nblgate-card{width:100%;max-width:420px;background:#fff;border-radius:18px;padding:28px 24px 22px;
+    box-shadow:0 24px 60px rgba(3,12,22,.45);box-sizing:border-box}
+  .nblgate-mark{display:inline-block;font-weight:800;letter-spacing:.14em;font-size:12px;color:#0b2a4a;
+    border:1.5px solid #0b2a4a;border-radius:6px;padding:3px 8px}
+  .nblgate-card h1{font-size:20px;line-height:1.35;margin:14px 0 6px;color:#0f1b2a;letter-spacing:-.2px}
+  .nblgate-sub{margin:0 0 18px;font-size:13px;line-height:1.6;color:#5b6b7d}
+  .nblgate-tabs{display:flex;gap:6px;background:#eef2f7;border-radius:10px;padding:4px;margin-bottom:16px}
+  .nblgate-tab{flex:1;border:0;background:transparent;border-radius:8px;padding:9px 6px;font-size:13px;
+    font-weight:700;color:#5b6b7d;cursor:pointer;font-family:inherit}
+  .nblgate-tab.is-on{background:#fff;color:#0b2a4a;box-shadow:0 1px 3px rgba(15,27,42,.14)}
+  .nblgate-panel label{display:block;font-size:12px;font-weight:700;color:#3c4c5e;margin:0 0 6px}
+  .nblgate-panel input{width:100%;box-sizing:border-box;height:44px;border:1px solid #cfd8e3;border-radius:10px;
+    padding:0 12px;font-size:15px;color:#0f1b2a;background:#fff;font-family:inherit}
+  .nblgate-panel input:focus{outline:none;border-color:#1f6feb;box-shadow:0 0 0 3px rgba(31,111,235,.14)}
+  .nblgate-btn{width:100%;height:44px;margin-top:10px;border:0;border-radius:10px;background:#0b2a4a;color:#fff;
+    font-size:14px;font-weight:800;cursor:pointer;font-family:inherit}
+  .nblgate-btn:disabled{opacity:.55;cursor:default}
+  .nblgate-row{margin-top:14px;padding-top:14px;border-top:1px solid #e8edf3}
+  .nblgate-hint{margin:10px 0 0;font-size:11.5px;line-height:1.55;color:#7b8a9b}
+  .nblgate-msg{margin:12px 0 0;font-size:12.5px;line-height:1.5;color:#c0392b;min-height:0}
+  .nblgate-msg.ok{color:#12805c}
+  .nblgate-note{margin:16px 0 0;padding-top:14px;border-top:1px solid #eef2f7;font-size:11px;line-height:1.6;color:#93a1b1}
+  .hide{display:none!important}
+</style>
 </head>
 <body>
-<div class="login-wrap">
+
+<!-- ─────────── 접속 게이트 — 인증 전에는 데이터 스크립트를 불러오지 않습니다 ─────────── -->
+<section id="nblGate" class="nblgate" aria-label="접속 인증">
+  <div class="nblgate-card">
+    <span class="nblgate-mark">NBL</span>
+    <h1>NAI 비스킷 로지스틱스</h1>
+    <p class="nblgate-sub">물류 TFT 내부 운영 화면입니다.<br>등록된 회사 메일 인증 또는 접속코드로 들어옵니다.</p>
+
+    <div class="nblgate-tabs" role="tablist" aria-label="인증 방식">
+      <button type="button" class="nblgate-tab is-on" data-tab="code" role="tab" aria-selected="true">접속코드</button>
+      <button type="button" class="nblgate-tab hide" id="nblTabEmail" data-tab="email" role="tab" aria-selected="false">이메일 인증</button>
+    </div>
+
+    <div id="nblPanelCode" class="nblgate-panel">
+      <label for="nblCode">접속코드</label>
+      <input id="nblCode" type="password" autocomplete="off" spellcheck="false" placeholder="접속코드">
+      <button id="nblCodeBtn" class="nblgate-btn" type="button">들어가기</button>
+      <p class="nblgate-hint">딜브릿지와 같은 접속코드입니다.</p>
+    </div>
+
+    <div id="nblPanelEmail" class="nblgate-panel hide">
+      <label for="nblEmail">회사 메일</label>
+      <input id="nblEmail" type="email" inputmode="email" autocomplete="off" spellcheck="false" placeholder="name@naikorea.com">
+      <button id="nblSendBtn" class="nblgate-btn" type="button">인증번호 받기</button>
+      <div id="nblOtowRow" class="nblgate-row hide">
+        <label for="nblOtp">인증번호 6자리</label>
+        <input id="nblOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+        <button id="nblVerifyBtn" class="nblgate-btn" type="button">입장</button>
+      </div>
+      <p class="nblgate-hint">등록된 메일로만 인증번호가 발송됩니다. 명단에 없는 주소는 발송·통과되지 않습니다.</p>
+    </div>
+
+    <p id="nblMsg" class="nblgate-msg" role="status" aria-live="polite"></p>
+    <p class="nblgate-note">인증 전에는 목록·지도·아티클 데이터가 내려가지 않습니다.<br>한 번 통과하면 이 브라우저에서는 계속 열립니다.</p>
+  </div>
+</section>
+
+<!-- ─────────── 본인 인증 (게이트 통과 후) ─────────── -->
+<div class="login-wrap hide" id="loginScreen">
   <section class="login-brand">
     <div>
       <div class="mark"><b>NBL</b></div>
@@ -56,36 +123,228 @@
   </section>
 </div>
 
-<script src="assets/config.js?v=20261215k"></script>
-<script src="data/nbl_data.js?v=20261215q"></script>
-<script src="assets/store.js?v=20261215k"></script>
 <script>
-(function(){
-  NBL.load();
-  var CFG = NBL.cfg;
-  document.title = CFG.appName + ' (' + CFG.appShort + ') — 접속';
-  var params = new URLSearchParams(location.search);
-  var invite = params.get('invite') || '';
-  if (invite) {
-    document.getElementById('email').value = invite;
-    var n = document.getElementById('inviteNote');
-    n.classList.remove('hide');
-    n.textContent = '초대 링크로 들어왔습니다: ' + invite + ' — 이름을 입력해 주세요.';
-  }
-  if (CFG.accessCode) document.getElementById('codeField').style.display = '';
-  if (NBL.me()) location.replace('app.html');
+/* =========================================================================
+   NBL 접속 게이트 (2026-12-15)
+   · 인증 전에는 assets/config.js · data/*.js 를 불러오지 않습니다.
+   · 접속코드는 딜브릿지와 같은 값·같은 해시 방식(SHA-256 + 고정 salt)이며,
+     검증은 화면이 아니라 딜브릿지 서버(Apps Script)에서 이뤄집니다. 소스에 비번/해시 없음.
+   · 이메일 인증(등록 명단 전용)은 서버 배포 후 자동으로 켜집니다 — 아래 GATE.ping 참고.
+   ========================================================================= */
+(function () {
+  'use strict';
+  var GATE = {
+    api: 'https://script.google.com/macros/s/AKfycbz2Kxvr6Mow5LBWLZcCxK1jE-XTWIiVnFxNEBCeoDjAvwOiWAR_419LvLkAepQtqknz/exec',
+    salt: 'nai-asset-map:',
+    site: 'nbl',
+    key: 'nbl:gate:v1',
+    target: 'login.html',
+    timeoutMs: 45000
+  };
 
-  document.getElementById('loginForm').addEventListener('submit', function(e){
-    e.preventDefault();
-    var err = document.getElementById('err');
-    var r = NBL.login(
-      document.getElementById('name').value,
-      document.getElementById('email').value,
-      document.getElementById('code') ? document.getElementById('code').value : ''
-    );
-    if (!r.ok) { err.textContent = r.error; err.classList.remove('hide'); return; }
-    location.href = 'app.html';
-  });
+  var $ = function (id) { return document.getElementById(id); };
+  var msg = $('nblMsg');
+  var busy = false;
+
+  function say(text, kind) {
+    msg.textContent = text || '';
+    msg.className = 'nblgate-msg' + (kind === 'ok' ? ' ok' : '');
+  }
+  function unlocked() { try { return !!localStorage.getItem(GATE.key); } catch (e) { return false; } }
+  function unlock(token, who) {
+    try {
+      localStorage.setItem(GATE.key, JSON.stringify({ at: Date.now(), tok: token || '', who: who || '' }));
+    } catch (e) { /* 저장이 막혀 있으면 이번 방문만 통과 */ }
+  }
+  function go() { location.replace(GATE.target + (location.search || '') + (location.hash || '')); }
+
+  /* 접속코드 → 토큰: 딜브릿지와 같은 규칙(영숫자만 남기고 대문자, 64자리 원문 토큰 허용) */
+  function normCode(s) { return String(s || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase(); }
+  function sha256Hex(text) {
+    if (!(window.crypto && window.crypto.subtle)) {
+      return Promise.reject(new Error('이 브라우저에서는 HTTPS 접속에서만 인증할 수 있습니다.'));
+    }
+    return window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (h) {
+      return Array.prototype.map.call(new Uint8Array(h), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+  function codeToToken(code) {
+    var raw = String(code || '').trim();
+    if (normCode(raw).length >= 40) return Promise.resolve(raw);
+    return sha256Hex(GATE.salt + normCode(raw));
+  }
+
+  function request(url, opts) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, GATE.timeoutMs);
+    var o = opts || {};
+    o.cache = 'no-store';
+    if (ctrl) o.signal = ctrl.signal;
+    return fetch(url, o).then(function (r) { return r.text(); }).then(function (t) {
+      clearTimeout(timer);
+      try { return JSON.parse(t); } catch (e) { throw new Error('bad_response'); }
+    }).catch(function (e) { clearTimeout(timer); throw e; });
+  }
+  function apiGet(query) {
+    var u = GATE.api + (GATE.api.indexOf('?') < 0 ? '?' : '&') + query + '&_=' + Date.now();
+    return request(u);
+  }
+  function apiPost(body) {
+    return request(GATE.api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    });
+  }
+  function reasonOf(j) { return (j && (j.error || j.message)) ? String(j.error || j.message) : ''; }
+
+  function errorText(j) {
+    var e = reasonOf(j);
+    if (e === 'unauthorized') return '접속코드가 올바르지 않습니다. 다시 확인해 주세요.';
+    if (e === 'rate_limited') return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+    if (e === 'not_whitelisted') return '등록된 메일이 아닙니다. 관리자에게 명단 등록을 요청해 주세요.';
+    if (e === 'code_mismatch') return '인증번호가 맞지 않습니다. 다시 확인해 주세요.';
+    if (e === 'code_expired') return '인증번호가 만료되었습니다. 다시 받아 주세요.';
+    if (e === 'too_many_attempts') return '인증 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+    if (e === 'mail_failed') return '인증번호 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    if (e === 'otp_disabled') return '이메일 인증은 아직 서버에 배포되지 않았습니다. 접속코드를 사용해 주세요.';
+    return '확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' + (e ? ' (' + e + ')' : '');
+  }
+
+  /* ── 탭 ───────────────────────────────────────────── */
+  function setTab(name) {
+    var tabs = document.querySelectorAll('.nblgate-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      var on = tabs[i].getAttribute('data-tab') === name;
+      tabs[i].className = 'nblgate-tab' + (on ? ' is-on' : '') + (tabs[i].id === 'nblTabEmail' && !emailReady ? ' hide' : '');
+      tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    $('nblPanelCode').className = 'nblgate-panel' + (name === 'code' ? '' : ' hide');
+    $('nblPanelEmail').className = 'nblgate-panel' + (name === 'email' ? '' : ' hide');
+    say('');
+    var focusEl = name === 'email' ? $('nblEmail') : $('nblCode');
+    try { focusEl.focus({ preventScroll: true }); } catch (e) { /* noop */ }
+  }
+
+  /* ── 이메일 인증 지원 여부 — 서버 패치 전이면 탭을 숨깁니다 ── */
+  var emailReady = false;
+  function probe() {
+    apiGet('type=gate_ping').then(function (j) {
+      if (j && j.ok === true && (j.otp || j.otp === 1)) {
+        emailReady = true;
+        $('nblTabEmail').className = 'nblgate-tab';
+        setTab('email');
+      }
+    }).catch(function () { /* 미배포·오프라인이면 접속코드만 */ });
+  }
+
+  /* ── 접속코드 ─────────────────────────────────────── */
+  function submitCode() {
+    if (busy) return;
+    var code = String($('nblCode').value || '').trim();
+    if (!code) { say('접속코드를 입력하세요.'); return; }
+    busy = true; $('nblCodeBtn').disabled = true; say('확인 중…');
+    codeToToken(code).then(function (tok) {
+      return apiGet('token=' + encodeURIComponent(tok));
+    }).then(function (j) {
+      if (j && j.ok === true) { unlock('', 'code'); say('통과했습니다. 여는 중…', 'ok'); go(); return; }
+      throw j || {};
+    }).catch(function (j) {
+      say(errorText(j));
+    }).then(function () { busy = false; $('nblCodeBtn').disabled = false; });
+  }
+
+  /* ── 이메일 인증번호 ──────────────────────────────── */
+  function sendCode() {
+    if (busy) return;
+    var email = String($('nblEmail').value || '').trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { say('메일 주소를 정확히 입력해 주세요.'); return; }
+    busy = true; $('nblSendBtn').disabled = true; say('발송 중…');
+    apiPost({ action: 'gate_otp_request', site: GATE.site, email: email }).then(function (j) {
+      if (j && j.ok === true) {
+        $('nblOtowRow').className = 'nblgate-row';
+        say('인증번호를 보냈습니다. 메일함을 확인해 주세요. (' + (j.masked || email) + ')', 'ok');
+        try { $('nblOtp').focus({ preventScroll: true }); } catch (e) { /* noop */ }
+      } else { say(errorText(j)); }
+    }).catch(function () { say('발송하지 못했습니다. 잠시 후 다시 시도해 주세요.'); })
+      .then(function () { busy = false; $('nblSendBtn').disabled = false; });
+  }
+
+  function verifyCode() {
+    if (busy) return;
+    var email = String($('nblEmail').value || '').trim();
+    var code = String($('nblOtp').value || '').replace(/\s/g, '');
+    if (!/^\d{6}$/.test(code)) { say('인증번호 6자리를 입력해 주세요.'); return; }
+    busy = true; $('nblVerifyBtn').disabled = true; say('확인 중…');
+    apiPost({ action: 'gate_otp_verify', site: GATE.site, email: email, code: code }).then(function (j) {
+      if (j && j.ok === true && j.token) {
+        unlock(j.token, email); say('통과했습니다. 여는 중…', 'ok'); go(); return;
+      }
+      throw j || {};
+    }).catch(function (j) { say(errorText(j)); })
+      .then(function () { busy = false; $('nblVerifyBtn').disabled = false; });
+  }
+
+  /* ── 게이트 통과 후: 기존 본인 인증 화면 ─────────────── */
+  function showLogin() {
+    screen.className = 'nblgate hide';
+    $('loginScreen').className = 'login-wrap';
+    loadScripts(['assets/config.js?v=20261215k', 'assets/store.js?v=20261215k'], initLogin);
+  }
+  function loadScripts(list, done) {
+    var i = 0;
+    (function next() {
+      if (i >= list.length) { done(); return; }
+      var s = document.createElement('script');
+      s.src = list[i++];
+      s.onload = next;
+      s.onerror = function () { say('화면을 불러오지 못했습니다. 새로 고침해 주세요.'); };
+      document.body.appendChild(s);
+    })();
+  }
+  function initLogin() {
+    NBL.load();
+    var CFG = NBL.cfg;
+    document.title = CFG.appName + ' (' + CFG.appShort + ') — 접속';
+    var params = new URLSearchParams(location.search);
+    var invite = params.get('invite') || '';
+    if (invite) {
+      document.getElementById('email').value = invite;
+      var n = document.getElementById('inviteNote');
+      n.classList.remove('hide');
+      n.textContent = '초대 링크로 들어왔습니다: ' + invite + ' — 이름을 입력해 주세요.';
+    }
+    if (CFG.accessCode) document.getElementById('codeField').style.display = '';
+    if (NBL.me()) { location.replace('app.html' + (location.search || '') + (location.hash || '')); return; }
+
+    document.getElementById('loginForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var err = document.getElementById('err');
+      var r = NBL.login(
+        document.getElementById('name').value,
+        document.getElementById('email').value,
+        document.getElementById('code') ? document.getElementById('code').value : ''
+      );
+      if (!r.ok) { err.textContent = r.error; err.classList.remove('hide'); return; }
+      location.href = 'app.html';
+    });
+  }
+
+  /* ── 시작 ─────────────────────────────────────────── */
+  $('nblCodeBtn').addEventListener('click', submitCode);
+  $('nblCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') submitCode(); });
+  $('nblSendBtn').addEventListener('click', sendCode);
+  $('nblVerifyBtn').addEventListener('click', verifyCode);
+  $('nblOtp').addEventListener('keydown', function (e) { if (e.key === 'Enter') verifyCode(); });
+  $('nblEmail').addEventListener('keydown', function (e) { if (e.key === 'Enter') sendCode(); });
+  var tabBtns = document.querySelectorAll('.nblgate-tab');
+  for (var i = 0; i < tabBtns.length; i++) {
+    (function (b) { b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); }); })(tabBtns[i]);
+  }
+
+  if (unlocked()) { go(); return; }
+  try { $('nblCode').focus({ preventScroll: true }); } catch (e) { /* noop */ }
+  probe();
 })();
 </script>
 </body>
