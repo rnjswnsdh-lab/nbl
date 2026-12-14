@@ -764,3 +764,28 @@ table.mkt tr[data-mkrow]{cursor:pointer}
 .adv-f{width:100%;min-width:90px;border:1px solid #e2e8f0;border-radius:5px;padding:4px 6px;font-size:12px;background:#fff}
 .adv-f:disabled{background:#f8fafc;color:#5b6a7a;border-color:transparent}
 .rqpre{white-space:pre-wrap;font-family:inherit;font-size:12.5px;background:#f8fafc;border:1px solid #eef2f7;border-radius:8px;padding:10px;max-height:220px;overflow:auto;margin:0}
+
+/* ── 2026-12-15: 권역 배지 · 아티클 목록/읽기 팝업 · 새로 고침 안내 ── */
+.vzone{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:4px;vertical-align:1px;white-space:nowrap}
+.vzone.core{background:#e8f1fc;color:#123a63}
+.vzone.ext1{background:#fff4e5;color:#9a5b00}
+.vzone.ext2{background:#fdeaea;color:#9a2a1f}
+.chip .vscope{font-size:11px;font-weight:600;color:var(--muted);margin-left:4px}
+.chip.on .vscope{color:var(--navy)}
+.mini-btn{border:1px solid var(--line);background:#fff;color:var(--blue);font-size:12.5px;font-weight:700;cursor:pointer;padding:5px 10px;border-radius:7px}
+.artlist{display:flex;flex-direction:column;max-height:360px;overflow-y:auto;overflow-x:hidden}
+.art-item{border:0;border-bottom:1px solid #eef2f7;background:none;padding:9px 2px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:inherit;font:inherit;width:100%}
+.art-item:hover{background:#f8fafc}
+.ai-date{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ai-pub{font-size:11px;color:var(--muted)}
+.ai-title{font-size:14px;font-weight:700;line-height:1.4;color:var(--ink)}
+.artfoot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.read-top{margin-bottom:10px}
+.read-meta{font-size:12.5px;color:var(--muted)}
+.read-title{margin:6px 0 10px;font-size:21px;line-height:1.35;letter-spacing:-.01em}
+.read-sum{margin:0 0 12px;font-size:15px;color:#3c4b5f;background:#f8fafc;border-left:3px solid var(--blue);padding:10px 13px;border-radius:0 8px 8px 0;line-height:1.65}
+.read-body{font-size:15px;line-height:1.78;color:var(--ink)}
+.rd-tags{margin-top:14px;display:flex;gap:6px;flex-wrap:wrap}
+.rd-tag{font-size:12px;color:var(--blue);background:#eef4fd;border-radius:14px;padding:3px 10px}
+.syncnot{position:sticky;top:60px;z-index:29;background:#e8f1fc;border-bottom:1px solid #c9ddf5;color:#123a63;font-size:13px;font-weight:600;padding:8px 20px}
+.syncnot.hide{display:none}

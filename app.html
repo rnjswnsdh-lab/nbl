@@ -4,18 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NBL</title>
-<link rel="stylesheet" href="assets/nbl.css?v=20261215h">
+<link rel="stylesheet" href="assets/nbl.css?v=20261215i">
 </head>
 <body>
 <header class="top">
   <div class="brand"><span>NBL</span></div>
   <span class="mini" style="color:#9db4cd" id="topTag"></span>
   <span class="sp"></span>
+  <span class="mini" id="syncStamp" style="color:#9db4cd"></span>
   <span class="who" id="who"></span>
+  <button class="btn sm line" id="reloadBtn" title="데이터 파일을 캐시 무시하고 다시 받아 옵니다 (보던 화면·필터는 그대로)">새로 고침</button>
   <button class="btn sm line" id="logoutBtn">나가기</button>
 </header>
 
 <nav class="tabs" id="tabs"></nav>
+<div class="syncnot hide" id="syncNot" role="status" aria-live="polite"></div>
 
 <main id="view"></main>
 
@@ -36,17 +39,17 @@
 <div class="mtip hide" id="mtip"></div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/config.js?v=20261215h"></script>
-<script src="data/nbl_data.js?v=20261215h"></script>
-<script src="data/korea_paths.js?v=20261215h"></script>
-<script src="data/nbl_vestas.js?v=20261215h"></script>
-<script src="data/nbl_review.js?v=20261215h"></script>
-<script src="data/nbl_market.js?v=20261215h"></script>
-<script src="data/nbl_articles.js?v=20261215h"></script>
-<script src="assets/nbl_fixes.js?v=20261215h"></script>
-<script src="assets/store.js?v=20261215h"></script>
+<script src="assets/config.js?v=20261215i"></script>
+<script src="data/nbl_data.js?v=20261215i"></script>
+<script src="data/korea_paths.js?v=20261215i"></script>
+<script src="data/nbl_vestas.js?v=20261215i"></script>
+<script src="data/nbl_review.js?v=20261215i"></script>
+<script src="data/nbl_market.js?v=20261215i"></script>
+<script src="data/nbl_articles.js?v=20261215i"></script>
+<script src="assets/nbl_fixes.js?v=20261215i"></script>
+<script src="assets/store.js?v=20261215i"></script>
 <script>NBL.load();</script>
-<script src="assets/ui.js?v=20261215h"></script>
-<script src="assets/nbl_fixes.js?v=20261215h"></script>
+<script src="assets/ui.js?v=20261215i"></script>
+<script src="assets/nbl_fixes.js?v=20261215i"></script>
 </body>
 </html>
