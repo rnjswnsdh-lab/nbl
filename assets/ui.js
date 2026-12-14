@@ -86,8 +86,8 @@
     return '<div class="pagehead"><div><h1>' + title + '</h1><p class="desc">' + desc + '</p></div>' +
       '<span class="sp"></span><span class="asof">화주·TR 2026-12-11 · 물류 자산 스냅샷 2026-11-22~12-08</span>' + (right || '') + '</div>';
   }
-  function kpi(k, v, d, cls) {
-    return '<div class="kpi ' + (cls || '') + '"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="d">' + (d || '') + '</div></div>';
+  function kpi(k, v, d, cls, go) {
+    return '<div class="kpi ' + (cls || '') + (go ? ' kpi-go' : '') + '"' + (go ? ' data-go="' + esc(go) + '" role="button" tabindex="0"' : '') + '><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="d">' + (d || '') + '</div></div>';
   }
   function searchBar(placeholder) {
     return '<input type="search" id="q" placeholder="' + placeholder + '" value="' + esc(F.q) + '">';
@@ -248,12 +248,12 @@
 
     var html = head('홈', '물류 TFT 운영 현황 — 화주·TR·물건·부지가 한 벌의 데이터로 이어집니다.');
     html += '<div class="kpis">' +
-      kpi('물류 화주', n(M.all('shippers').filter(isCuratedShipper).length), '리멤버 명함 ' + n(c.shippers_all - c.shippers) + ' 별도', 'gold') +
-      kpi('TR·매입 수요', n(c.tr), '접수 ' + n(M.all('tr').length) + ' · 매입 ' + n(M.all('buys').length), 'blue') +
-      kpi('물류 물건', n(c.props), 'LM ' + n(c.lm) + ' · 임대 리스팅 ' + n(c.lease), 'green') +
-      kpi('개발·인허가', n(c.dev), '착공 전 · 공사중', 'amber') +
-      kpi('물류 가능 부지', n(c.mpl), '대지 3,000평 이상 후보', '') +
-      kpi('내 담당', n(mine.length), '등록·관리 중인 건', '') +
+      kpi('물류 화주', n(M.all('shippers').filter(isCuratedShipper).length), '리멤버 명함 ' + n(c.shippers_all - c.shippers) + ' 별도', 'gold', '#shippers') +
+      kpi('TR·매입 수요', n(c.tr), '접수 ' + n(M.all('tr').length) + ' · 매입 ' + n(M.all('buys').length), 'blue', '#tr') +
+      kpi('물류 물건', n(c.props), 'LM ' + n(c.lm) + ' · 임대 리스팅 ' + n(c.lease), 'green', '#lm') +
+      kpi('개발·인허가', n(c.dev), '착공 전 · 공사중', 'amber', '#dev') +
+      kpi('물류 가능 부지', n(c.mpl), '대지 3,000평 이상 후보', '', '#mpl') +
+      kpi('내 담당', n(mine.length), '등록·관리 중인 건', '', '#shippers') +
       '</div>';
 
     html += hmkHTML();
@@ -272,7 +272,7 @@
     if (topStale.length) {
       html += '<div class="sectitle">최근 갱신이 오래된 건 — 담당·갱신일 확인</div><table><tbody>';
       topStale.forEach(function (x) {
-        html += '<tr data-open="' + esc(x._type) + ':' + esc(x.id) + '"><td class="c-name">' + esc(x.company || x.name || x.title) +
+        html += '<tr ' + (x._type === 'shippers' ? 'data-shipdetail="' + esc(x.id) + '"' : 'data-open="' + esc(x._type) + ':' + esc(x.id) + '"') + '><td class="c-name">' + esc(x.company || x.name || x.title) +
           '<span class="sub">' + esc(x.region || '') + ' · ' + typeLabel(x._type) + '</span></td>' +
           '<td class="num">' + ageCell(x) + '</td><td style="width:110px">' + ownerChip(x.owner) + '</td></tr>';
       });
@@ -315,6 +315,23 @@
   }
 
   function isCuratedShipper(x) { return !!(x.industry || x.centers || x.expansion); }
+  function miss(v) { return (v === '' || v == null) ? '<span class="miss" title="원천 데이터에 없습니다">미확보</span>' : esc(v); }
+  function fillBar(stats, total) {
+    var cells = M.SHIP_CELLS.map(function (c) {
+      var s = stats[c.k] || { ok: 0, no: 0 };
+      var pct = total ? Math.round((s.ok / total) * 100) : 0;
+      return '<span class="fb-cell' + (pct >= 90 ? ' good' : (pct >= 40 ? ' half' : ' low')) + '" title="' + esc(c.label) + ' ' + s.ok + '/' + total + ' — 빈 칸 사유: ' + esc(c.why) + '">' +
+        esc(c.label) + ' ' + s.ok + '<i style="width:' + pct + '%"></i></span>';
+    }).join('');
+    return '<div class="fillbar"><span class="fb-h">채움률</span>' + cells + '</div>';
+  }
+  function demandChip(pr) {
+    if (!pr.demands.length) return '<span class="miss" title="연결되는 TR·매입 수요가 NBL 데이터에 없습니다">미확보</span>';
+    var buy = pr.demands.filter(function (x) { return x.deal === '매입'; }).length;
+    var sizes = pr.demands.map(function (x) { return String(x.area || '').trim(); }).filter(Boolean);
+    return '<span class="tag tr">' + pr.demands.length + '건' + (buy ? ' · 매입 ' + buy : '') + '</span>' +
+      '<span class="mini" style="display:block;margin-top:2px">' + esc(sizes.slice(0, 1).join('')) + (sizes.length > 1 ? ' 외' : '') + '</span>';
+  }
   function viewShippers() {
     var every = M.all('shippers');
     var all = every.filter(function (x) { return F.card ? true : isCuratedShipper(x); });
@@ -323,9 +340,24 @@
       if (F.region && x.region !== F.region) return false;
       if (F.role && x.role !== F.role) return false;
       if (F.mine && !isMine(x)) return false;
-      return matches([x.company, x.industry, x.region, x.expansion, x.role, x.contact_dept, x.contact_scope, x.contact_note].join(' '));
+      return matches([x.company, x.industry, x.region, x.expansion, x.role].join(' '));
     });
-    list = sortByUpdated(list);
+    var prof = {};
+    list.forEach(function (x) { prof[x.id] = M.shipProfile(x); });
+    /* 수요가 있는 화주를 먼저 — 수요 건수 → 최근 접촉 → 최근 갱신 순(이유를 목록 상단에 적습니다). */
+    list = list.slice().sort(function (a, b) {
+      var A = prof[a.id], B = prof[b.id];
+      if (B.demands.length !== A.demands.length) return B.demands.length - A.demands.length;
+      var LA = (A.stage.last && A.stage.last.date) || '', LB = (B.stage.last && B.stage.last.date) || '';
+      if (LA !== LB) return LA < LB ? 1 : -1;
+      var TA = M.lastTouch(a), TB = M.lastTouch(b);
+      return TA < TB ? 1 : TA > TB ? -1 : 0;
+    });
+    var stats = M.fillStats(all);
+    var demandAll = M.demandsOf('') ; /* 전체 수요는 아래에서 직접 셉니다 */
+    var demandsAll = M.all('tr').concat(M.all('buys'));
+    var linked = 0;
+    M.all('shippers').forEach(function (x) { if (M.demandsOf(x.company).length) linked++; });
     var html = head('물류 화주', '물류 화주(창고·물류센터를 쓰는 유통·이커머스·3PL·제조 물류)만 모았습니다. 오피스·사옥 화주는 NBL 범위가 아니어서 넣지 않습니다.',
       '<button class="btn primary" data-new="shippers">＋ 화주 등록</button>');
     html += '<div class="tools">' + searchBar('회사·업종·확장 권역 검색') +
@@ -335,17 +367,25 @@
       '<button class="chip ' + (F.card ? 'on' : '') + '" id="cardBtn">리멤버 명함 포함</button>' +
       '<span class="sp"></span><span class="mini">' + n(list.length) + ' / ' + n(all.length) + '건</span>' +
       '<button class="btn sm line" id="csvBtn">CSV</button></div>';
+    html += '<div class="panel"><header><h2>채움률</h2><span class="sp"></span><span class="muted">수요 ' + linked + '개사 연결 · 수요 ' + n(demandsAll.length) + '건 · 점선은 미확보</span></header><div class="body">' +
+      fillBar(stats, all.length) + '<p class="mini" style="margin:8px 0 0">칸별 채움/전체. 빈 칸은 회색 사유가 붙은 자리표시(미확보)로 두고 추정으로 채우지 않습니다. 목록은 <b>수요가 있는 화주 → 최근 접촉 → 최근 갱신</b> 순입니다.</p></div></div>';
     html += '<div class="panel"><div class="tbl-wrap"><table><thead><tr>' +
-      '<th>화주</th><th>업종</th><th>권역</th><th class="num">센터</th><th>확장·부족 권역</th><th>컨택</th><th>최근 갱신</th><th>담당</th></tr></thead><tbody>';
-    if (!list.length) html += '<tr><td colspan="8" class="empty">조건에 맞는 화주가 없습니다.</td></tr>';
+      '<th>화주</th><th>업종</th><th>주 권역</th><th class="num">사용센터</th><th>확장·부족 권역</th><th>수요</th><th>컨택</th><th>활동</th><th class="num">채움</th><th>담당</th></tr></thead><tbody>';
+    if (!list.length) html += '<tr><td colspan="10" class="empty">조건에 맞는 화주가 없습니다.</td></tr>';
     list.forEach(function (x) {
-      html += '<tr data-goship="' + esc(x.id) + '" title="누르면 지도에서 이 화주가 쓰는 센터만 봅니다">' +
-        '<td class="c-name">' + esc(x.company) + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.role || '') + '</span></td>' +
-        '<td>' + esc(x.industry || '—') + '</td><td>' + esc(x.region || '—') + '</td>' +
-        '<td class="num">' + esc(x.centers || '—') + '</td>' +
-        '<td>' + esc(x.expansion || '—') + '</td>' +
-        '<td class="mini">' + (x.contact_phone || x.contact_dept ? esc([x.contact_dept, x.contact_phone].filter(Boolean).join(' · ')) : '<span class="mini">컨택 미확인</span>') + '</td>' +
-        '<td>' + ageCell(x) + '</td><td>' + ownerChip(x.owner) + '</td></tr>';
+      var p = prof[x.id];
+      var ctag = p.contactStat.n ? '<span class="tag done">' + p.contactStat.n + '명</span><span class="mini" style="display:block;margin-top:2px">이메일 ' + p.contactStat.mail + '</span>' : '<span class="miss" title="비공개 컨택 미등록 — 운영 탭에서 컨택 묶음을 불러오면 채워집니다">미확보</span>';
+      var st = p.stage;
+      html += '<tr data-shipdetail="' + esc(x.id) + '" title="누르면 화주 상세가 열립니다 — 컨택·수요·활동·센터">' +
+        '<td class="c-name"><button type="button" class="linkish" data-shipdetail="' + esc(x.id) + '">' + esc(x.company) + '</button>' + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.role || '') + '</span></td>' +
+        '<td>' + miss(x.industry) + '</td><td>' + miss(x.region) + (p.regionFrom ? ' <span class="mini">(센터 ' + p.regionFrom.n + ')</span>' : '') + '</td>' +
+        '<td class="num">' + (p.sites.length ? p.sites.length + '곳' : '<span class="miss">미확보</span>') + '</td>' +
+        '<td>' + miss(x.expansion) + '</td>' +
+        '<td>' + demandChip(p) + '</td>' +
+        '<td class="mini">' + ctag + '</td>' +
+        '<td>' + (st.n ? '<span class="tag ' + (st.n >= 4 ? 'done' : (st.n >= 2 ? 'tr' : '')) + '">' + esc(st.label) + '</span><span class="mini" style="display:block;margin-top:2px">' + (st.last ? esc(st.last.date) : '') + '</span>' : '<span class="miss">미확보</span>') + '</td>' +
+        '<td class="num">' + p.filled + '/' + p.total + '</td>' +
+        '<td>' + ownerChip(x.owner || (M.assignees('shippers', x.id)[0] || '')) + '</td></tr>';
     });
     html += '</tbody></table></div></div>';
     return html;
@@ -353,6 +393,16 @@
 
   /* ── TR ───────────────────────────────────────────── */
   function trSectorOf(x) { return x.sector || '기타'; }
+  /* 🤖 매칭 — 딜브릿지 tft.js·shell.js 의 섹터·지역 매칭을 NBL 자산 기준으로 옮긴 것.
+     표에는 건수와 상위 후보명만, 누르면 팝업(openTrMatch)에서 근거와 함께 봅니다. */
+  function trCand(x) { return trMatches(x).filter(function (r) { return r.score >= 40; }); }
+  function trMatchCell(x) {
+    var c = trCand(x);
+    if (!c.length) return '<span class="miss" title="권역·면적·온도·거래형태·가격 조건에 맞는 후보가 NBL 데이터에 없습니다">후보 없음</span>';
+    var names = c.slice(0, 3).map(function (r) { return r.c.name; });
+    return '<button type="button" class="btn sm line" data-trmatch="' + esc(x.id) + '" title="후보 ' + c.length + '건 — 누르면 근거와 함께 봅니다">🤖 ' + c.length + '건</button>' +
+      '<span class="mini" style="display:block;margin-top:2px;max-width:230px">' + esc(names.join(' · ')) + (c.length > 3 ? ' 외 ' + (c.length - 3) : '') + '</span>';
+  }
   function viewTR() {
     var trs = M.all('tr'), buys = M.all('buys');
     var tab = F.tab || 'tr';
@@ -387,7 +437,7 @@
         '<td class="num">' + esc(x.area || '—') + '</td>' +
         '<td>' + esc(x.rent || x.price || '—') + '</td>' +
         '<td>' + esc(x.timeline || '—') + (reqs.length ? ' <span class="tag tr">요청 ' + reqs.length + '</span>' : '') + '</td>' +
-        '<td><button type="button" class="btn sm line" data-trmatch="' + esc(x.id) + '" title="NBL 데이터로 조건에 맞는 후보를 찾습니다">🤖 매칭</button></td>' +
+        '<td>' + trMatchCell(x) + '</td>' +
         '<td>' + ownerChip(x.owner) + '</td></tr>';
     });
     html += '</tbody></table></div></div>';
@@ -1249,6 +1299,7 @@
   }
   function shipperSites(sh) {
     if (!sh) return [];
+    if (M.sitesOfShipper) return M.sitesOfShipper(sh);
     return M.all('sites').filter(function (s) { return compOf(s.co) === String(sh.company || '').trim(); });
   }
   var SHPREV = { on: false, prev: null };
@@ -2897,6 +2948,13 @@
     if (/상온/.test(s)) return '상온';
     return '';
   }
+  var NBL_CITIES = ['용인','오산','화성','수원','안성','이천','광주','평택','안산','김포','시흥','부천','인천','서울','군포','의왕','하남','남양주','양주','포천','파주','고양','음성','진천','청주','천안','아산','세종','대전','부산','김해','양산','대구','전주','익산','논산','당진','김천','구미','칠곡','울산','여주','양평','안양','광명','의정부','동두천','홍성','예산','원주','춘천','강릉','목포','여수','순천','사천','진주','창원','포항','경주','안동','구리','성남','과천','오창'];
+  function citySet(text) {
+    if (M.citySet) return M.citySet(text);
+    var t = String(text || ''), out = [];
+    NBL_CITIES.forEach(function (c) { if (t.indexOf(c) >= 0 && out.indexOf(c) < 0) out.push(c); });
+    return out;
+  }
   function perPyOf(priceText) {
     var s = String(priceText || '');
     var m = s.match(/평당\s*([\d,.]+)\s*(만\s*원|억\s*원|억)/);
@@ -2926,15 +2984,25 @@
     var trText = String((tr.region || '') + ' ' + (tr.title || ''));
     var tokens = trText.split(/[·,/()\[\]\s]+/).filter(function (x) { return String(x).replace(/[^\w가-힣]/g, '').length >= 2; });
     var wide = /수도권|경기|인천|서울/.test(trText);
+    var trCities = citySet(String(tr.region || '') + ' ' + String(tr.title || ''));
     var out = [];
     rvPop().forEach(function (c) {
       var axes = [], score = 0;
       /* 1) 권역 */
-      var ct = String((c.region || '') + ' ' + (c.address || ''));
+      var ct = String((c.region || '') + ' ' + (c.address || '') + ' ' + (c.name || ''));
       var hit = false;
       tokens.forEach(function (tk) { if (/시$|군$|구$|동$|읍$|면$|리$/.test(tk) || tk.length >= 2) { if (ct.indexOf(tk) >= 0) hit = true; } });
-      var regionGot = hit ? 30 : (wide && /경기|인천|서울|수도권/.test(ct) ? 18 : 0);
-      axes.push({ k: 'region', got: regionGot, note: hit ? '희망 권역 일치' : (regionGot ? '수도권 범위(부분 일치)' : (c.region ? '희망 권역 밖' : '권역 미확인')) });
+      var regionGot, regionNote;
+      /* 희망 권역에 시·군이 2개 이상 적혀 있으면 그 목록을 기준으로 삼습니다 — 수도권이라는 이유로 다른 시를 후보로 올리지 않습니다. */
+      if (trCities.length) {
+        hit = propCities.some(function (pc) { return trCities.indexOf(pc) >= 0; });
+        regionGot = hit ? 30 : 0;
+        regionNote = hit ? '희망 권역 일치(' + trCities.join('·') + ')' : '희망 권역 밖(' + trCities.join('·') + ')';
+      } else {
+        regionGot = hit ? 30 : (wide && /경기|인천|서울|수도권/.test(ct) ? 18 : 0);
+        regionNote = hit ? '희망 권역 일치' : (regionGot ? '수도권 범위(부분 일치)' : (c.region ? '희망 권역 밖' : '권역 미확인'));
+      }
+      axes.push({ k: 'region', got: regionGot, note: regionNote });
       /* 2) 면적 */
       var size = candSize(c), areaGot = 0, areaNote = '후보 면적 미확인';
       if (!range) areaNote = 'TR 희망 면적 미확인';
@@ -2984,7 +3052,7 @@
     var tr = findItem('tr', trId) || findItem('buys', trId);
     if (!tr) { toast('TR을 찾지 못했습니다.'); return; }
     var allMatched = trMatches(tr);
-    var rows = allMatched.filter(function (r) { return r.score >= 30; }).slice(0, 10);
+    var rows = allMatched.filter(function (r) { return r.score >= 40; }).slice(0, 12);
     var picks = F.trPick[trId] || [];
     var body = '<div class="note" style="margin-bottom:10px">' +
       '<b>' + esc(tr.no || '') + ' · ' + esc(tr.company || '') + '</b><br>' +
@@ -2993,7 +3061,7 @@
     body += '<div class="case-sub">축·배점 (합계 100점)</div><table class="case-tbl"><thead><tr><th>축</th><th>배점</th><th>기준</th></tr></thead><tbody>' +
       TR_AXES.map(function (a) { return '<tr><th>' + a.n + '</th><td class="num">' + a.w + '</td><td class="src">' + esc(a.d) + '</td></tr>'; }).join('') +
       '</tbody></table>';
-    body += '<div class="case-sub">후보 ' + n(rows.length) + '건 <span>평가 ' + n(allMatched.length) + '건 중 30점 이상 · 상위 10건</span></div>';
+    body += '<div class="case-sub">후보 ' + n(rows.length) + '건 <span>평가 ' + n(allMatched.length) + '건 중 40점 이상 · 상위 12건</span></div>';
     if (!rows.length) body += '<div class="case-gate sm">후보 0건 — 조건에 맞는 후보가 NBL 데이터에 없습니다.</div>';
     else {
       body += '<div class="case-scroll"><table class="case-tbl trm"><thead><tr><th>점수</th><th>판정</th><th>후보</th><th>구분·권역</th><th>면적</th><th>축별 근거</th><th>담기</th></tr></thead><tbody>';
@@ -3068,6 +3136,44 @@
     });
     html += '</ul></div></div>';
 
+    /* ── 컨택 불러오기 (비공개) ── */
+    var cAll = (M.contacts() || []).filter(function (c) { return !c.deleted; });
+    html += '<div class="panel"><header><h2>컨택 불러오기</h2><span class="sp"></span><span class="muted">비공개 — 브라우저에만 저장</span></header><div class="body">' +
+      '<p class="mini" style="margin:0 0 8px">딜브릿지 통합 DB·리멤버 명함첩에서 매칭한 컨택 묶음(JSON)을 불러옵니다. 공개 저장소에는 올리지 않고 이 브라우저에만 남습니다. 현재 <b>' + n(cAll.length) + '건</b>.</p>';
+    if (admin) {
+      html += '<div class="formgrid"><div class="field wide"><label>비공개 파일</label><input type="file" id="ctFile" accept=".json,application/json"></div>' +
+        '<div class="field wide"><label>또는 붙여넣기</label><textarea id="ctPaste" rows="3" placeholder="컨택 묶음 JSON"></textarea></div></div>' +
+        '<div style="margin-top:8px"><button class="btn primary sm" id="impBtn">불러오기</button> <button class="btn line sm" id="impExport">내보내기(백업)</button></div>';
+    } else html += '<p class="mini">불러오기는 관리자만 합니다.</p>';
+    html += '</div></div>';
+
+    /* ── 빈 칸 집계 (화주 전수) ── */
+    var allSh = M.all('shippers');
+    var st2 = M.fillStats(allSh);
+    html += '<div class="panel"><header><h2>화주 빈 칸 집계</h2><span class="sp"></span><span class="muted">화주 ' + n(allSh.length) + '건 전수</span></header><div class="body"><div class="case-scroll"><table class="pf-mat"><thead><tr><th>칸</th><th class="num">채움</th><th class="num">빈 칸</th><th>빈 칸 사유</th></tr></thead><tbody>';
+    M.SHIP_CELLS.forEach(function (c) {
+      var s = st2[c.k];
+      html += '<tr><td>' + esc(c.label) + '</td><td class="num">' + s.ok + '</td><td class="num' + (s.no ? '' : ' no') + '">' + s.no + '</td><td class="mini">' + esc(c.why) + '</td></tr>';
+    });
+    html += '</tbody></table></div>';
+    var blanks = allSh.map(function (x) { var p = M.shipProfile(x); return { x: x, miss: p.cells.filter(function (c) { return !c.ok; }).map(function (c) { return c.label; }) }; })
+      .filter(function (r) { return r.miss.length; }).slice(0, 20);
+    if (blanks.length) {
+      html += '<div class="sectitle">빈 칸이 남은 화주 <span class="mini">상위 ' + blanks.length + '건</span></div><div class="case-scroll"><table class="pf-mat"><thead><tr><th>화주</th><th>빈 칸</th></tr></thead><tbody>' +
+        blanks.map(function (b) { return '<tr><td><button class="linkish" data-open="shippers:' + esc(b.x.id) + '">' + esc(b.x.company) + '</button></td><td class="mini">' + esc(b.miss.join(' · ')) + '</td></tr>'; }).join('') +
+        '</tbody></table></div>';
+    }
+    html += '</div></div>';
+
+    /* ── 담당 배정 현황 ── */
+    var asgRows = allSh.map(function (x) { return { x: x, a: M.assignees('shippers', x.id) }; }).filter(function (r) { return r.a.length; });
+    html += '<div class="panel"><header><h2>담당 배정 현황</h2><span class="sp"></span><span class="muted">배정 ' + asgRows.length + ' · 미배정 ' + (allSh.length - asgRows.length) + '</span></header><div class="body">';
+    if (!asgRows.length) html += '<p class="empty-inline">배정된 화주가 없습니다. 화주 상세에서 담당을 배정하면 여기에 쌓입니다.</p>';
+    else html += '<div class="case-scroll"><table class="pf-mat"><thead><tr><th>화주</th><th>담당</th><th>컨택</th><th>활동</th></tr></thead><tbody>' +
+      asgRows.map(function (r) { var p = M.shipProfile(r.x); return '<tr><td><button class="linkish" data-open="shippers:' + esc(r.x.id) + '">' + esc(r.x.company) + '</button></td><td>' + esc(r.a.join(', ')) + '</td><td>' + p.contactStat.n + '명</td><td>' + (p.stage.acts || 0) + '건</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+    html += '</div></div>';
+
     html += '<div class="panel"><header><h2>데이터·서버</h2></header><div class="body mini" style="line-height:1.9">' +
       '스냅샷 기준 ' + esc(D.meta.as_of) + ' · ' + esc(D.meta.built) + '<br>' +
       '원본: ' + esc(D.meta.source) + '<br>' +
@@ -3089,6 +3195,214 @@
     if (type === 'request') return M.requests().filter(function (r) { return r.id === id; })[0];
     return M.all(type).filter(function (x) { return x.id === id; })[0];
   }
+
+  /* ── 컨택 · 활동 · 배정 · 수요 (상세 공통) ─────────
+     상세 안에서 바로 입력·저장합니다(별도 편집 페이지 없음).        */
+  function ctBits(c) { return [c.dept, c.title].filter(Boolean).join(' · '); }
+  function ctForm(ent, it, c) {
+    var v = function (k) { return c ? esc(c[k] || '') : ''; };
+    return '<div class="ctf" data-ctform="' + esc(ent + ':' + it.id) + '" data-cid="' + esc(c ? c.id : '') + '">' +
+      '<div class="ctf-row">' +
+      '<input class="ctf-f" data-f="name" placeholder="담당자 이름" value="' + v('name') + '">' +
+      '<input class="ctf-f" data-f="dept" placeholder="부서(AM·투자·물류)" value="' + v('dept') + '">' +
+      '<input class="ctf-f" data-f="title" placeholder="직책" value="' + v('title') + '">' +
+      '<input class="ctf-f" data-f="email" type="email" placeholder="이메일" value="' + v('email') + '">' +
+      '<input class="ctf-f" data-f="phone" placeholder="전화" value="' + v('phone') + '">' +
+      '</div><div class="ctf-row">' +
+      '<input class="ctf-f" data-f="source" placeholder="출처(통합 DB·리멤버 명함첩·메일)" value="' + v('source') + '">' +
+      '<input class="ctf-f" data-f="asOf" type="date" value="' + (c ? esc(c.asOf || '') : M.today()) + '">' +
+      '<input class="ctf-f wide" data-f="note" placeholder="비고" value="' + v('note') + '">' +
+      '<button class="btn sm primary" data-ctsave="' + esc(ent + ':' + it.id) + '">저장</button>' +
+      (c ? '<button class="btn sm line" data-ctcancel="1">취소</button>' : '') +
+      '</div></div>';
+  }
+  function contactsHTML(ent, it) {
+    var list = M.contactsOf(ent, it.id);
+    var can = M.canEditEntity(ent, it.id);
+    var h = '<div class="sectitle">컨택 포인트' + (list.length ? ' <span class="mini">' + list.length + '명</span>' : '') + '</div>';
+    if (!list.length) h += '<p class="empty-inline">등록된 컨택이 없습니다' + (can ? ' — 아래에서 바로 입력해 저장하세요.' : ' — 이 업체는 배정된 담당자만 볼 수 있습니다.') + '</p>';
+    list.forEach(function (c) {
+      h += '<div class="ctrow"><div class="ct-main">' +
+        '<b>' + esc(c.name || '이름 미확보') + '</b>' + (ctBits(c) ? ' <span class="mini">' + esc(ctBits(c)) + '</span>' : '') +
+        (c.org && c.org !== (it.company || it.name) ? ' <span class="mini">· ' + esc(c.org) + '</span>' : '') +
+        '<div class="ct-line">' +
+          (c.email ? '<a class="ct-mail" href="mailto:' + esc(String(c.email).split(',')[0].trim()) + '">✉ ' + esc(c.email) + '</a>' : '<span class="miss">이메일 미확보</span>') +
+          (c.phone ? ' <a class="ct-tel" href="tel:' + esc(String(c.phone).replace(/[^0-9+]/g, '')) + '">☎ ' + esc(c.phone) + '</a>' : ' <span class="miss">전화 미확보</span>') +
+        '</div>' +
+        (c.note ? '<div class="mini">' + esc(c.note) + '</div>' : '') +
+        '<div class="ct-src">' + esc(c.source || '출처 미상') + (c.asOf ? ' · 기준일 ' + esc(c.asOf) : '') + (c.owner ? ' · 등록 ' + esc(c.owner) : '') + '</div>' +
+        '</div><div class="ct-acts">' +
+        (can ? '<button class="btn sm line" data-ctedit="' + esc(c.id) + '">수정</button><button class="btn sm line" data-ctdel="' + esc(c.id) + '">삭제</button>' : '') +
+        '</div></div>';
+      if (F.editCt === c.id) h += ctForm(ent, it, c);
+    });
+    if (can) h += '<details class="ctf-wrap"><summary>＋ 컨택 포인트 추가</summary>' + ctForm(ent, it, null) + '</details>';
+    htmlAssign(h, ent, it);
+    return h;
+  }
+  function htmlAssign(h, ent, it) {
+    var asg = M.assignees(ent, it.id);
+    h += '<div class="sectitle">담당 배정</div>';
+    if (M.isAdmin()) {
+      h += '<div class="asg">' + M.members().filter(function (m) { return m.role !== 'admin'; }).map(function (m) {
+        return '<label class="asg-i"><input type="checkbox" data-asg="' + esc(m.name) + '"' + (asg.indexOf(m.name) >= 0 ? ' checked' : '') + '> ' + esc(m.name) + ' <span class="mini">' + esc(m.title || '') + '</span></label>';
+      }).join('') + '<button class="btn sm primary" data-asgsave="' + esc(ent) + ':' + esc(it.id) + '">배정 저장</button></div>';
+    } else {
+      h += '<p class="mini">' + (asg.length ? '배정: ' + esc(asg.join(', ')) : '배정 없음 — 관리자가 배정합니다.') + '</p>';
+    }
+  }
+  function demandsHTML(list, opts) {
+    opts = opts || {};
+    if (!list.length) return '<p class="empty-inline">' + (opts.empty || '연결되는 수요가 없습니다.') + '</p>';
+    var h = '<div class="dmd">';
+    list.forEach(function (r) {
+      var d = r.d || r;
+      h += '<div class="dmd-row">' +
+        '<span class="tag ' + (d.deal === '매입' ? 'done' : 'tr') + '">' + esc(d.deal || '수요') + '</span>' +
+        '<button class="linkish" data-open="' + esc((d.type === '매입' ? 'buys' : 'tr')) + ':' + esc(d.id) + '">' + esc(d.no || d.company || '') + '</button>' +
+        '<div class="dmd-main"><b>' + esc(d.company || '') + '</b>' +
+        '<div class="mini">' + esc(d.region || '권역 미확인') + ' · ' + esc(d.area || '규모 미확인') +
+        (d.rent || d.price ? ' · ' + esc(d.rent || d.price) : '') + (d.timeline ? ' · ' + esc(d.timeline) : '') + '</div>' +
+        (r.axes ? '<div class="dmd-why">' + r.axes.map(function (a) { return '<span class="ax ' + (a.s >= 30 ? 'ok' : (a.s > 0 ? 'part' : 'no')) + '">' + esc(a.k) + ' ' + a.s + '</span>' + esc(a.note); }).join(' · ') + '</div>' : '') +
+        (d._link ? '<div class="mini">연결 근거: ' + esc(d._link) + '</div>' : '') +
+        '</div>' +
+        (r.score ? '<span class="dmd-score">' + r.score + '점 <span class="mini">' + esc(r.verdict) + '</span></span>' : '') +
+        '</div>';
+    });
+    return h + '</div>';
+  }
+  function centersHTML(sites) {
+    if (!sites.length) return '<p class="empty-inline">사용센터 행이 NBL 데이터에 없습니다(미확보).</p>';
+    var h = '<div class="cns">';
+    sites.slice(0, 12).forEach(function (s) {
+      h += '<div class="cns-r"><span class="cns-reg">' + esc(s.region || '권역 미확인') + '</span>' +
+        '<span class="cns-nm">' + esc(s.name || '') + ' <span class="mini">' + esc(s.address || '소재지 미확보') + (s.scale ? ' · ' + esc(s.scale) : '') + '</span></span></div>';
+    });
+    if (sites.length > 12) h += '<div class="mini">외 ' + (sites.length - 12) + '곳</div>';
+    return h + '</div>';
+  }
+  function activityForm(ent, it) {
+    return '<div class="acf" data-acform="' + esc(ent + ':' + it.id) + '"><div class="ctf-row">' +
+      '<select class="acf-f" data-f="kind">' + M.ACT_KINDS.map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select>' +
+      '<input class="acf-f" data-f="date" type="date" value="' + M.today() + '">' +
+      '<input class="acf-f" data-f="who" placeholder="누구와(참석·담당자)">' +
+      '</div><div class="ctf-row">' +
+      '<input class="acf-f wide" data-f="result" placeholder="논의·결과">' +
+      '<input class="acf-f" data-f="nextAction" placeholder="다음 액션">' +
+      '<input class="acf-f" data-f="nextDate" type="date">' +
+      '<button class="btn sm primary" data-actinline="' + esc(ent + ':' + it.id) + '">기록 저장</button>' +
+      '</div></div>';
+  }
+  function activityHTML(ent, it) {
+    var list = M.activitiesOf(ent, it.id), st = M.stageOf(ent, it.id), can = M.canEditEntity(ent, it.id);
+    var h = '<div class="sectitle">활동 기록 (날짜·참석·논의·다음 액션)' + (list.length ? ' <span class="mini">' + list.length + '건</span>' : '') + '</div>';
+    h += '<div class="stg"><span class="stg-l">진행 단계</span><b>' + esc(st.label) + '</b>' +
+      '<span class="stg-bar">' + M.STAGES.map(function (s, i) { return '<i class="' + (i <= st.n ? 'on' : '') + '" title="' + esc(s) + '"></i>'; }).join('') + '</span></div>';
+    if (can) h += activityForm(ent, it);
+    if (!list.length) h += '<p class="empty-inline">아직 활동 기록이 없습니다.' + (can ? ' 위에서 바로 남기면 단계가 올라갑니다.' : '') + '</p>';
+    else h += '<ul class="timeline">' + list.slice(0, 15).map(function (a) {
+      return '<li><b>' + esc(a.date) + ' · ' + esc(a.kind) + (a.who ? ' · ' + esc(a.who) : '') + '</b>' +
+        esc(a.result || '') +
+        (a.nextAction ? '<span class="mini" style="display:block">다음: ' + esc(a.nextAction) + (a.nextDate ? ' (' + esc(a.nextDate) + ')' : '') + '</span>' : '') +
+        '<span class="mini"> · ' + esc(a.by || '') + '</span></li>';
+    }).join('') + '</ul>';
+    return h;
+  }
+  function inlineField(ent, it, cls, label, val) {
+    return '<div class="inl"><label>' + esc(label) + '</label><input class="' + cls + '" value="' + esc(val || '') + '"></div>';
+  }
+  function matchedPropHTML(prof) {
+    var seen = {}, picks = [];
+    prof.demands.forEach(function (d) {
+      trMatches(d).filter(function (r) { return r.score >= 40; }).slice(0, 4).forEach(function (r) {
+        if (seen[r.c.key]) return;
+        seen[r.c.key] = 1; picks.push(r);
+      });
+    });
+    picks = picks.sort(function (a, b) { return b.score - a.score; }).slice(0, 6);
+    var h = '<div class="sectitle">매칭되는 물류 물건·후보 부지' + (picks.length ? ' <span class="mini">' + picks.length + '건</span>' : '') + '</div>';
+    if (!picks.length) return h + '<p class="empty-inline">이 화주의 수요(권역·면적)에 맞는 물건이 NBL 데이터에 없습니다.</p>';
+    return h + '<div class="dmd">' + picks.map(function (r) {
+      return '<div class="dmd-row"><span class="tag ' + (r.c.kind === '후보 부지' ? '' : 'tr') + '">' + esc(r.c.kind) + '</span>' +
+        '<button class="linkish" data-gomap="' + esc(r.c.key) + '">' + esc(r.c.name) + '</button>' +
+        '<div class="dmd-main"><div class="mini">' + esc(r.c.region || '권역 미확인') + ' · ' + (r.c.gfa ? n(Math.round(r.c.gfa)) + '평' : (r.c.land ? '대지 ' + n(Math.round(r.c.land)) + '평' : '면적 미확인')) + '</div>' +
+        '<div class="dmd-why">' + r.axes.map(function (a) { return '<span class="ax ' + (a.got >= 20 ? 'ok' : (a.got > 0 ? 'part' : 'no')) + '">' + esc(a.k) + '</span>' + esc(a.note); }).join(' · ') + '</div></div>' +
+        '<span class="dmd-score">' + r.score + '점</span></div>';
+    }).join('') + '</div>';
+  }
+  function entitySections(type, it) {
+    var h = '';
+    var can = M.canEditEntity(type, it.id);
+    if (type === 'shippers') {
+      var p = M.shipProfile(it);
+      h += '<div class="sectitle">사용 센터 · 주 이용 권역</div>';
+      h += '<p class="mini" style="margin:0 0 6px">주 이용 권역 <b>' + esc(p.region || '미확보') + '</b>' +
+        (p.regionFrom ? ' <span class="mini">(사용센터 ' + p.regionFrom.n + '곳 기준)</span>' : '') + '</p>';
+      h += centersHTML(p.sites);
+      h += '<div class="sectitle">확장·부족 수요</div>';
+      h += can ? '<div class="inl-row">' + inlineField(type, it, 'exp-in', '확장·부족 권역', it.expansion) + '<button class="btn sm primary" data-expsave="' + esc(type + ':' + it.id) + '">저장</button></div>'
+        : '<p class="mini" style="margin:0 0 6px">' + (it.expansion ? esc(it.expansion) : '<span class="miss">미확보</span>') + '</p>';
+      h += '<div class="sectitle">수요 (TR·매입) ' + (p.demands.length ? '<span class="mini">' + p.demands.length + '건</span>' : '') + '</div>';
+      h += demandsHTML(p.demands, { empty: '이 화주에 연결되는 TR·매입 수요가 NBL 데이터에 없습니다(미확보).' });
+      h += matchedPropHTML(p);
+      h += '<div class="sectitle">채움률 <span class="mini">' + p.filled + '/' + p.total + '</span></div>';
+      h += '<div class="fills">' + p.cells.map(function (c) {
+        return '<span class="fc ' + (c.ok ? 'ok' : 'no') + '" title="' + esc(c.why) + '">' + esc(c.label) + '</span>';
+      }).join('') + '</div>';
+      h += '<div class="sectitle">메모</div>';
+      h += can ? '<div class="inl-row">' + inlineField(type, it, 'memo-in', '이 화주 메모', it.memo) + '<button class="btn sm primary" data-memosave="' + esc(type + ':' + it.id) + '">저장</button></div>'
+        : '<p class="mini">' + (it.memo ? esc(it.memo) : '<span class="miss">미확보</span>') + '</p>';
+      h += contactsHTML('shippers', it);
+      h += activityHTML('shippers', it);
+      return h;
+    }
+    if (type === 'props' || type === 'lm' || type === 'dev' || type === 'mpl') {
+      var dm = M.demandsForProp(it);
+      h += '<div class="sectitle">이 물건에 맞는 수요 <span class="mini">' + (dm.length ? dm.length + '건' : '') + '</span></div>';
+      h += demandsHTML(dm, { empty: '권역·규모가 맞는 수요가 없습니다.' });
+      h += '<p class="mini" style="margin:6px 0 0">권역 일치 45 · 규모 부합 40 · 거래형태 15점. 45점 이상만 표시하고 근거를 함께 적었습니다.</p>';
+      h += '<div class="sectitle">메모</div>';
+      h += can ? '<div class="inl-row">' + inlineField(type, it, 'memo-in', '메모', it.notes || it.memo) + '<button class="btn sm primary" data-memosave="' + esc(type + ':' + it.id) + '">저장</button></div>'
+        : '<p class="mini">' + (it.notes ? esc(it.notes) : '<span class="miss">미확보</span>') + '</p>';
+      h += contactsHTML(type, it);
+      h += activityHTML(type, it);
+      return h;
+    }
+    if (type === 'tr' || type === 'buys') {
+      var co = String(it.company || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+      var cs = M.contactsByCompany(co);
+      if (!cs.length) {
+        var _shp = M.all('shippers').filter(function (x) {
+          return M.demandsOf(x.company).some(function (d) { return String(d.id) === String(it.id); });
+        })[0];
+        if (_shp) cs = M.contactsOf('shippers', _shp.id);
+      }
+      h += '<div class="sectitle">고객사 컨택 <span class="mini">' + esc(co) + '</span></div>';
+      if (!cs.length) h += '<p class="empty-inline">이 고객사 담당자가 컨택에 없습니다(미확보). 화주 목록에서 회사를 찾아 담당자를 등록합니다.</p>';
+      else h += '<div class="ct-mini">' + cs.slice(0, 6).map(function (c) {
+        return '<div>' + esc(c.name) + (c.title ? ' <span class="mini">' + esc(c.title) + '</span>' : '') +
+          (c.email ? ' · <a class="ct-mail" href="mailto:' + esc(String(c.email).split(',')[0].trim()) + '">' + esc(c.email) + '</a>' : '') +
+          (c.phone ? ' · ' + esc(c.phone) : '') + '<span class="mini"> (' + esc(c.source || '') + ')</span></div>';
+      }).join('') + '</div>';
+      h += activityHTML(type, it);
+      return h;
+    }
+    return h;
+  }
+  function openShipperDetail(id) {
+    var sh = findItem('shippers', id);
+    if (!sh) { toast('화주를 찾지 못했습니다.'); return; }
+    var p = M.shipProfile(sh);
+    var body = '<div class="sd-kv">' +
+      [['업종', sh.industry], ['역할', sh.role], ['권역', sh.region], ['사용 센터', (p.sites.length ? p.sites.length + '곳' : (sh.centers ? sh.centers + '곳' : ''))],
+        ['온도', sh.temp], ['최근 갱신', sh.updated], ['담당', M.assignees('shippers', sh.id).join(', ') || sh.owner]]
+        .map(function (r) { return '<div class="sd-k"><span>' + r[0] + '</span><b>' + (r[1] ? esc(r[1]) : '<span class="miss">미확보</span>') + '</b></div>'; }).join('') +
+      '</div>' + entitySections('shippers', sh) ;
+    F.detail = { type: 'shippers', id: sh.id };
+    openModal('화주 — ' + sh.company, body,
+      '<button class="btn line sm" data-goship="' + esc(sh.id) + '">지도로 보기</button><button class="btn primary sm" data-close-modal>닫기</button>', true);
+  }
+
   function openDrawer(type, id) {
     if (type === 'vestas') { vOpen(id, { pan: true }); return; }
     var it = findItem(type, id);
@@ -3124,19 +3438,7 @@
       html += '<p class="mini" style="margin:6px 0 0">용도지역 출처: ' + esc(it.zone_src) + (it.zone_note ? ' · ' + esc(it.zone_note) : '') + '</p>';
     }
 
-    if (type === 'shippers') {
-      html += '<div class="sectitle">컨택 포인트</div><dl class="kv">';
-      function crow(k, v) { html += '<dt>' + k + '</dt><dd>' + esc(v || '컨택 미확인') + '</dd>'; }
-      crow('담당 부서·직책', it.contact_dept);
-      crow('업무 범위', it.contact_scope);
-      crow('회사 대표번호', it.contact_phone);
-      crow('홈페이지', it.contact_site);
-      crow('최근 접촉', it.contact_last);
-      html += '</dl>';
-      if (it.contact_note) html += '<p class="mini">' + esc(it.contact_note) + '</p>';
-      html += '<p class="mini">개인 휴대폰·개인 메일은 표시하지 않습니다. 담당자가 확인되지 않은 화주는 비우지 않고 <b>컨택 미확인</b>으로 둡니다.</p>';
-      html += '<div class="sectitle">담당 · 인수인계</div><p class="mini">담당자가 비어 있으면 관리자(TFT 리드)가 배정합니다. 고객 담당자 이름·연락처는 화면에 표시하지 않습니다.</p>';
-    }
+    html += entitySections(type, it);
 
     if (type === 'tr' || type === 'buys') {
       var reqs = M.requests().filter(function (r) { return r.trId === it.id; });
@@ -3152,13 +3454,9 @@
       });
     }
 
-    html += '<div class="sectitle">활동 이력</div><ul class="timeline">';
-    var acts = M.activityFor(it.id).slice(0, 10);
-    if (!acts.length) html += '<li><b>기록 없음</b>이 건에 남아 있는 활동이 아직 없습니다.</li>';
-    acts.forEach(function (a) { html += '<li><b>' + esc(a.ts.slice(0, 16).replace('T', ' ')) + ' · ' + esc(a.by) + '</b>' + esc(a.note || a.kind) + '</li>'; });
-    html += '</ul>';
-
     $('#drawerBody').innerHTML = html;
+    F.drawer = { type: type, id: it.id };
+    F.detail = { type: type, id: it.id };
     var foot = '<button class="btn line sm" data-touch="' + esc(type) + ':' + esc(it.id) + '">확인 표시</button>';
     if (type === 'tr' || type === 'buys') foot += '<button class="btn primary sm" data-makereq="' + esc(it.id) + '">요청서 만들기</button>';
     if (type === 'request') foot += '<button class="btn primary sm" data-reply="' + esc(it.id) + '">회신 기록</button>';
@@ -3169,10 +3467,11 @@
   function closeDrawer() { $('#drawer').classList.remove('open'); }
 
   /* ── 모달 · 등록 폼 ─────────────────────────────── */
-  function openModal(title, body, foot) {
+  function openModal(title, body, foot, wide) {
     $('#modalTitle').textContent = title;
     $('#modalBody').innerHTML = body;
     $('#modalFoot').innerHTML = foot || '';
+    $('#modal').classList.toggle('wide', !!wide);
     $('#modal').classList.add('open');
   }
   function closeModal() { $('#modal').classList.remove('open'); }
@@ -3249,6 +3548,120 @@
       '<div class="field wide"><label>조건(면적·임대료·시기)</label><input id="rpTerms"></div>' +
       '</div>';
     openModal('회신 기록', body, '<button class="btn line" data-close-modal>취소</button><button class="btn primary" data-savereply="' + esc(reqId) + '">기록</button>');
+  }
+
+  /* ── 컨택·활동 입력 폼 ─────────────────────────── */
+  function splitEnt(s) { var p = String(s || '').split(':'); return { ent: p[0], id: p.slice(1).join(':') }; }
+  function reopenDrawer() { if (F.drawer) openDrawer(F.drawer.type, F.drawer.id); }
+  function reopenDetail() {
+    var d = F.detail || F.drawer;
+    if (!d) return;
+    if (d.type === 'shippers') openShipperDetail(d.id); else openDrawer(d.type, d.id);
+  }
+  function inlineContact(btn) {
+    var form = btn.closest('.ctf');
+    if (!form) return;
+    var entId = form.getAttribute('data-ctform'), cid = form.getAttribute('data-cid');
+    var p = splitEnt(entId), it = findItem(p.ent, p.id) || {};
+    var o = { ent: p.ent, entId: p.id, company: it.company || it.name || '' };
+    $$('.ctf-f', form).forEach(function (i) { o[i.getAttribute('data-f')] = String(i.value || '').trim(); });
+    var r = cid ? M.updateContact(cid, o) : M.addContact(o);
+    if (!r.ok) { toast(r.error); return; }
+    F.editCt = '';
+    toast(cid ? '컨택을 수정했습니다.' : '컨택을 저장했습니다.');
+    reopenDetail();
+  }
+  function inlineActivity(btn) {
+    var form = btn.closest('.acf');
+    if (!form) return;
+    var p = splitEnt(form.getAttribute('data-acform'));
+    var o = { ent: p.ent, entId: p.id };
+    $$('.acf-f', form).forEach(function (i) { o[i.getAttribute('data-f')] = String(i.value || '').trim(); });
+    var r = M.addActivity(o);
+    if (!r.ok) { toast(r.error); return; }
+    toast('활동을 기록했습니다.');
+    reopenDetail();
+  }
+  function inlinePatch(btn, cls, field) {
+    var box = btn.parentNode;
+    var inp = box.querySelector('.' + cls);
+    if (!inp) return;
+    var p = splitEnt(btn.getAttribute(field === 'expansion' ? 'data-expsave' : 'data-memosave'));
+    var patch = {}; patch[field] = String(inp.value || '').trim();
+    var r = M.patchEntity(p.ent, p.id, patch);
+    if (!r.ok) { toast(r.error); return; }
+    toast('저장했습니다.');
+    reopenDetail();
+  }
+  function importBundle(text) {
+    var b;
+    try { b = JSON.parse(String(text || '')); } catch (e) { toast('JSON 형식이 아닙니다.'); return; }
+    var r = M.importContacts(b);
+    if (!r.ok) { toast(r.error); return; }
+    toast('컨택 ' + n(r.total) + '건 — 신규 ' + r.added + ' · 갱신 ' + r.updated);
+    render(true);
+  }
+  function ctById(cid) { return (M.contacts() || []).filter(function (c) { return c.id === cid; })[0]; }
+  function openContactForm(entId, cid) {
+    var p = splitEnt(entId), it = findItem(p.ent, p.id) || {};
+    var c = cid ? ctById(cid) : null;
+    if (cid && !c) { toast('컨택을 찾지 못했습니다.'); return; }
+    var body = '<div class="formgrid">' +
+      '<div class="field"><label>담당자 이름</label><input id="ctName" value="' + esc(c ? c.name : '') + '"></div>' +
+      '<div class="field"><label>소속</label><input id="ctOrg" value="' + esc(c ? (c.org || it.company || it.name || '') : (it.company || it.name || '')) + '"></div>' +
+      '<div class="field"><label>부서</label><input id="ctDept" placeholder="AM · 투자 · 물류" value="' + esc(c ? c.dept : '') + '"></div>' +
+      '<div class="field"><label>직책</label><input id="ctTitle" value="' + esc(c ? c.title : '') + '"></div>' +
+      '<div class="field"><label>이메일</label><input id="ctEmail" type="email" value="' + esc(c ? c.email : '') + '"></div>' +
+      '<div class="field"><label>전화</label><input id="ctPhone" value="' + esc(c ? c.phone : '') + '"></div>' +
+      '<div class="field"><label>출처</label><input id="ctSource" placeholder="통합 DB · 리멤버 명함첩 · 메일 · 직접 확인" value="' + esc(c ? c.source : '') + '"></div>' +
+      '<div class="field"><label>기준일</label><input id="ctAsOf" type="date" value="' + esc(c ? c.asOf : M.today()) + '"></div>' +
+      '<div class="field wide"><label>비고</label><input id="ctNote" value="' + esc(c ? c.note : '') + '"></div>' +
+      '</div><p class="mini">값이 없는 칸은 비워 두세요 — 화면에는 <b>미확보</b>로 나갑니다. 이 컨택은 비공개 계층에만 저장되고 공개 저장소에는 올라가지 않습니다.</p>';
+    openModal(c ? '컨택 수정 — ' + esc(it.company || it.name || '') : '담당자 등록 — ' + esc(it.company || it.name || ''), body,
+      '<button class="btn line" data-close-modal>취소</button><button class="btn primary" data-ctorsave="' + esc(entId) + '" data-cid="' + esc(cid || '') + '">저장</button>');
+  }
+  function saveContactForm(entId, cid) {
+    var p = splitEnt(entId), it = findItem(p.ent, p.id) || {};
+    var o = {
+      ent: p.ent, entId: p.id, company: it.company || it.name || '',
+      name: ($('#ctName') || {}).value ? $('#ctName').value.trim() : '',
+      org: $('#ctOrg').value.trim(), dept: $('#ctDept').value.trim(), title: $('#ctTitle').value.trim(),
+      email: $('#ctEmail').value.trim(), phone: $('#ctPhone').value.trim(),
+      note: $('#ctNote').value.trim(), source: $('#ctSource').value.trim(), asOf: $('#ctAsOf').value
+    };
+    var r = cid ? M.updateContact(cid, o) : M.addContact(o);
+    if (!r.ok) { toast(r.error); return; }
+    closeModal(); toast('저장했습니다.'); reopenDrawer(); render(true);
+  }
+  function openActForm(entId) {
+    var p = splitEnt(entId), it = findItem(p.ent, p.id) || {};
+    var body = '<div class="formgrid">' +
+      '<div class="field"><label>종류</label><select id="acKind">' + M.ACT_KINDS.map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label>날짜</label><input id="acDate" type="date" value="' + M.today() + '"></div>' +
+      '<div class="field wide"><label>누구와 (담당자·회사)</label><input id="acWho" placeholder="예) 김재석 부문대표 · 베스타스자산운용"></div>' +
+      '<div class="field wide"><label>결과</label><input id="acResult" placeholder="예) 미팅 — 이천·안성 매입 조건 전달, 내부 검토 요청"></div>' +
+      '<div class="field"><label>다음 액션</label><input id="acNext" placeholder="예) IM·임대차 현황 송부"></div>' +
+      '<div class="field"><label>다음 날짜</label><input id="acNextDate" type="date"></div>' +
+      '</div><p class="mini">' + esc(it.company || it.name || '') + ' — 기록이 쌓이면 진행 단계가 <b>미접촉 → 접촉 → 미팅 → 제안·검토 → 협상 → 계약·종결</b> 순으로 올라갑니다(결과 문구에서 계산).</p>';
+    openModal('활동 기록 — ' + esc(it.company || it.name || ''), body,
+      '<button class="btn line" data-close-modal>취소</button><button class="btn primary" data-actsave="' + esc(entId) + '">기록</button>');
+  }
+  function saveActForm(entId) {
+    var p = splitEnt(entId);
+    var r = M.addActivity({
+      ent: p.ent, entId: p.id, kind: $('#acKind').value, date: $('#acDate').value,
+      who: $('#acWho').value.trim(), result: $('#acResult').value.trim(),
+      nextAction: $('#acNext').value.trim(), nextDate: $('#acNextDate').value
+    });
+    if (!r.ok) { toast(r.error); return; }
+    closeModal(); toast('활동을 기록했습니다.'); reopenDrawer(); render(true);
+  }
+  function saveAssign(entId) {
+    var p = splitEnt(entId);
+    var names = $$('[data-asg]').filter(function (i) { return i.checked; }).map(function (i) { return i.getAttribute('data-asg'); });
+    var r = M.setAssignees(p.ent, p.id, names);
+    if (!r.ok) { toast(r.error); return; }
+    toast('담당 배정을 저장했습니다.'); reopenDrawer(); render(true);
   }
 
   /* ── 내보내기 ───────────────────────────────────── */
@@ -3362,6 +3775,23 @@
       });
       $$('[data-drop]').forEach(function (b) { b.onclick = function () { M.dropInbound(b.getAttribute('data-drop')); render(true); }; });
     }
+    var cf = $('#ctFile');
+    if (cf) cf.onchange = function () {
+      var f = cf.files && cf.files[0];
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { importBundle(rd.result); };
+      rd.readAsText(f);
+    };
+    var ib = $('#impBtn');
+    if (ib) ib.onclick = function () { importBundle(($('#ctPaste') || {}).value || ''); };
+    var ie = $('#impExport');
+    if (ie) ie.onclick = function () {
+      var b = M.exportContacts();
+      if (!b) { toast('내보내기는 관리자만 할 수 있습니다.'); return; }
+      M.download('NBL_컨택_비공개_' + M.today() + '.json', JSON.stringify(b, null, 1));
+      toast('비공개 묶음으로 내보냈습니다 — 공개 저장소에 올리지 마세요.');
+    };
     var addM = $('#addMemberBtn');
     if (addM) addM.onclick = function () {
       var r = M.addMember($('#nmEmail').value, $('#nmName').value, '이사');
@@ -3390,8 +3820,28 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold]');
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go]');
     if (!t) return;
+    if (t.hasAttribute('data-go')) { location.hash = t.getAttribute('data-go'); return; }
+    if (t.hasAttribute('data-shipdetail')) { F.editCt = ''; openShipperDetail(t.getAttribute('data-shipdetail')); return; }
+    if (t.hasAttribute('data-ctsave')) { inlineContact(t); return; }
+    if (t.hasAttribute('data-ctcancel')) { F.editCt = ''; reopenDetail(); return; }
+    if (t.hasAttribute('data-actinline')) { inlineActivity(t); return; }
+    if (t.hasAttribute('data-expsave')) { inlinePatch(t, 'exp-in', 'expansion'); return; }
+    if (t.hasAttribute('data-memosave')) { inlinePatch(t, 'memo-in', (F.detail && F.detail.type === 'shippers') ? 'memo' : 'notes'); return; }
+    if (t.hasAttribute('data-ctadd')) { openContactForm(t.getAttribute('data-ctadd'), ''); return; }
+    if (t.hasAttribute('data-ctedit')) { F.editCt = t.getAttribute('data-ctedit'); reopenDetail(); return; }
+    if (t.hasAttribute('data-ctdel')) {
+      var _dc = ctById(t.getAttribute('data-ctdel'));
+      if (!_dc) return;
+      if (!confirm('이 컨택(' + (_dc.name || '') + ')을 삭제할까요? 목록·집계에서는 빠지고 이력은 남습니다.')) return;
+      var _r = M.deleteContact(_dc.id);
+      toast(_r.ok ? '삭제했습니다. 이력은 남습니다.' : _r.error); reopenDetail(); render(true); return;
+    }
+    if (t.hasAttribute('data-ctorsave')) { saveContactForm(t.getAttribute('data-ctorsave'), t.getAttribute('data-cid')); return; }
+    if (t.hasAttribute('data-actadd')) { openActForm(t.getAttribute('data-actadd')); return; }
+    if (t.hasAttribute('data-actsave')) { saveActForm(t.getAttribute('data-actsave')); return; }
+    if (t.hasAttribute('data-asgsave')) { saveAssign(t.getAttribute('data-asgsave')); return; }
     if (t.hasAttribute('data-mapfold')) { setMapFold(!mapFolded()); return; }
     if (t.hasAttribute('data-goship')) { shipOpen(t.getAttribute('data-goship')); return; }
     if (t.hasAttribute('data-goshipclear')) { shipClear(); return; }
@@ -3614,7 +4064,12 @@
       if ($('#nblKMap')) kmapSize();
     }, 120);
   });
+  document.addEventListener('click', function (e) {
+    var m = document.getElementById('modal');
+    if (m && m.classList.contains('open') && e.target === m) closeModal();
+  });
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { var m2 = document.getElementById('modal'); if (m2 && m2.classList.contains('open')) { closeModal(); return; } }
     if (e.key === 'Escape' && KMAP.selected) kmapCloseDetail();
   });
 

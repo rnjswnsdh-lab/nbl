@@ -18,7 +18,16 @@
     members: (CFG.members || []).slice(),
     partners: (CFG.partners || []).slice(),
     records: { tr: [], buys: [], shippers: [], lm: [], mpl: [], dev: [], requests: [], inbound: [] },
-    activity: []
+    activity: [],
+    /* ── 비공개 계층 (공개 저장소에 올리지 않습니다) ─────────────
+       contacts : 개인 컨택 포인트. 1행 = 담당자 1명.
+       assign   : 업체별 담당 배정. { 'shippers:<id>': ['박태현', ...] }
+       acts     : 미팅·통화·메일 활동 기록(결과·다음 액션·다음 날짜).        */
+    contacts: [],
+    assign: {},
+    acts: [],
+    /* 스냅샷 건의 수정값(확장·부족 권역·메모 등) — 원본 파일은 그대로 두고 여기서 덮어씁니다. */
+    override: {}
   };
 
   function today() {
@@ -44,6 +53,10 @@
         if (o.partners) S.partners = o.partners;
         if (o.records) Object.keys(S.records).forEach(function (k) { if (Array.isArray(o.records[k])) S.records[k] = o.records[k]; });
         if (Array.isArray(o.activity)) S.activity = o.activity;
+        if (Array.isArray(o.contacts)) S.contacts = o.contacts;
+        if (o.assign && typeof o.assign === 'object') S.assign = o.assign;
+        if (Array.isArray(o.acts)) S.acts = o.acts;
+        if (o.override && typeof o.override === 'object') S.override = o.override;
       }
     } catch (e) { /* 저장소가 막혀 있으면 스냅샷만으로 동작 */ }
     return S;
@@ -51,7 +64,8 @@
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
-        session: S.session, members: S.members, partners: S.partners, records: S.records, activity: S.activity.slice(0, 800)
+        session: S.session, members: S.members, partners: S.partners, records: S.records, activity: S.activity.slice(0, 800),
+        contacts: S.contacts, assign: S.assign, acts: S.acts.slice(0, 1200), override: S.override
       }));
     } catch (e) { /* noop */ }
   }
@@ -146,8 +160,21 @@
       for (var k in x) y[k] = x[k];
       y._type = type;
       y._local = !!x._local;
+      var ov = S.override[type + ':' + x.id];
+      if (ov) { for (var o in ov) y[o] = ov[o]; y._edited = true; }
       return y;
     });
+  }
+  function patchEntity(ent, id, patch) {
+    if (!S.session) return { ok: false, error: '로그인이 필요합니다.' };
+    if (!canEditEntity(ent, id)) return { ok: false, error: '배정된 담당자 또는 관리자만 수정할 수 있습니다.' };
+    var k = ent + ':' + id;
+    S.override[k] = S.override[k] || {};
+    Object.keys(patch).forEach(function (f) { S.override[k][f] = patch[f]; });
+    S.override[k]._by = S.session.name; S.override[k]._at = today();
+    log('entity:update', id, String(id), Object.keys(patch).join(', ') + ' 수정');
+    save();
+    return { ok: true };
   }
   function imported(type) {
     return (IMP.items || []).filter(function (x) { return x.type === type; }).map(function (x) {
@@ -171,7 +198,11 @@
     else if (type === 'lm') base = withMeta(SNAP.lm, 'lm');
     else if (type === 'mpl') base = withMeta(SNAP.mpl, 'mpl');
     else if (type === 'lease') base = withMeta(SNAP.lease, 'lease');
-    else if (type === 'vestas') base = withMeta(((window.NBL_VESTAS && window.NBL_VESTAS.items) || []).map(function (x) {
+    else if (type === 'vestas') base = withMeta(((window.NBL_VESTAS && window.NBL_VESTAS.items) || []).filter(function (x) {
+      /* 베스타스 수요 권역(용인·오산·화성·수원) 후보만 화면·집계에 넣습니다. 다른 권역 행은 데이터에 그대로 남깁니다. */
+      var dem = (window.NBL_VESTAS && window.NBL_VESTAS.demand && window.NBL_VESTAS.demand.regions) || ['용인', '오산', '화성', '수원'];
+      return dem.indexOf(String(x.region || '')) >= 0;
+    }).map(function (x) {
       var y = {}; for (var k in x) y[k] = x[k];
       if (y.id == null) y.id = y.no;
       return y;
@@ -300,6 +331,321 @@
     return { ok: true };
   }
 
+  /* ══════════════════════════════════════════════════════════
+     컨택 포인트 · 담당 배정 · 활동 기록 — 비공개 계층
+     · 컨택 개인정보는 스냅샷(data/)에 두지 않고 이 계층에만 담습니다.
+     · 권한은 화면이 아니라 이 계층에서 거릅니다(관리자 전부 / 멤버 본인 등록분 + 배정 업체).
+     ══════════════════════════════════════════════════════════ */
+  function normCo(s) {
+    var t = String(s == null ? '' : s).replace(/\([^)]*\)/g, ' ').replace(/[\u3000]/g, ' ');
+    t = t.replace(/주식회사|유한회사/g, ' ').replace(/[^0-9A-Za-z가-힣]/g, '');
+    return t.toLowerCase();
+  }
+  function baseCo(s) { return String(s == null ? '' : s).split(' / ')[0].trim(); }
+
+  /* ── 담당 배정 ──────────────────────────────────────────── */
+  function akey(ent, id) { return String(ent) + ':' + String(id); }
+  function assignees(ent, id) { return (S.assign[akey(ent, id)] || []).slice(); }
+  function isAssigned(ent, id) {
+    if (!S.session) return false;
+    var a = assignees(ent, id);
+    return a.indexOf(S.session.name) >= 0 || (!!S.session.email && a.indexOf(S.session.email) >= 0);
+  }
+  function canEditEntity(ent, id) { return isAdmin() || isAssigned(ent, id); }
+  function setAssignees(ent, id, names) {
+    if (!isAdmin()) return { ok: false, error: '담당 배정은 관리자만 할 수 있습니다.' };
+    var list = (names || []).filter(Boolean);
+    if (list.length) S.assign[akey(ent, id)] = list; else delete S.assign[akey(ent, id)];
+    log('assign', id, String(id), '담당 배정: ' + (list.join(', ') || '해제'));
+    save();
+    return { ok: true };
+  }
+
+  /* ── 컨택 포인트 ────────────────────────────────────────── */
+  function contactVisible(c) {
+    if (!c || c.deleted) return false;
+    if (!S.session) return false;
+    if (isAdmin()) return true;
+    if (c.ownerEmail && S.session.email && c.ownerEmail === S.session.email) return true;
+    if (c.owner && S.session.name && c.owner === S.session.name) return true;
+    return isAssigned(c.ent, c.entId);
+  }
+  function contactsOf(ent, id) {
+    return S.contacts.filter(function (c) {
+      return !c.deleted && c.ent === ent && String(c.entId) === String(id) && contactVisible(c);
+    }).sort(function (a, b) { return String(b.asOf || b.updated || '').localeCompare(String(a.asOf || a.updated || '')); });
+  }
+  function contactsByCompany(company) {
+    var n = normCo(company);
+    return S.contacts.filter(function (c) {
+      return !c.deleted && n && normCo(c.company) === n && contactVisible(c);
+    });
+  }
+  function contactStat(ent, id) {
+    var list = contactsOf(ent, id);
+    return {
+      n: list.length,
+      named: list.filter(function (c) { return c.name; }).length,
+      mail: list.filter(function (c) { return c.email; }).length,
+      tel: list.filter(function (c) { return c.phone; }).length
+    };
+  }
+  function addContact(rec) {
+    if (!S.session) return { ok: false, error: '로그인이 필요합니다.' };
+    var ent = String(rec.ent || ''), id = String(rec.entId || '');
+    if (!ent || !id) return { ok: false, error: '대상 업체가 지정되지 않았습니다.' };
+    if (!canEditEntity(ent, id)) return { ok: false, error: '배정된 담당자만 이 업체의 컨택을 등록할 수 있습니다.' };
+    if (!rec.name) return { ok: false, error: '담당자 이름을 입력해 주세요.' };
+    var c = {
+      id: uid('ct'), ent: ent, entId: id, company: rec.company || '',
+      name: rec.name || '', org: rec.org || rec.company || '', dept: rec.dept || '', title: rec.title || '',
+      email: rec.email || '', phone: rec.phone || '', note: rec.note || '',
+      source: rec.source || '직접 등록', asOf: rec.asOf || today(),
+      owner: S.session.name, ownerEmail: S.session.email, created: today(), updated: today()
+    };
+    S.contacts.unshift(c);
+    log('contact:create', id, labelCt(c), '컨택 등록');
+    save();
+    return { ok: true, contact: c };
+  }
+  function updateContact(cid, patch) {
+    for (var i = 0; i < S.contacts.length; i++) {
+      var c = S.contacts[i];
+      if (c.id !== cid || c.deleted) continue;
+      if (!contactVisible(c)) return { ok: false, error: '이 컨택을 수정할 권한이 없습니다.' };
+      for (var k in patch) if (['name', 'org', 'dept', 'title', 'email', 'phone', 'note', 'source', 'asOf'].indexOf(k) >= 0) c[k] = patch[k];
+      c.updated = today();
+      log('contact:update', c.entId, labelCt(c), '컨택 수정');
+      save();
+      return { ok: true, contact: c };
+    }
+    return { ok: false, error: '컨택을 찾지 못했습니다.' };
+  }
+  function deleteContact(cid) {
+    for (var i = 0; i < S.contacts.length; i++) {
+      var c = S.contacts[i];
+      if (c.id !== cid || c.deleted) continue;
+      if (!contactVisible(c)) return { ok: false, error: '이 컨택을 삭제할 권한이 없습니다.' };
+      c.deleted = today(); c.deletedBy = (S.session && S.session.name) || ''; c.updated = today();
+      log('contact:delete', c.entId, labelCt(c), '컨택 삭제(이력 보존)');
+      save();
+      return { ok: true };
+    }
+    return { ok: false, error: '컨택을 찾지 못했습니다.' };
+  }
+  function labelCt(c) { return [c.company || c.org, c.name].filter(Boolean).join(' · '); }
+
+  /* ── 활동 기록 (미팅·통화·메일) ─────────────────────────── */
+  var ACT_KINDS = ['미팅', '통화', '메일', '자료', '기타'];
+  function addActivity(rec) {
+    if (!S.session) return { ok: false, error: '로그인이 필요합니다.' };
+    var ent = String(rec.ent || ''), id = String(rec.entId || '');
+    if (!canEditEntity(ent, id)) return { ok: false, error: '배정된 담당자만 활동을 기록할 수 있습니다.' };
+    if (!rec.date) return { ok: false, error: '날짜를 입력해 주세요.' };
+    var a = {
+      id: uid('act2'), ent: ent, entId: id, kind: rec.kind || '미팅', date: rec.date,
+      who: rec.who || '', result: rec.result || '', nextAction: rec.nextAction || '', nextDate: rec.nextDate || '',
+      by: S.session.name, byEmail: S.session.email, at: nowIso()
+    };
+    S.acts.unshift(a);
+    log('activity:' + a.kind, id, a.who || '', a.result || a.kind);
+    save();
+    return { ok: true, act: a };
+  }
+  function activitiesOf(ent, id) {
+    if (!S.session) return [];
+    if (!isAdmin() && !isAssigned(ent, id)) {
+      /* 배정 전 본인이 남긴 기록은 남겨 둡니다(자기 기록 열람). */
+      return S.acts.filter(function (a) { return a.ent === ent && String(a.entId) === String(id) && a.byEmail === S.session.email; })
+        .sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
+    }
+    return S.acts.filter(function (a) { return a.ent === ent && String(a.entId) === String(id); })
+      .sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
+  }
+  function lastActivity(ent, id) { var l = activitiesOf(ent, id); return l[0] || null; }
+  /* 진행 단계 — 활동 기록과 컨택 유무에서 규칙으로 계산합니다(추정 표기 없음). */
+  var STAGES = ['미접촉', '접촉', '미팅', '제안·검토', '협상', '계약·종결'];
+  function stageOf(ent, id) {
+    var list = activitiesOf(ent, id), n = list.length, st = 0;
+    if (n || contactsOf(ent, id).length) st = 1;
+    function has(re) { return list.some(function (a) { return re.test(String(a.kind + ' ' + a.result + ' ' + a.nextAction)); }); }
+    if (has(/미팅|방문|회의/)) st = Math.max(st, 2);
+    if (has(/제안|견적|자료|검토|회신|티저|IM/)) st = Math.max(st, 3);
+    if (has(/협상|조건|가격|LOI|의향서/)) st = Math.max(st, 4);
+    if (has(/계약|체결|종결|클로징/)) st = Math.max(st, 5);
+    return { n: st, label: STAGES[st], acts: n, last: list[0] || null };
+  }
+
+  /* ── 조인: 화주 ↔ 사용센터 ↔ 수요 ────────────────────────── */
+  function siteCoMatch(site, company) {
+    var a = normCo(baseCo(site.co)), b = normCo(company);
+    return !!a && !!b && a === b;
+  }
+  function sitesOfShipper(sh) {
+    if (!sh) return [];
+    return SNAP.sites.filter(function (s) { return siteCoMatch(s, sh.company); });
+  }
+  function regionOfSites(list) {
+    var cnt = {};
+    (list || []).forEach(function (s) { var r = s.region; if (r) cnt[r] = (cnt[r] || 0) + 1; });
+    var keys = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; });
+    return keys.length ? { top: keys[0], n: cnt[keys[0]], all: keys } : null;
+  }
+  function demandCompany(x) { return normCo(x.company); }
+  function demandsOf(company) {
+    var n = normCo(company);
+    if (!n) return [];
+    return all('tr').concat(all('buys')).filter(function (x) {
+      var c = demandCompany(x);
+      if (!c) return false;
+      if (c === n) return true;
+      /* 회사명 앞부분 일치(예: '쿠팡 CLS' ↔ '쿠팡(주)') — 3글자 이상일 때만 */
+      return n.length >= 3 && (c.indexOf(n) === 0 || n.indexOf(c) === 0);
+    }).map(function (x) {
+      var c = demandCompany(x);
+      x._link = (c === n) ? '회사명 일치' : '회사명 부분 일치';
+      return x;
+    });
+  }
+  function areaRangeOf(text) {
+    var s = String(text || '').replace(/,/g, '');
+    var nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(function (v) { return v >= 300; });
+    if (!nums.length) return null;
+    var lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
+    if (lo === hi) { lo = Math.round(hi * 0.85); hi = Math.round(hi * 1.15); }
+    return [lo, hi];
+  }
+  function propSize(p) { return Number(p.gfa || p.size_py || p.land || 0) || 0; }
+  var NBL_CITIES = ['용인','오산','화성','수원','안성','이천','광주','평택','안산','김포','시흥','부천','인천','서울','군포','의왕','하남','남양주','양주','포천','파주','고양','음성','진천','청주','천안','아산','세종','대전','부산','김해','양산','대구','전주','익산','논산','당진','김천','구미','칠곡','울산','여주','양평','안양','광명','의정부','동두천','홍성','예산','원주','춘천','강릉','목포','여수','순천','사천','진주','창원','포항','경주','안동','구리','성남','과천','오창'];
+  function citySet(text) {
+    var t = String(text || ''), out = [];
+    NBL_CITIES.forEach(function (c) { if (t.indexOf(c) >= 0 && out.indexOf(c) < 0) out.push(c); });
+    return out;
+  }
+  function demandsForProp(p) {
+    if (!p) return [];
+    var range = areaRangeOf(p.scale || p.gfa || p.size_py);
+    var size = propSize(p);
+    var ct = String(p.region || '') + ' ' + String(p.address || '') + ' ' + String(p.name || '');
+    var tokens = ct.split(/[·,\/()\[\]\s]+/).filter(function (x) { return String(x).replace(/[^\w가-힣]/g, '').length >= 2; });
+    var out = [];
+    all('tr').concat(all('buys')).forEach(function (x) {
+      var ax = [], score = 0;
+      var rt = String(x.region || '') + ' ' + String(x.title || '');
+      var hitR = tokens.some(function (t) { return rt.indexOf(t) >= 0; });
+      var wide = /수도권|경기|인천|서울|전국/.test(rt);
+      var dcities = citySet(x.region + ' ' + x.title), pcities = citySet(ct);
+      var rGot, rNote;
+      if (dcities.length >= 2) {
+        /* 수요에 희망 시·군이 여러 개 적혀 있으면 그 목록 밖은 후보로 올리지 않습니다. */
+        var okCity = pcities.some(function (c) { return dcities.indexOf(c) >= 0; });
+        rGot = okCity ? 45 : 0;
+        rNote = okCity ? '희망 권역 일치(' + dcities.join('·') + ')' : '희망 권역 밖(' + dcities.join('·') + ')';
+      } else {
+        rGot = hitR ? 45 : (wide && /경기|인천|서울|수도권/.test(ct) ? 25 : 0);
+        rNote = hitR ? '희망 권역 일치' : (rGot ? '수도권 범위(부분)' : '희망 권역 밖');
+      }
+      score += rGot;
+      ax.push({ k: '권역', s: rGot, note: rNote });
+      var dr = areaRangeOf(x.area);
+      var aGot = 0, aNote = '수요 면적 미확인';
+      if (dr && size) {
+        if (size >= dr[0] * 0.8 && size <= dr[1] * 1.25) { aGot = 40; aNote = '희망 규모 부합'; }
+        else if (size >= dr[0] * 0.5 && size <= dr[1] * 2) { aGot = 15; aNote = '규모 차이 큼'; }
+        else aNote = '희망 규모와 불일치';
+      } else if (dr) aNote = '물건 면적 미확인';
+      score += aGot;
+      ax.push({ k: '규모', s: aGot, note: aNote + (dr ? ' (' + dr[0].toLocaleString('ko-KR') + '~' + dr[1].toLocaleString('ko-KR') + '평)' : '') });
+      var dGot = (x.deal === '매입' && /매각|공매|경매|입찰|매입/.test(String(p.status || '') + String(p.sub || ''))) ? 15
+        : (x.deal !== '매입' ? 15 : 8);
+      score += dGot;
+      ax.push({ k: '거래형태', s: dGot, note: x.deal === '매입' ? '매입 수요' : '임차 수요' });
+      if (score >= 45) out.push({ d: x, score: score, axes: ax, verdict: score >= 80 ? '적합' : (score >= 55 ? '조건부' : '약함') });
+    });
+    out.sort(function (a, b) { return b.score - a.score; });
+    return out;
+  }
+
+  /* ── 채움률 (화주 1건이 가져야 할 칸) ────────────────────── */
+  var SHIP_CELLS = [
+    { k: 'industry', label: '업종', why: '원천 investors에 업종 없음' },
+    { k: 'region', label: '주 권역', why: '권역·사용센터 좌표 없음' },
+    { k: 'centers', label: '사용센터', why: 'sites에 이 화주 센터 행 없음' },
+    { k: 'expansion', label: '확장·부족', why: '원천에 확장 계획 없음' },
+    { k: 'demand', label: '수요', why: '연결되는 TR·매입 수요 없음' },
+    { k: 'contact', label: '컨택', why: '비공개 컨택 미등록' },
+    { k: 'email', label: '이메일', why: '컨택에 이메일 없음' },
+    { k: 'activity', label: '활동', why: '활동 기록 없음' }
+  ];
+  function shipProfile(sh) {
+    var sites = sitesOfShipper(sh), rg = regionOfSites(sites), dem = demandsOf(sh.company);
+    var cs = contactStat('shippers', sh.id), st = stageOf('shippers', sh.id);
+    var got = {
+      industry: !!sh.industry, region: !!(sh.region || rg), centers: sites.length > 0,
+      expansion: !!sh.expansion, demand: dem.length > 0, contact: cs.n > 0, email: cs.mail > 0, activity: st.acts > 0
+    };
+    var cells = SHIP_CELLS.map(function (c) {
+      return { k: c.k, label: c.label, ok: !!got[c.k], why: got[c.k] ? '' : c.why };
+    });
+    return {
+      sites: sites, region: sh.region || (rg ? rg.top : ''), regionFrom: rg, demands: dem,
+      contacts: contactsOf('shippers', sh.id), contactStat: cs, stage: st, cells: cells,
+      filled: cells.filter(function (c) { return c.ok; }).length, total: cells.length
+    };
+  }
+  function fillStats(list) {
+    var agg = {}; SHIP_CELLS.forEach(function (c) { agg[c.k] = { label: c.label, ok: 0, no: 0, why: c.why }; });
+    (list || []).forEach(function (sh) {
+      var p = shipProfile(sh);
+      p.cells.forEach(function (c) { agg[c.k][c.ok ? 'ok' : 'no']++; });
+    });
+    return agg;
+  }
+
+  /* ── 비공개 컨택 묶음 불러오기/내보내기 ─────────────────── */
+  function importContacts(bundle) {
+    if (!isAdmin()) return { ok: false, error: '컨택 불러오기는 관리자만 할 수 있습니다.' };
+    var rows = (bundle && (bundle.contacts || bundle)) || [];
+    if (!Array.isArray(rows)) return { ok: false, error: '형식이 맞지 않습니다.' };
+    var idx = {};
+    S.contacts.forEach(function (c) { idx[c.ent + '|' + c.entId + '|' + (c.name || '') + '|' + (c.email || '')] = c; });
+    var added = 0, upd = 0;
+    rows.forEach(function (r) {
+      if (!r || !r.ent || !r.entId || !r.name) return;
+      var k = r.ent + '|' + r.entId + '|' + r.name + '|' + (r.email || '');
+      if (idx[k]) {
+        var c = idx[k];
+        ['dept', 'title', 'email', 'phone', 'note', 'source', 'asOf', 'org'].forEach(function (f) { if (r[f]) c[f] = r[f]; });
+        c.updated = today(); upd++;
+      } else {
+        var c2 = {
+          id: uid('ct'), ent: r.ent, entId: String(r.entId), company: r.company || '', name: r.name,
+          org: r.org || r.company || '', dept: r.dept || '', title: r.title || '', email: r.email || '', phone: r.phone || '',
+          note: r.note || '', source: r.source || '비공개 묶음', asOf: r.asOf || '',
+          owner: (S.session && S.session.name) || '', ownerEmail: (S.session && S.session.email) || '', created: today(), updated: today()
+        };
+        S.contacts.push(c2); idx[k] = c2; added++;
+      }
+    });
+    if (bundle && bundle.assign) {
+      Object.keys(bundle.assign).forEach(function (k2) { if (!S.assign[k2]) S.assign[k2] = bundle.assign[k2]; });
+    }
+    log('contact:import', '-', '컨택 묶음', '신규 ' + added + ' · 갱신 ' + upd);
+    save();
+    return { ok: true, added: added, updated: upd, total: S.contacts.filter(function (c) { return !c.deleted; }).length };
+  }
+  function exportContacts() {
+    if (!isAdmin()) return null;
+    return {
+      meta: { built: nowIso(), app: 'NBL', note: '비공개 컨택 묶음 — 공개 저장소에 올리지 않습니다.' },
+      contacts: S.contacts.filter(function (c) { return !c.deleted; }).map(function (c) {
+        return { ent: c.ent, entId: c.entId, company: c.company, name: c.name, org: c.org, dept: c.dept, title: c.title,
+          email: c.email, phone: c.phone, note: c.note, source: c.source, asOf: c.asOf };
+      }),
+      assign: S.assign, acts: S.acts
+    };
+  }
+
   /* ── 내보내기 (연락처 컬럼 없음) ──────────────────────── */
   function toCSV(rows, cols) {
     var head = cols.map(function (c) { return c[1]; }).join(',');
@@ -323,8 +669,13 @@
     save();
   }
 
+  function refresh() {
+    if (window.NBL_DATA) SNAP = window.NBL_DATA;
+    if (window.NBL_IMPORT) IMP = window.NBL_IMPORT;
+    return SNAP;
+  }
   window.NBL = {
-    cfg: CFG, snap: SNAP, state: S,
+    cfg: CFG, snap: SNAP, state: S, refresh: refresh,
     load: load, save: save, me: me, isAdmin: isAdmin, members: members, addMember: addMember,
     login: login, logout: logout, inviteLink: inviteLink,
     all: all, requests: requests, inbound: inbound, repliesOf: repliesOf,
@@ -333,6 +684,15 @@
     importPending: function () { return (IMP.pending || []).slice(); },
     importMeta: function () { return IMP.meta || {}; },
     add: add, update: update, touch: touch, createRequest: createRequest, addReply: addReply, setRequestStatus: setRequestStatus,
+    /* 컨택·배정·활동 (비공개 계층) */
+    normCo: normCo, baseCo: baseCo, akey: akey, assignees: assignees, isAssigned: isAssigned, canEditEntity: canEditEntity, setAssignees: setAssignees,
+    contactsOf: contactsOf, contactsByCompany: contactsByCompany, contactStat: contactStat, contactVisible: contactVisible,
+    addContact: addContact, updateContact: updateContact, deleteContact: deleteContact,
+    ACT_KINDS: ACT_KINDS, addActivity: addActivity, activitiesOf: activitiesOf, lastActivity: lastActivity, stageOf: stageOf, STAGES: STAGES,
+    sitesOfShipper: sitesOfShipper, regionOfSites: regionOfSites, citySet: citySet, demandsOf: demandsOf, demandsForProp: demandsForProp, areaRangeOf: areaRangeOf, propSize: propSize,
+    SHIP_CELLS: SHIP_CELLS, shipProfile: shipProfile, fillStats: fillStats,
+    importContacts: importContacts, exportContacts: exportContacts, contacts: function () { return S.contacts; }, acts: function () { return S.acts; },
+    patchEntity: patchEntity, override: function () { return S.override; },
     addInbound: addInbound, confirmInbound: confirmInbound, dropInbound: dropInbound,
     activity: activity, activityFor: activityFor, lastTouch: lastTouch, gapDays: gapDays, isStale: isStale,
     log: log, toCSV: toCSV, download: download, uid: uid, today: today, esc: esc,
