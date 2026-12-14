@@ -53,30 +53,43 @@
       tr: M.all('tr').length + M.all('buys').length,
       lm: M.all('lm').length,
       lease: M.all('lease').length,
-      props: M.all('props').length,
+      props: M.all('props').length + M.all('lm').length,
       dev: M.all('dev').length,
       mpl: M.all('mpl').length,
+      assets: M.all('mpl').length + M.all('lease').length,
+      auction: auctionRows().length,
+      target: ((window.NBL_VESTAS && window.NBL_VESTAS.items) || []).length,
       req: M.requests().length,
       review: ((window.NBL_REVIEW || {}).candidates || []).length
     };
   }
   var NAV = [
     { id: 'home', label: '홈', hash: '#home' },
-    { id: 'shippers', label: '물류 화주', hash: '#shippers', cnt: 'shippers' },
-    { id: 'tr', label: 'TR·매입 수요', hash: '#tr', cnt: 'tr' },
-    { id: 'lm', label: '물류 물건(LM)', hash: '#lm', cnt: 'props' },
-    { id: 'dev', label: '개발·인허가', hash: '#dev', cnt: 'dev' },
-    { id: 'mpl', label: '물류 가능 부지', hash: '#mpl', cnt: 'mpl' },
+    { id: 'market', label: '시장 동향', hash: '#market' },
     { id: 'map', label: '지도', hash: '#map' },
-    { id: 'market', label: '시장·동향', hash: '#market' },
-    { id: 'review', label: '개략 설계', hash: '#review', cnt: 'review' },
-    { id: 'requests', label: '요청·회신', hash: '#requests', cnt: 'req' },
-    { id: 'ops', label: '운영', hash: '#ops' }
+    { id: 'shippers', label: '물류 화주', hash: '#shippers', cnt: 'shippers' },
+    { id: 'props', label: '물류 물건', hash: '#props', cnt: 'props' },
+    { id: 'dev', label: '개발(인허가)', hash: '#dev', cnt: 'dev' },
+    { id: 'auction', label: '경공매', hash: '#auction', cnt: 'auction' },
+    { id: 'tr', label: 'TR·매입', hash: '#tr', cnt: 'tr' },
+    { id: 'assets', label: '물류 자산', hash: '#assets', cnt: 'assets' },
+    { id: 'target', label: '타겟', hash: '#target', cnt: 'target' },
+    { id: 'requests', label: '요청·회신', hash: '#requests', cnt: 'req', util: true },
+    { id: 'review', label: '개략 설계', hash: '#review', cnt: 'review', util: true },
+    { id: 'ops', label: '운영', hash: '#ops', util: true }
   ];
+  /* 예전 주소(#lm·#mpl·#vestas)로 들어와도 새 탭으로 이어 줍니다. */
+  function normHash(h) {
+    h = String(h || '#home').replace('#', '');
+    if (h === 'lm') return 'props';
+    if (h === 'mpl') return 'assets';
+    if (h === 'vestas') return 'target';
+    return h;
+  }
   function renderTabs(active) {
     var c = counts();
     $('#tabs').innerHTML = NAV.map(function (t) {
-      return '<a href="' + t.hash + '" class="' + (t.id === active ? 'on' : '') + '">' + t.label +
+      return '<a href="' + t.hash + '" class="' + (t.id === active ? 'on' : '') + (t.util ? ' util' : '') + '">' + t.label +
         (t.cnt && c[t.cnt] != null ? ' <span class="cnt">' + n(c[t.cnt]) + '</span>' : '') + '</a>';
     }).join('');
   }
@@ -250,9 +263,10 @@
     html += '<div class="kpis">' +
       kpi('물류 화주', n(M.all('shippers').filter(isCuratedShipper).length), '리멤버 명함 ' + n(c.shippers_all - c.shippers) + ' 별도', 'gold', '#shippers') +
       kpi('TR·매입 수요', n(c.tr), '접수 ' + n(M.all('tr').length) + ' · 매입 ' + n(M.all('buys').length), 'blue', '#tr') +
-      kpi('물류 물건', n(c.props), 'LM ' + n(c.lm) + ' · 임대 리스팅 ' + n(c.lease), 'green', '#lm') +
-      kpi('개발·인허가', n(c.dev), '착공 전 · 공사중', 'amber', '#dev') +
-      kpi('물류 가능 부지', n(c.mpl), '대지 3,000평 이상 후보', '', '#mpl') +
+      kpi('물류 물건', n(M.all('props').length), '라스트마일 ' + n(c.lm) + ' · 임대 리스팅 ' + n(c.lease), 'green', '#props') +
+      kpi('개발(인허가)', n(c.dev), '착공 전 · 공사중', 'amber', '#dev') +
+      kpi('물류 자산', n(c.mpl), '대지 3,000평 이상 후보', '', '#assets') +
+      kpi('경공매', n(c.auction), '경매·공매 진행 건', '', '#auction') +
       kpi('내 담당', n(mine.length), '등록·관리 중인 건', '', '#shippers') +
       '</div>';
 
@@ -403,6 +417,89 @@
     return '<button type="button" class="btn sm line" data-trmatch="' + esc(x.id) + '" title="후보 ' + c.length + '건 — 누르면 근거와 함께 봅니다">🤖 ' + c.length + '건</button>' +
       '<span class="mini" style="display:block;margin-top:2px;max-width:230px">' + esc(names.join(' · ')) + (c.length > 3 ? ' 외 ' + (c.length - 3) : '') + '</span>';
   }
+  /* ── 경공매 · 타겟 (공통 도우미) ───────────────────── */
+  var AUC_TYPES = { props: '물류 물건', lm: '라스트마일', dev: '개발(인허가)', mpl: '물류 자산' };
+  function aucInfo(x) {
+    var t = [x.sub, x.status, x.grp, x.notes, x.name, x.title].join(' ');
+    if (!/공매|경매|입찰|유찰|수의계약/.test(t)) return null;
+    /* 낙찰·매각완료·철회는 진행 중인 경공매가 아니므로 뺍니다(유찰 이력은 남김). */
+    if (/낙찰|매각완료|철회|매각 철회/.test(t) && !/유찰/.test(t)) return null;
+    var org = (t.match(/온비드|캠코|한국자산관리공사|LH|한국토지주택공사|지방자치단체|(서울|부산|인천|수원|대전|대구|광주|의정부|춘천|청주|창원|전주)\S*법원/) || [])[0] || '미확인';
+    var caseNo = (t.match(/\d{4}타경\d+/) || [])[0] || '미확인';
+    var date = (t.match(/매각기일\s*([0-9]{4}[.\-][0-9]{1,2}[.\-][0-9]{1,2})/) || [])[1] || '미확인';
+    var round = (t.match(/공매\s*(\d+)\s*(?:회|회차)/) || [])[1];
+    return { org: org, caseNo: caseNo, date: date, round: round ? round + '회' : '미확인' };
+  }
+  function auctionRows() {
+    var out = [];
+    Object.keys(AUC_TYPES).forEach(function (t) {
+      M.all(t).forEach(function (x) {
+        var a = aucInfo(x);
+        if (a) out.push({ x: x, t: t, a: a });
+      });
+    });
+    return out;
+  }
+  function viewAuction() {
+    var rows = auctionRows().filter(function (r) {
+      return matches([r.x.name, r.x.address, r.x.region, r.x.status, r.a.org, r.a.caseNo].join(' '));
+    });
+    var byT = {};
+    rows.forEach(function (r) { byT[r.t] = (byT[r.t] || 0) + 1; });
+    var html = head('경공매', '법원 경매·온비드 공매로 나온 물류 물건·자산·개발 부지입니다. 일반 중개 매물과 섞지 않고 매각기관·사건번호·매각기일을 함께 표시합니다.',
+      '');
+    html += '<div class="tools">' + searchBar('물건·소재지·기관·사건번호 검색') +
+      '<span class="chip on">전체 ' + n(rows.length) + '</span>' +
+      Object.keys(AUC_TYPES).filter(function (t) { return byT[t]; }).map(function (t) {
+        return '<span class="chip">' + esc(AUC_TYPES[t]) + ' ' + byT[t] + '</span>';
+      }).join('') +
+      '<span class="sp"></span><span class="mini">행 ' + n(rows.length) + '건</span></button></div>';
+    html += '<div class="panel"><div class="tbl-wrap"><table><thead><tr>' +
+      '<th>구분</th><th>물건</th><th>소재지</th><th>권역</th><th class="num">규모</th><th>매각기관</th><th>사건번호</th><th>매각기일</th><th>진행</th><th>상태</th></tr></thead><tbody>';
+    if (!rows.length) html += '<tr><td colspan="10" class="empty">조건에 맞는 경공매 건이 없습니다.</td></tr>';
+    rows.forEach(function (r) {
+      var x = r.x;
+      html += '<tr data-open="' + esc(r.t) + ':' + esc(x.id) + '">' +
+        '<td><span class="tag warn">경공매</span><span class="sub">' + esc(AUC_TYPES[r.t]) + '</span></td>' +
+        '<td class="c-name">' + esc(x.name) + '</td>' +
+        '<td class="mini">' + esc(x.address || '—') + '</td>' +
+        '<td>' + esc(x.region || '—') + '</td>' +
+        '<td class="num">' + (py(x.size_py) || esc(x.scale || '—')) + '</td>' +
+        '<td>' + esc(r.a.org) + '</td><td class="mini">' + esc(r.a.caseNo) + '</td><td class="mini">' + esc(r.a.date) + '</td>' +
+        '<td class="mini">' + esc(r.a.round) + '</td>' +
+        '<td><span class="tag">' + esc(x.status || x.sub || '—') + '</span></td></tr>';
+    });
+    html += '</tbody></table></div></div>';
+    html += '<div class="panel"><div class="body mini">경공매 판정은 원문(상태·비고)에 공매·경매·입찰·유찰·수의계약 표기가 있는 건입니다. 낙찰·매각완료·철회 건은 빼고, 매각기관·사건번호·매각기일이 원문에 없으면 <b>미확인</b>으로 둡니다.</div></div>';
+    return html;
+  }
+  function viewTarget() {
+    var V = window.NBL_VESTAS || {}, dem = V.demand || {};
+    var items = (V.items || []).slice();
+    var list = items.filter(function (x) { return matches([x.no, x.name, x.address, x.region, x.track, x.grp, x.status].join(' ')); });
+    var html = head('타겟', '목표 고객(베스타스자산운용 등)의 수요에 맞춰 뽑은 후보입니다. 수요 권역·규모와 후보의 권역·면적을 함께 표시합니다.', '');
+    html += '<div class="tools">' + searchBar('후보명·권역·소재지 검색') +
+      '<span class="chip on">후보 ' + n(items.length) + '</span>' +
+      '<span class="mini">수요: ' + esc(dem.buyer || '미확인') + ' · ' + esc(dem.scale || '') + ' · ' + esc((dem.regions || []).join('·')) + '</span>' +
+      '<span class="sp"></span><span class="mini">' + n(list.length) + '건</span></div>';
+    html += '<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>번호</th><th>구분</th><th>후보</th><th>권역</th><th>소재지</th><th class="num">대지</th><th class="num">연면적</th><th>상태</th><th>경공매</th></tr></thead><tbody>';
+    if (!list.length) html += '<tr><td colspan="9" class="empty">조건에 맞는 후보가 없습니다.</td></tr>';
+    list.forEach(function (x) {
+      var auc = /공매|경매|입찰/.test([x.name, x.status, x.source_channel, x.note].join(' '));
+      html += '<tr data-gomap="vestas:' + esc(x.no) + '">' +
+        '<td class="c-name">' + esc(x.no) + '</td>' +
+        '<td>' + esc(x.track ? '트랙 ' + x.track : '—') + '</td>' +
+        '<td class="c-name">' + esc(x.name) + '</td>' +
+        '<td>' + esc(x.region || '—') + '</td><td class="mini">' + esc(x.address || '—') + '</td>' +
+        '<td class="num">' + esc(x.land || '—') + '</td><td class="num">' + (x.gfa_py ? n(x.gfa_py) + '평' : '—') + '</td>' +
+        '<td><span class="tag">' + esc(x.status || x.grp || '—') + '</span></td>' +
+        '<td>' + (auc ? '<span class="tag warn">경공매</span>' : '<span class="mini">일반</span>') + '</td></tr>';
+    });
+    html += '</tbody></table></div></div>';
+    html += '<div class="panel"><div class="body mini">타겟 후보는 수요 권역(용인·오산·화성·수원) 기준으로 화면에 올립니다. 권역 외 후보는 데이터에 남아 있고, 매칭 팝업에서 참고로만 봅니다.</div></div>';
+    return html;
+  }
+
   function viewTR() {
     var trs = M.all('tr'), buys = M.all('buys');
     var tab = F.tab || 'tr';
@@ -414,7 +511,7 @@
       return matches([x.no, x.title, x.company, x.region, x.memo, x.sector].join(' '));
     });
     list = sortByUpdated(list);
-    var html = head('TR · 매입 수요', '물류센터 임차(TR)·매입 수요만 표시합니다. 오피스·리테일·데이터센터 등 비물류 자산 수요는 NBL에서 제외했습니다.',
+    var html = head('TR·매입 수요', '물류센터 임차(TR)·매입 수요만 표시합니다. 오피스·리테일·데이터센터 등 비물류 자산 수요는 NBL에서 제외했습니다.',
       '<button class="btn primary" data-new="tr">＋ TR 등록</button>');
     html += '<div class="tools">' + searchBar('접수번호·고객사·권역 검색') +
       '<button class="chip ' + (tab === 'tr' ? 'on' : '') + '" data-trtab="tr">임차 ' + n(trs.length) + '</button>' +
@@ -448,11 +545,11 @@
   function viewLM() {
     var lm = M.all('lm'), props = M.all('props'), leases = M.all('lease');
     var tab = F.tab || 'props';
-    var head1 = head('물류 물건(LM)', '물류센터 자산과 NAI 임대(LM) 물건, 임대 리스팅. 공실·임대 자료는 멤버가 직접 등록합니다.',
+    var head1 = head('물류 물건', '물류센터 자산과 라스트마일 물건, 임대 리스팅. 공실·임대 자료는 멤버가 직접 등록합니다.',
       '<button class="btn primary" data-new="lm">＋ 공실·임대 자료 등록</button>');
     var chips = '<div class="tools">' + searchBar('물건·주소 검색') +
       '<button class="chip ' + (tab === 'props' ? 'on' : '') + '" data-lmtab="props">물류 물건 ' + n(props.length) + '</button>' +
-      '<button class="chip ' + (tab === 'lm' ? 'on' : '') + '" data-lmtab="lm">LM ' + n(lm.length) + '</button>' +
+      '<button class="chip ' + (tab === 'lm' ? 'on' : '') + '" data-lmtab="lm">라스트마일 ' + n(lm.length) + '</button>' +
       '<button class="chip ' + (tab === 'lease' ? 'on' : '') + '" data-lmtab="lease">임대 리스팅 ' + n(leases.length) + '</button>';
 
     if (tab === 'lease') {
@@ -497,7 +594,7 @@
     list2.forEach(function (x) {
       var isLm = (x._type === 'lm') || /임대/.test(x.status || '');
       html2 += '<tr data-gomap="' + (x._type === 'lm' ? 'lm' : 'props') + ':' + esc(x.id) + '" title="누르면 지도에서 이 물건의 위치를 엽니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.address || '') + (x.zone ? ' · ' + esc(x.zone) : '') + '</span></td>' +
-        '<td><span class="tag ' + (isLm ? 'lm' : 'dev') + '">' + esc(isLm ? '임대(LM)' : (x.sub || '물류센터')) + '</span></td>' +
+        '<td><span class="tag ' + (isLm ? 'lm' : 'dev') + '">' + esc(isLm ? '임대' : (x.sub || '물류센터')) + '</span></td>' +
         '<td>' + esc(x.region || '') + '</td>' +
         '<td class="num">' + esc(shortScale(x) || py(x.size_py) || '') + '</td><td title="' + esc(x.status || '') + '">' + esc(shortStatus(x)) + '</td>' +
         '<td>' + ageCell(x) + '</td><td>' + ownerChip(x.owner) + '</td></tr>';
@@ -526,7 +623,7 @@
       return matches([x.name, x.address, x.use, x.zone, x.status].join(' '));
     });
     list = sortByUpdated(list);
-    var html = head('개발·인허가', '물류 관련 건축 인허가 진행 건. 단계와 소재지, 허가 근거만 표시합니다.',
+    var html = head('개발(인허가)', '물류 관련 건축 인허가 진행 건. 단계와 소재지, 허가 근거만 표시합니다.',
       '<button class="btn primary" data-new="dev">＋ 인허가 건 등록</button>');
     html += '<div class="tools">' + searchBar('물건·소재지·용도 검색') +
       '<select id="stage"><option value="">전체 단계</option>' + opts(stages, F.stage) + '</select>' +
@@ -560,7 +657,7 @@
     list.forEach(function (x) { var r = x.region || '기타'; (groups[r] = groups[r] || []).push(x); });
     var order = Object.keys(groups).sort(function (a, b) { return groups[b].length - groups[a].length; });
     var open = F.tab || order[0] || '';
-    var html = head('물류 가능 부지', '물류센터 개발을 검토할 수 있는 대규모 부지 후보(대지 3,000평 이상)와 개발부지 매물.',
+    var html = head('물류 자산', '물류센터 개발을 검토할 수 있는 대규모 부지 후보(대지 3,000평 이상)와 개발부지 매물, 임대 리스팅.',
       '<button class="btn primary" data-new="mpl">＋ 후보 부지 등록</button>');
     html += '<div class="tools">' + searchBar('소재지·용도지역 검색') +
       '<span class="sp"></span><span class="mini">총 ' + n(all.length) + '건 · ' + order.length + '개 권역</span>' +
@@ -621,7 +718,7 @@
     { k: 'props', n: '물류 물건', c: '#2f6fed' },
     { k: 'sites', n: '화주 사용센터', c: '#f97316' },
     { k: 'tr', n: 'TR 수요', c: '#0ea5e9' },
-    { k: 'dev', n: '개발·인허가', c: '#8b5cf6' },
+    { k: 'dev', n: '개발(인허가)', c: '#8b5cf6' },
     { k: 'mpl', n: '후보 부지', c: '#65a30d' }
   ];
   var KLAYER_OF = {};
@@ -1873,7 +1970,7 @@
     M.all('dev').forEach(function (x) {
       if (!/창고|물류/.test(String(x.name || '') + ' ' + String(x.use || '') + ' ' + String(x.grp || ''))) return;
       var l = numFromM2(x.land);
-      out.push({ key: 'dev:' + x.id, t: 'dev', id: x.id, x: x, name: x.name, region: x.region, address: x.address, kind: '개발·인허가',
+      out.push({ key: 'dev:' + x.id, t: 'dev', id: x.id, x: x, name: x.name, region: x.region, address: x.address, kind: '개발(인허가)',
         land: l, gfa: +x.size_py || null, existing: +x.size_py || 0, bcr: null, far: null,
         zone: x.zone || '', zoneCls: /계획관리/.test(String(x.zone || '')) ? '계획관리' : '', zoneGrade: '확인(건축HUB)',
         temp: '', ms: null, grade: '확인(건축HUB)', verdict: x.stage || x.status || '' });
@@ -2267,7 +2364,7 @@
   }
   function rvListHTML() {
     var list = rvRows();
-    var kinds = [{ k: '', n: '전체' }, { k: '3트랙 후보', n: '3트랙' }, { k: '물류 물건', n: '물류 물건' }, { k: '개발·인허가', n: '개발·인허가' }, { k: '후보 부지', n: '후보 부지' }];
+    var kinds = [{ k: '', n: '전체' }, { k: '3트랙 후보', n: '3트랙' }, { k: '물류 물건', n: '물류 물건' }, { k: '개발(인허가)', n: '개발(인허가)' }, { k: '물류 자산', n: '물류 자산' }];
     var all = rvPop();
     var h = '<div class="rvtools">' +
       '<input type="search" id="rvq" placeholder="명칭·소재지·권역 검색" value="' + esc(RVT.q) + '">' +
@@ -3181,7 +3278,7 @@
       '내보내기: CSV, 연락처 컬럼 없음</div></div>';
     html += '<div class="panel"><header><h2>내보내기</h2></header><div class="body">' +
       '<button class="btn line sm" data-csv="shippers">화주</button> <button class="btn line sm" data-csv="tr">TR</button> ' +
-      '<button class="btn line sm" data-csv="props">물류 물건</button> <button class="btn line sm" data-csv="dev">개발·인허가</button> ' +
+      '<button class="btn line sm" data-csv="props">물류 물건</button> <button class="btn line sm" data-csv="dev">개발(인허가)</button> ' +
       '<button class="btn line sm" data-csv="mpl">부지</button> <button class="btn line sm" data-csv="lease">임대 리스팅</button></div></div>';
     html += '</div></div>';
     return html;
@@ -3189,7 +3286,7 @@
 
   /* ── 드로어 ───────────────────────────────────────── */
   function typeLabel(t) {
-    return ({ shippers: '화주', sites: '화주 센터', tr: 'TR', buys: '매입', props: '물류 물건', dev: '개발·인허가', lm: 'LM 물건', mpl: '후보 부지', lease: '임대 리스팅', request: '요청', vestas: '베스타스 임차 후보' })[t] || t;
+    return ({ shippers: '물류 화주', sites: '화주 사용센터', tr: 'TR', buys: '매입', props: '물류 물건', dev: '개발(인허가)', lm: '라스트마일', mpl: '물류 자산', lease: '임대 리스팅', request: '요청·회신', vestas: '타겟 후보' })[t] || t;
   }
   function findItem(type, id) {
     if (type === 'request') return M.requests().filter(function (r) { return r.id === id; })[0];
@@ -3487,10 +3584,10 @@
     },
     lm: {
       title: '공실·임대 자료 등록', fields: [['name', '물건명', 1], ['address', '소재지', 1], ['region', '권역', 0],
-        ['sub', '구분(LM·공실)', 0], ['scale', '규모', 0], ['rent', '임대료', 0], ['status', '상태', 0], ['notes', '메모', 1]]
+        ['sub', '구분(라스트마일·공실)', 0], ['scale', '규모', 0], ['rent', '임대료', 0], ['status', '상태', 0], ['notes', '메모', 1]]
     },
     dev: {
-      title: '개발·인허가 건 등록', fields: [['name', '물건명', 1], ['address', '소재지', 1], ['region', '권역', 0],
+      title: '개발(인허가) 건 등록', fields: [['name', '물건명', 1], ['address', '소재지', 1], ['region', '권역', 0],
         ['zone', '용도지역', 0], ['use', '주용도', 0], ['stage', '단계(착공 전/공사중)', 0], ['permit', '허가일', 0], ['notes', '메모', 1]]
     },
     mpl: {
@@ -3511,7 +3608,7 @@
     if (!o.company && !o.name) { toast('이름을 입력해 주세요.'); return; }
     if (type === 'tr') { o.no = 'TR-' + M.today().slice(2).replace(/-/g, '') + '-' + Math.floor(Math.random() * 90 + 10); o.deal = '임차'; o.status = '접수'; o.created = M.today(); }
     if (type === 'mpl') { o.size_py = Number(String(o.size_py || '').replace(/[^\d]/g, '')) || 0; o.sub = '후보 부지'; }
-    if (type === 'lm') { o.sub = o.sub || 'LM · 임대'; o.status = o.status || '확인 필요'; }
+    if (type === 'lm') { o.sub = o.sub || '라스트마일 · 임대'; o.status = o.status || '확인 필요'; }
     if (type === 'dev') { o.sub = '개발 인허가'; o.status = o.stage || '착공 전'; }
     var r = M.add(type, o);
     closeModal();
@@ -3683,18 +3780,20 @@
   /* ── 렌더러 ───────────────────────────────────── */
   var current = 'home';
   function render(keepScroll) {
-    var h = (location.hash || '#home').replace('#', '');
+    var h = normHash(location.hash);
     current = NAV.filter(function (t) { return t.id === h; })[0] ? h : 'home';
     renderTabs(current);
     var y = window.scrollY;
     if (current === 'home') view.innerHTML = viewHome();
-    else if (current === 'shippers') view.innerHTML = viewShippers();
-    else if (current === 'tr') view.innerHTML = viewTR();
-    else if (current === 'lm') view.innerHTML = viewLM();
-    else if (current === 'dev') view.innerHTML = viewDev();
-    else if (current === 'mpl') view.innerHTML = viewMPL();
-    else if (current === 'map') view.innerHTML = viewMap();
     else if (current === 'market') view.innerHTML = viewMarket();
+    else if (current === 'map') view.innerHTML = viewMap();
+    else if (current === 'shippers') view.innerHTML = viewShippers();
+    else if (current === 'props') { if (F.tab === 'lm' || F.tab === 'lease') { /* 그대로 */ } else F.tab = 'props'; view.innerHTML = viewLM(); }
+    else if (current === 'dev') view.innerHTML = viewDev();
+    else if (current === 'auction') view.innerHTML = viewAuction();
+    else if (current === 'tr') view.innerHTML = viewTR();
+    else if (current === 'assets') view.innerHTML = viewMPL();
+    else if (current === 'target') view.innerHTML = viewTarget();
     else if (current === 'review') view.innerHTML = viewReview();
     else if (current === 'requests') view.innerHTML = viewRequests();
     else view.innerHTML = viewOps();
