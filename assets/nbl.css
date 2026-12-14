@@ -295,8 +295,9 @@ body.mapmode main{padding:0;max-width:none}
 .lg-ring{width:11px;height:11px;border-radius:50%;background:#fff;border:3px solid #111827}
 .mloading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(233,238,245,.78);color:#41556b;font-size:13px;font-weight:700;z-index:9}
 /* 우측 상세 패널 */
-.mpanel{position:absolute;top:0;right:0;bottom:0;width:400px;max-width:100%;background:#fff;border-left:1px solid var(--line);box-shadow:-14px 0 34px rgba(15,35,60,.12);z-index:8;display:flex;flex-direction:column;transform:translateX(103%);transition:transform .18s ease}
-.mpanel.on{transform:none}
+.mpanel{position:fixed;inset:0;width:auto;max-width:none;background:rgba(15,39,67,.42);border:0;box-shadow:none;z-index:82;display:none;align-items:center;justify-content:center;padding:24px;transform:none;transition:none}
+.mpanel.on{display:flex}
+.mpanel .mpcard{background:#fff;border-radius:12px;width:min(900px,100%);max-height:92vh;overflow-y:auto;overflow-x:hidden;box-shadow:0 20px 50px rgba(0,0,0,.25);display:block;padding:6px 22px 20px}
 .mp-head{display:flex;align-items:flex-start;gap:8px;padding:14px 14px 10px;border-bottom:1px solid #eef1f5}
 .mp-dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
 .mp-tt{flex:1;min-width:0}
@@ -383,7 +384,7 @@ body.mapmode main{padding:0;max-width:none}
 
 /* 요약 패널 — 우측 상단 */
 .vsum{position:absolute;top:12px;right:14px;width:284px;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 22px rgba(15,35,60,.14);z-index:7;overflow:hidden;transition:right .18s ease}
-.mapview.vdetail .vsum{right:414px}
+.mapview.vdetail .vsum{right:10px}
 .vsum-h{display:flex;align-items:center;gap:7px;padding:10px 12px;background:linear-gradient(180deg,#fffaf0,#fff);border-bottom:1px solid #f2ead9}
 .vsum-h b{font-size:13px;color:#12263a;letter-spacing:-.01em}
 .vsum-g{margin-left:auto;color:#a16207;font-weight:800}

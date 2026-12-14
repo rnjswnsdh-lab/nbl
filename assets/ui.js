@@ -1281,7 +1281,7 @@
     if (t === 'sites') { siteOpenShipper(id, o); return; }
     KMAP.selected = t + ':' + id;
     var panel = $('#mapDetail');
-    if (panel) { panel.innerHTML = kmapDetailHTML(it); panel.classList.add('on'); }
+    if (panel) { panel.innerHTML = '<div class="mpcard">' + kmapDetailHTML(it) + '</div>'; panel.classList.add('on'); }
     var mvv = $('.mapview'); if (mvv && window.innerWidth > 1080) mvv.classList.add('vdetail');
     /* 모바일: 목록 사이드가 상세 패널을 가리지 않게 접습니다. */
     try {
@@ -1466,7 +1466,7 @@
       /* 화주 미매칭 센터는 기본 상세로 두고 사유를 봅니다. */
       KMAP.selected = 'sites:' + siteId;
       var p0 = $('#mapDetail');
-      if (p0) { p0.innerHTML = kmapDetailHTML({ t: 'sites', x: s }); p0.classList.add('on'); }
+      if (p0) { p0.innerHTML = '<div class="mpcard">' + kmapDetailHTML({ t: 'sites', x: s }) + '</div>'; p0.classList.add('on'); }
       return;
     }
     KMAP.selected = 'sites:' + siteId;
@@ -1508,7 +1508,7 @@
     if (!sel) return;
     if (p[0] === 'vestas') { var vi = VBY[id]; if (vi) pn.innerHTML = vSlideHTML(vi); return; }
     var it = null; KMAP.items.forEach(function (a) { if (a.t + ':' + a.x.id === sel) it = a; });
-    if (it) pn.innerHTML = kmapDetailHTML(it);
+    if (it) pn.innerHTML = '<div class="mpcard">' + kmapDetailHTML(it) + '</div>';
   }
 
   /* ── 지도 좌측 검색·필터 패널 접기 ────────────────────────────────
@@ -2932,7 +2932,7 @@
   function vSlideHTML(it) {
     var z = it.zone || {}, co = it.code || {}, m = it.mass || {};
     var full = vFull(it);
-    var html = '<div class="vs-head"><span class="vs-no">' + esc(it.no) + '</span>' + vBadge(it) +
+    var html = '<div class="mpcard"><div class="vs-head"><span class="vs-no">' + esc(it.no) + '</span>' + vBadge(it) +
       '<span class="vs-tag" style="background:' + (it.track ? trackColor(it.track) : vTempColor(it.temp)) + '">' + esc(it.track ? trackName(it.track) : (it.temp || '온도 미확인')) + '</span>' +
       (full ? '<span class="vs-ok">3만 평 충족</span>' : (vNear(it) ? '<span class="vs-near">3만 평 조건부</span>' : '')) +
       '<span class="sp"></span><button type="button" class="mp-x" data-kclose aria-label="닫기">×</button></div>';
@@ -2975,7 +2975,7 @@
       '<span class="mini">' + (vIdx(it.no) + 1) + ' / ' + VITEMS.length + '</span>' +
       '<button type="button" class="mp-btn" data-vnext="1" aria-label="다음 후보">›</button>' +
       '<span class="sp"></span>' +
-      '</div>';
+      '</div></div>';
     return html;
   }
   function vIdx(no) { for (var i = 0; i < VITEMS.length; i++) if (String(VITEMS[i].no) === String(no)) return i; return -1; }
