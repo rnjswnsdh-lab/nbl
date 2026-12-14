@@ -444,7 +444,7 @@
         return '<span class="chip">' + esc(AUC_TYPES[t]) + ' ' + byT[t] + '</span>';
       }).join('') +
       '<span class="sp"></span><span class="mini">행 ' + n(rows.length) + '건</span></button></div>';
-    html += '<div class="panel"><div class="tbl-wrap"><table><thead><tr>' +
+    html += '<div class="panel"><div class="tbl-wrap"><table class="auct"><thead><tr>' +
       '<th>구분</th><th>물건</th><th>소재지</th><th>권역</th><th class="num">규모</th><th>매각기관</th><th>사건번호</th><th>매각기일</th><th>진행</th><th>상태</th></tr></thead><tbody>';
     if (!rows.length) html += '<tr><td colspan="10" class="empty">조건에 맞는 경공매 건이 없습니다.</td></tr>';
     rows.forEach(function (r) {
@@ -510,7 +510,7 @@
       '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' +
       '<span class="sp"></span><span class="mini">' + n(list.length) + '건</span>' +
       '<button class="btn sm line" id="csvBtn">CSV</button></div>';
-    html += '<div class="panel"><div class="tbl-wrap"><table><thead><tr>' +
+    html += '<div class="panel"><div class="tbl-wrap"><table class="trt"><thead><tr>' +
       '<th>접수</th><th>섹터</th><th>고객사</th><th>권역</th><th class="num">면적</th><th>임대료·예산</th><th>입주 시기</th><th>🤖 매칭</th><th>담당</th></tr></thead><tbody>';
     if (!list.length) html += '<tr><td colspan="9" class="empty">조건에 맞는 수요가 없습니다.</td></tr>';
     list.forEach(function (x) {
