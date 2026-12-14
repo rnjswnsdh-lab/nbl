@@ -409,7 +409,7 @@
   function trSectorOf(x) { return x.sector || '기타'; }
   /* 🤖 매칭 — 딜브릿지 tft.js·shell.js 의 섹터·지역 매칭을 NBL 자산 기준으로 옮긴 것.
      표에는 건수와 상위 후보명만, 누르면 팝업(openTrMatch)에서 근거와 함께 봅니다. */
-  function trCand(x) { return trMatches(x).filter(function (r) { return r.score >= 40; }); }
+  function trCand(x) { try { return trMatches(x).filter(function (r) { return r.score >= 40; }); } catch (e) { return []; } }
   function trMatchCell(x) {
     var c = trCand(x);
     if (!c.length) return '<span class="miss" title="권역·면적·온도·거래형태·가격 조건에 맞는 후보가 NBL 데이터에 없습니다">후보 없음</span>';
@@ -3441,7 +3441,9 @@
   function matchedPropHTML(prof) {
     var seen = {}, picks = [];
     prof.demands.forEach(function (d) {
-      trMatches(d).filter(function (r) { return r.score >= 40; }).slice(0, 4).forEach(function (r) {
+      var cands = [];
+      try { cands = trMatches(d); } catch (e) { cands = []; }
+      cands.filter(function (r) { return r.score >= 40; }).slice(0, 4).forEach(function (r) {
         if (seen[r.c.key]) return;
         seen[r.c.key] = 1; picks.push(r);
       });
