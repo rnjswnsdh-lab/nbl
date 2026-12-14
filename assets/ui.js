@@ -1797,7 +1797,8 @@
     return '<button type="button" class="art-item" data-art="' + idx + '" title="' + esc(a.title || '') + '">' +
       '<span class="ai-date">' + esc(a.published_at || '') + '</span>' +
       '<span class="ai-pub">' + esc(a.publisher || '') + '</span>' +
-      '<span class="ai-title">' + esc(a.title || '(제목 없음)') + '</span></button>';
+      '<span class="ai-title">' + esc(a.title || '(제목 없음)') +
+      (a.body_state === '확보' ? '<span class="ai-body" title="요약·발췌 있음">본문</span>' : '') + '</span></button>';
   }
   function artListHTML(list) {
     var total = list.length, shown = artShownCount(total), rest = total - shown;
@@ -1816,14 +1817,22 @@
     var list = artSorted(), a = list[idx];
     if (!a) return;
     var sm = artSummaryOK(a), tags = (a.tags || []).filter(Boolean);
+    /* 본문 — 요약·발췌(문단 3~5개). 값이 없으면 '미확보'로 두고 지어내지 않습니다. */
+    var bsm = String(a.body_summary || '').trim(), ex = (a.body_excerpts || []).filter(function (x) { return String(x || '').trim(); });
+    var exHTML = ex.length
+      ? '<p class="read-note">요약·발췌 — 전문은 원문 링크에서 보십시오' + (a.body_at ? ' · 수집 ' + esc(a.body_at) : '') + '</p>' +
+        ex.map(function (p) { return '<p class="read-ex">' + esc(p) + '</p>'; }).join('')
+      : '<p class="empty-inline">본문 발췌 미확보 — 원문 링크에서 확인하십시오(자동 수집이 막힌 매체).</p>';
     var body = '<div class="read-top"><button type="button" class="mini-btn" data-artlist="1">← 아티클 목록</button></div>' +
-      '<div class="read-meta">' + esc(a.published_at || '') + (a.publisher ? ' · ' + esc(a.publisher) : '') + '</div>' +
+      '<div class="read-meta">' + esc(a.published_at || '') + (a.publisher ? ' · ' + esc(a.publisher) : '') +
+      (ex.length ? ' · <span class="read-ok">본문 발췌 ' + n(ex.length) + '문단</span>' : '') + '</div>' +
       '<h2 class="read-title">' + esc(a.title || '(제목 없음)') + '</h2>' +
-      (sm ? '<p class="read-sum">' + esc(sm).replace(/\n/g, '<br>') + '</p>' : '') +
-      '<div class="read-body"><p class="empty-inline">본문은 저장하지 않습니다 — 제목·매체·발행일·요약만 수집합니다.</p></div>' +
+      (bsm || sm ? '<p class="read-sum">' + esc(bsm || sm).replace(/\n/g, '<br>') + '</p>' : '') +
+      '<div class="read-body">' + exHTML + '</div>' +
       (tags.length ? '<div class="rd-tags">' + tags.map(function (t) { return '<span class="rd-tag">#' + esc(t) + '</span>'; }).join('') + '</div>' : '');
-    var foot = (a.url
-      ? '<a class="btn primary" href="' + esc(a.url) + '" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>'
+    var link = a.final_url || a.url;
+    var foot = (link
+      ? '<a class="btn primary" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>'
       : '<span class="mini">원문 링크 미수집</span>') + '<button class="btn line" data-close-modal>닫기</button>';
     openModal('아티클', body, foot, true);
   }
