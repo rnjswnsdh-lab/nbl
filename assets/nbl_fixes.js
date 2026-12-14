@@ -170,19 +170,8 @@
       });
     }
 
-    /* 1·2. 베스타스 권역 구분 안내 (지도) */
-    if (hash.indexOf('#map') === 0 && !document.getElementById('fixVestas')) {
-      var side = document.getElementById('mapSide') || view;
-      side.insertAdjacentHTML('beforeend', panel('fixVestas', '베스타스 후보 권역 구분',
-        '<p class="mini">핵심권역(용인·오산·화성·수원) <b>' + S.vestasCore + '건</b> · 권역 외 참고 <b>' + S.vestasOut + '건</b>으로 구분했습니다. 지번 재확인 대상 ' + S.addrCheck.length + '건은 상세에 사유를 표시합니다.</p>' +
-        '<button class="btn sm line" id="fxCoreOnly">핵심권역만 보기</button>'));
-      var b = document.getElementById('fxCoreOnly');
-      if (b) b.onclick = function () {
-        document.querySelectorAll('.vsec-vestas tbody tr, .vlist tbody tr').forEach(function (tr) {
-          if (/안성|이천|광주|평택|안산/.test(tr.textContent)) tr.style.display = 'none';
-        });
-      };
-    }
+    /* 1·2. 베스타스 권역 구분 안내 (지도) — 권역 필터는 ui.js 의 3단계 칩(핵심·1차·2차 확장)이
+       단독으로 계산합니다. 여기서 버튼을 또 만들면 같은 일을 하는 버튼이 둘로 보여 지웠습니다(2026-12-15). */
 
     /* 13. 요청·회신: LM 담당자 지정 발송 */
     if (hash.indexOf('#requests') === 0 && !document.getElementById('fixReq')) {
