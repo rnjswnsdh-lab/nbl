@@ -765,8 +765,8 @@ table.mkt tr[data-mkrow]{cursor:pointer}
 .adv-f:disabled{background:#f8fafc;color:#5b6a7a;border-color:transparent}
 .rqpre{white-space:pre-wrap;font-family:inherit;font-size:12.5px;background:#f8fafc;border:1px solid #eef2f7;border-radius:8px;padding:10px;max-height:220px;overflow:auto;margin:0}
 /* 표가 화면 폭 안에 들어가게 — 긴 셀은 줄바꿈 */
-.tbl-wrap table{table-layout:fixed}
-.tbl-wrap th,.tbl-wrap td{white-space:normal;overflow-wrap:anywhere}
+.trt,.auct{table-layout:fixed}
+.trt th,.trt td,.auct th,.auct td{white-space:normal;overflow-wrap:anywhere}
 .trt th:nth-child(1),.trt td:nth-child(1){width:104px}
 .trt th:nth-child(3),.trt td:nth-child(3){width:20%}
 .trt th:nth-child(4),.trt td:nth-child(4){width:138px}
