@@ -26,6 +26,9 @@
     contacts: [],
     assign: {},
     acts: [],
+    /* 자문사·NAI LM 담당자 (비공개) — 리멤버 명함첩·통합 DB에서 주소록으로 끌어온 목록 */
+    advisors: [],
+    advisorMeta: {},
     /* 스냅샷 건의 수정값(확장·부족 권역·메모 등) — 원본 파일은 그대로 두고 여기서 덮어씁니다. */
     override: {}
   };
@@ -57,6 +60,8 @@
         if (o.assign && typeof o.assign === 'object') S.assign = o.assign;
         if (Array.isArray(o.acts)) S.acts = o.acts;
         if (o.override && typeof o.override === 'object') S.override = o.override;
+        if (Array.isArray(o.advisors)) S.advisors = o.advisors;
+        if (o.advisorMeta && typeof o.advisorMeta === 'object') S.advisorMeta = o.advisorMeta;
       }
     } catch (e) { /* 저장소가 막혀 있으면 스냅샷만으로 동작 */ }
     return S;
@@ -65,7 +70,7 @@
     try {
       localStorage.setItem(KEY, JSON.stringify({
         session: S.session, members: S.members, partners: S.partners, records: S.records, activity: S.activity.slice(0, 800),
-        contacts: S.contacts, assign: S.assign, acts: S.acts.slice(0, 1200), override: S.override
+        contacts: S.contacts, assign: S.assign, acts: S.acts.slice(0, 1200), override: S.override, advisors: S.advisors, advisorMeta: S.advisorMeta
       }));
     } catch (e) { /* noop */ }
   }
@@ -199,7 +204,6 @@
     else if (type === 'mpl') base = withMeta(SNAP.mpl, 'mpl');
     else if (type === 'lease') base = withMeta(SNAP.lease, 'lease');
     else if (type === 'vestas') base = withMeta(((window.NBL_VESTAS && window.NBL_VESTAS.items) || []).filter(function (x) {
-      /* 베스타스 수요 권역(용인·오산·화성·수원) 후보만 화면·집계에 넣습니다. 다른 권역 행은 데이터에 그대로 남깁니다. */
       var dem = (window.NBL_VESTAS && window.NBL_VESTAS.demand && window.NBL_VESTAS.demand.regions) || ['용인', '오산', '화성', '수원'];
       return dem.indexOf(String(x.region || '')) >= 0;
     }).map(function (x) {
@@ -602,6 +606,84 @@
     return agg;
   }
 
+  /* ── 자문사·NAI LM 담당자 (주소록 동기화) ───────────────── */
+  var ADVISOR_GROUPS = ['NAI 임직원', '에스원', '컬리어스', '알스퀘어', '기타 자문사'];
+  function advisorList() { return S.advisors.slice(); }
+  function advisorGroups() {
+    var out = {};
+    ADVISOR_GROUPS.forEach(function (g) { out[g] = []; });
+    S.advisors.forEach(function (a) { (out[a.group] = out[a.group] || []).push(a); });
+    return out;
+  }
+  /* 요청·회신 대상 목록 — 설정의 그룹 + 주소록에서 온 담당자(메일 포함) */
+  function advisorOptions() {
+    var out = [];
+    var groups = advisorGroups();
+    Object.keys(groups).forEach(function (g) {
+      if (!groups[g].length) {
+        out.push({ id: 'grp-' + g, name: g + ' LM 담당자', group: g, email: '', org: g, title: '', missing: true });
+        return;
+      }
+      groups[g].forEach(function (a) {
+        out.push({ id: a.id, name: a.name, group: g, org: a.org, dept: a.dept, title: a.title, email: a.email, phone: a.phone, missing: !a.email });
+      });
+    });
+    return out;
+  }
+  function addAdvisor(rec) {
+    if (!isAdmin()) return { ok: false, error: '관리자만 담당자를 등록할 수 있습니다.' };
+    if (!rec || !rec.name) return { ok: false, error: '이름을 입력해 주세요.' };
+    var r = {
+      id: uid('adv'), group: rec.group || '기타 자문사', name: rec.name, org: rec.org || '',
+      dept: rec.dept || '', title: rec.title || '', email: rec.email || '', phone: rec.phone || '',
+      source: rec.source || '직접 등록', asOf: rec.asOf || today()
+    };
+    S.advisors.push(r);
+    log('advisor:add', r.id, r.name, r.group + ' 담당자 등록');
+    save();
+    return { ok: true, advisor: r };
+  }
+  function updateAdvisor(id, patch) {
+    if (!isAdmin()) return { ok: false, error: '관리자만 수정할 수 있습니다.' };
+    for (var i = 0; i < S.advisors.length; i++) {
+      if (S.advisors[i].id !== id) continue;
+      ['group', 'name', 'org', 'dept', 'title', 'email', 'phone', 'note'].forEach(function (k) { if (patch[k] !== undefined) S.advisors[i][k] = patch[k]; });
+      S.advisors[i].updated = today();
+      log('advisor:update', id, S.advisors[i].name, '담당자 정보 수정');
+      save();
+      return { ok: true, advisor: S.advisors[i] };
+    }
+    return { ok: false, error: '담당자를 찾지 못했습니다.' };
+  }
+  function importAdvisors(bundle) {
+    if (!isAdmin()) return { ok: false, error: '주소록 동기화는 관리자만 할 수 있습니다.' };
+    var rows = (bundle && (bundle.advisors || bundle)) || [];
+    if (!Array.isArray(rows)) return { ok: false, error: '형식이 맞지 않습니다.' };
+    var idx = {};
+    S.advisors.forEach(function (a) { idx[a.group + '|' + a.name + '|' + (a.email || '')] = a; });
+    var added = 0, upd = 0;
+    rows.forEach(function (r) {
+      if (!r || !r.name) return;
+      var k = (r.group || '기타 자문사') + '|' + r.name + '|' + (r.email || '');
+      if (idx[k]) {
+        var a = idx[k];
+        ['org', 'dept', 'title', 'phone', 'email', 'source', 'asOf'].forEach(function (f) { if (r[f]) a[f] = r[f]; });
+        a.updated = today(); upd++;
+      } else {
+        S.advisors.push({
+          id: uid('adv'), group: r.group || '기타 자문사', name: r.name, org: r.org || '', dept: r.dept || '',
+          title: r.title || '', email: r.email || '', phone: r.phone || '', source: r.source || '주소록', asOf: r.asOf || '',
+          created: today()
+        });
+        added++;
+      }
+    });
+    S.advisorMeta = { at: nowIso(), added: added, updated: upd, total: S.advisors.length, source: (bundle && bundle.meta && bundle.meta.source) || '주소록' };
+    log('advisor:import', '-', '주소록', '신규 ' + added + ' · 갱신 ' + upd);
+    save();
+    return { ok: true, added: added, updated: upd, total: S.advisors.length };
+  }
+
   /* ── 비공개 컨택 묶음 불러오기/내보내기 ─────────────────── */
   function importContacts(bundle) {
     if (!isAdmin()) return { ok: false, error: '컨택 불러오기는 관리자만 할 수 있습니다.' };
@@ -693,10 +775,12 @@
     SHIP_CELLS: SHIP_CELLS, shipProfile: shipProfile, fillStats: fillStats,
     importContacts: importContacts, exportContacts: exportContacts, contacts: function () { return S.contacts; }, acts: function () { return S.acts; },
     patchEntity: patchEntity, override: function () { return S.override; },
+    ADVISOR_GROUPS: ADVISOR_GROUPS, advisorList: advisorList, advisorGroups: advisorGroups, advisorOptions: advisorOptions,
+    addAdvisor: addAdvisor, updateAdvisor: updateAdvisor, importAdvisors: importAdvisors, advisorMeta: function () { return S.advisorMeta; },
     addInbound: addInbound, confirmInbound: confirmInbound, dropInbound: dropInbound,
     activity: activity, activityFor: activityFor, lastTouch: lastTouch, gapDays: gapDays, isStale: isStale,
     log: log, toCSV: toCSV, download: download, uid: uid, today: today, esc: esc,
-    partners: function () { return S.partners; },
+    partners: function () { return S.advisors.length ? advisorOptions() : S.partners; },
     setPartners: function (p) { S.partners = p; save(); }
   };
 })();

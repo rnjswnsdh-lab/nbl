@@ -23,11 +23,14 @@ window.NBL_CONFIG = {
     { name: '서호섭', title: '이사', email: '', role: 'member' }
   ],
 
-  /* 외부 요청·회신 대상 — 이름은 설정 화면에서 교체합니다(발화상 '아이스케어'는 미확정). */
+  /* 외부 요청·회신 대상 — 자문사 LM 담당자 그룹. 개인 이름·메일은 여기에 넣지 않고
+     운영 탭의 주소록(비공개)에서 불러옵니다. 주소록이 비어 있으면 이 그룹 이름만 보입니다. */
   partners: [
-    { id: 'p-1', name: '데이터 제공처 (이름 미정)', kind: '데이터 제공처', email: '', memo: '설정에서 이름만 교체' },
-    { id: 'p-2', name: '거래소·플랫폼 (이름 미정)', kind: '거래소', email: '', memo: '설정에서 이름만 교체' },
-    { id: 'p-3', name: '중개·자문 파트너 (이름 미정)', kind: '파트너', email: '', memo: '설정에서 이름만 교체' }
+    { id: 'grp-NAI 임직원', name: 'NAI 임직원 LM 담당자', kind: 'NAI LM 담당', email: '' },
+    { id: 'grp-에스원', name: '에스원 LM 담당자', kind: '자문사 LM', email: '' },
+    { id: 'grp-컬리어스', name: '컬리어스 LM 담당자', kind: '자문사 LM', email: '' },
+    { id: 'grp-알스퀘어', name: '알스퀘어 LM 담당자', kind: '자문사 LM', email: '' },
+    { id: 'grp-기타 자문사', name: '기타 자문사 LM 담당자', kind: '자문사 LM', email: '' }
   ],
 
   /* 외부 발송 — 관리자 확인 전에는 초안 저장까지만 동작합니다. */

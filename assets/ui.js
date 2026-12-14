@@ -3199,14 +3199,44 @@
     }
     html += '</div></div>';
 
-    html += '<div class="panel"><header><h2>외부 요청 대상</h2><span class="sp"></span><span class="muted">이름만 바꿔 끼울 수 있습니다</span></header><div class="body">';
-    html += '<div class="case-scroll"><table><thead><tr><th>이름</th><th>구분</th><th>메일</th><th></th></tr></thead><tbody>';
-    M.partners().forEach(function (p) {
-      html += '<tr><td><input class="p-name" data-pid="' + esc(p.id) + '" value="' + esc(p.name) + '" style="width:100%;padding:7px 9px;border:1px solid #cfd7e2;border-radius:6px"></td>' +
-        '<td>' + esc(p.kind) + '</td><td class="mini">' + esc(p.email || '미등록') + '</td>' +
-        '<td><button class="btn sm line" data-psave="' + esc(p.id) + '">저장</button></td></tr>';
-    });
-    html += '</tbody></table></div><p class="mini" style="margin-top:10px">' + esc(CFG.outbound.note) + '</p></div></div>';
+    /* ── 자문사·NAI LM 담당자 (주소록 연동) ── */
+    var advs = M.advisorList(), am = M.advisorMeta();
+    var ag = M.advisorGroups();
+    html += '<div class="panel"><header><h2>자문사 LM 담당자</h2><span class="sp"></span><span class="muted">주소록 · ' + n(advs.length) + '명' + (am.at ? ' · 기준 ' + esc(String(am.at).slice(0, 16).replace('T', ' ')) : '') + '</span></header><div class="body">';
+    html += '<p class="mini" style="margin:0 0 8px">요청·회신 발송 대상은 이 목록을 그대로 씁니다. 여기서 고치면 요청·회신에 바로 반영되고, 요청·회신에서 고른 담당자는 이 목록의 값으로 남습니다. 개인 메일·전화는 비공개 계층에만 저장합니다.</p>';
+    if (!advs.length) html += '<p class="empty-inline">주소록이 비어 있습니다 — 아래에서 비공개 주소록 파일을 불러오면 그룹별로 채워집니다.</p>';
+    else {
+      M.ADVISOR_GROUPS.forEach(function (g) {
+        var rows = ag[g] || [];
+        html += '<div class="sectitle">' + esc(g) + ' <span class="mini">' + rows.length + '명</span></div>';
+        if (!rows.length) { html += '<p class="mini">이 그룹에 담당자가 없습니다' + (g === '에스원' ? ' — 원천 주소록에 메일이 없어 <b>메일 미등록</b>으로 둡니다.' : '') + '.</p>'; return; }
+        html += '<div class="case-scroll"><table class="pf-mat"><thead><tr><th>이름</th><th>회사</th><th>부서·직책</th><th>메일</th><th>전화</th><th>출처·기준일</th><th></th></tr></thead><tbody>';
+        rows.forEach(function (a) {
+          html += '<tr data-adv="' + esc(a.id) + '">' +
+            '<td><input class="adv-f" data-f="name" value="' + esc(a.name) + '"' + (admin ? '' : ' disabled') + '></td>' +
+            '<td><input class="adv-f" data-f="org" value="' + esc(a.org || '') + '"' + (admin ? '' : ' disabled') + '></td>' +
+            '<td><input class="adv-f" data-f="title" value="' + esc([a.dept, a.title].filter(Boolean).join(' / ')) + '"' + (admin ? '' : ' disabled') + '></td>' +
+            '<td><input class="adv-f" data-f="email" value="' + esc(a.email || '') + '" placeholder="메일 미등록"' + (admin ? '' : ' disabled') + '></td>' +
+            '<td><input class="adv-f" data-f="phone" value="' + esc(a.phone || '') + '"' + (admin ? '' : ' disabled') + '></td>' +
+            '<td class="mini">' + esc(a.source || '') + (a.asOf ? ' · ' + esc(a.asOf) : '') + '</td>' +
+            '<td>' + (admin ? '<button class="btn sm line" data-advsave="' + esc(a.id) + '">저장</button>' : '') + '</td></tr>';
+        });
+        html += '</tbody></table></div>';
+      });
+    }
+    if (admin) {
+      html += '<div class="sectitle">담당자 추가</div><div class="formgrid">' +
+        '<div class="field"><label>그룹</label><select id="advGroup">' + M.ADVISOR_GROUPS.map(function (g) { return '<option>' + esc(g) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label>이름</label><input id="advName"></div>' +
+        '<div class="field"><label>회사</label><input id="advOrg"></div>' +
+        '<div class="field"><label>부서·직책</label><input id="advTitle"></div>' +
+        '<div class="field"><label>메일</label><input id="advEmail" type="email" placeholder="없으면 비워 둡니다(메일 미등록)"></div>' +
+        '<div class="field"><label>전화</label><input id="advPhone"></div>' +
+        '<div class="field wide"><button class="btn primary sm" id="advAdd">추가</button></div></div>' +
+        '<div class="sectitle">주소록 동기화</div><div class="formgrid"><div class="field wide"><label>비공개 주소록 파일</label><input type="file" id="advFile" accept=".json,application/json"></div></div>' +
+        (am.at ? '<p class="mini">마지막 동기화 ' + esc(String(am.at).slice(0, 16).replace('T', ' ')) + ' · 신규 ' + (am.added || 0) + ' · 갱신 ' + (am.updated || 0) + ' · 출처 ' + esc(am.source || '') + '</p>' : '<p class="mini">아직 동기화하지 않았습니다.</p>');
+    }
+    html += '</div></div>';
 
     html += '<div class="panel"><header><h2>메일 접수 → 검토 대기</h2><span class="sp"></span><span class="muted">' + esc(CFG.inbound.note) + '</span></header><div class="body">';
     html += '<textarea id="mailPaste" rows="5" placeholder="받은 메일 내용을 그대로 붙여넣으세요. (회사 / 지역 / 면적 / 시기 / 평당 임대료가 있으면 자동으로 읽습니다)" style="width:100%;padding:11px;border:1px solid #cfd7e2;border-radius:8px;font-size:14.5px"></textarea>';
@@ -3628,12 +3658,32 @@
     var body = '<div class="formgrid">' +
       '<div class="field wide"><label>요청 제목</label><input id="rqTitle" value="' + esc('[요청] ' + (tr.company || '') + ' · ' + (tr.title || tr.region || '')) + '"></div>' +
       '<div class="field wide"><label>요청 내용</label><textarea id="rqBody" rows="6">' + esc('· 조건: ' + [tr.region, tr.area, tr.rent || tr.price, tr.timeline].filter(Boolean).join(' / ') + '\n· 요청사항: 위 조건에 맞는 물건·자료 회신 요청' + pickText) + '</textarea></div>' +
-      '<div class="field wide"><label>대상</label>' + partners.map(function (p) {
-        return '<label style="display:block;font-weight:500;margin:4px 0"><input type="checkbox" name="rqP" value="' + esc(p.id) + '"> ' + esc(p.name) + ' <span class="mini">(' + esc(p.kind) + ')</span></label>';
+      '<div class="field wide"><label>대상 — 자문사·NAI LM 담당자 (운영 탭 주소록)</label>' + partners.map(function (p) {
+        return '<label style="display:block;font-weight:500;margin:4px 0"><input type="checkbox" name="rqP" value="' + esc(p.id) + '" data-name="' + esc(p.name) + '" data-mail="' + esc(p.email || '') + '"> ' + esc(p.name) +
+          (p.org && p.org !== p.name ? ' <span class="mini">' + esc(p.org) + (p.title ? ' · ' + esc(p.title) : '') + '</span>' : '') +
+          (p.email ? ' <span class="mini">' + esc(p.email) + '</span>' : ' <span class="miss">메일 미등록</span>') + '</label>';
       }).join('') + '</div>' +
       '<div class="field"><label>회신 기한</label><input id="rqDue" type="date"></div>' +
       '</div><div class="note">발송은 꺼져 있습니다. 지금 저장하면 <b>초안</b>으로 남고, 회신은 나중에 직접 기록합니다.</div>';
-    openModal('외부 요청서 만들기', body, '<button class="btn line" data-close-modal>취소</button><button class="btn primary" data-savereq="' + esc(trId) + '">초안 저장</button>');
+    openModal('외부 요청서 만들기', body, '<button class="btn line" data-close-modal>취소</button><button class="btn primary" data-rqreview="' + esc(trId) + '">검토</button>');
+  }
+  function openRequestReview(trId) {
+    var picks = $$('#modalBody input[name=rqP]:checked').map(function (i) {
+      return { id: i.value, name: i.getAttribute('data-name') || i.value, email: i.getAttribute('data-mail') || '' };
+    });
+    var title = ($('#rqTitle') || {}).value || '', bodyText = ($('#rqBody') || {}).value || '', due = ($('#rqDue') || {}).value || '';
+    if (!picks.length) { toast('받을 담당자를 한 명 이상 골라 주세요.'); return; }
+    var missing = picks.filter(function (p) { return !p.email; });
+    var h = '<div class="note" style="margin-bottom:10px"><b>보내기 전 확인</b> — 누구에게 무엇을 보내는지 확인합니다. 지금은 발송이 꺼져 있어 <b>초안</b>으로만 저장됩니다.</div>' +
+      '<div class="sectitle">받는 사람 ' + picks.length + '명</div><div class="ct-mini">' + picks.map(function (p) {
+        return '<div>' + esc(p.name) + ' · ' + (p.email ? esc(p.email) : '<span class="miss">메일 미등록 — 운영 탭에서 등록</span>') + '</div>';
+      }).join('') + '</div>' +
+      '<div class="sectitle">제목</div><p class="mini">' + esc(title) + '</p>' +
+      '<div class="sectitle">본문</div><pre class="rqpre">' + esc(bodyText) + '</pre>' +
+      '<p class="mini">회신 기한 ' + esc(due || '미지정') + ' · 발송 상태: 꺼짐(초안 저장)</p>' +
+      (missing.length ? '<p class="mini">메일 미등록 ' + missing.length + '명은 이번 초안에서 제외하지 않고 이름만 남깁니다.</p>' : '');
+    openModal('요청서 검토 — ' + esc((findItem('tr', trId) || findItem('buys', trId) || {}).no || ''), h,
+      '<button class="btn line" data-close-modal>취소</button><button class="btn primary" data-savereq="' + esc(trId) + '" data-picks="' + esc(picks.map(function (p) { return p.id; }).join(',')) + '">초안으로 저장</button>');
   }
   function openReply(reqId) {
     var partners = M.partners() || [];
@@ -3890,6 +3940,28 @@
       M.download('NBL_컨택_비공개_' + M.today() + '.json', JSON.stringify(b, null, 1));
       toast('비공개 묶음으로 내보냈습니다 — 공개 저장소에 올리지 마세요.');
     };
+    var advAdd = $('#advAdd');
+    if (advAdd) advAdd.onclick = function () {
+      var r = M.addAdvisor({
+        group: $('#advGroup').value, name: $('#advName').value.trim(), org: $('#advOrg').value.trim(),
+        title: $('#advTitle').value.trim(), email: $('#advEmail').value.trim(), phone: $('#advPhone').value.trim(), source: '직접 등록'
+      });
+      if (!r.ok) { toast(r.error); return; }
+      toast('담당자를 추가했습니다.'); render(true);
+    };
+    var advFile = $('#advFile');
+    if (advFile) advFile.onchange = function () {
+      var f = advFile.files && advFile.files[0];
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        var b; try { b = JSON.parse(rd.result); } catch (e) { toast('JSON 형식이 아닙니다.'); return; }
+        var r = M.importAdvisors(b);
+        if (!r.ok) { toast(r.error); return; }
+        toast('주소록 ' + n(r.total) + '명 — 신규 ' + r.added + ' · 갱신 ' + r.updated); render(true);
+      };
+      rd.readAsText(f);
+    };
     var addM = $('#addMemberBtn');
     if (addM) addM.onclick = function () {
       var r = M.addMember($('#nmEmail').value, $('#nmName').value, '이사');
@@ -3918,7 +3990,7 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go]');
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave]');
     if (!t) return;
     if (t.hasAttribute('data-go')) { location.hash = t.getAttribute('data-go'); return; }
     if (t.hasAttribute('data-shipdetail')) { F.editCt = ''; openShipperDetail(t.getAttribute('data-shipdetail')); return; }
@@ -4116,10 +4188,22 @@
       toast('확인으로 기록했습니다.'); openDrawer(q[0], q.slice(1).join(':')); return;
     }
     if (t.hasAttribute('data-makereq')) { openMakeReq(t.getAttribute('data-makereq')); return; }
+    if (t.hasAttribute('data-rqreview')) { openRequestReview(t.getAttribute('data-rqreview')); return; }
+    if (t.hasAttribute('data-advsave')) {
+      var row = t.closest('tr'); var patch = {};
+      $$('.adv-f', row).forEach(function (i) {
+        var f = i.getAttribute('data-f');
+        if (f === 'title') { var v = i.value.split('/').map(function (x) { return x.trim(); }).filter(Boolean); patch.dept = v[0] || ''; patch.title = v.slice(1).join(' / ') || v[0] || ''; }
+        else patch[f] = i.value.trim();
+      });
+      var ar = M.updateAdvisor(t.getAttribute('data-advsave'), patch);
+      toast(ar.ok ? '저장했습니다. 요청·회신 목록에 바로 반영됩니다.' : ar.error); render(true); return;
+    }
     if (t.hasAttribute('data-save')) { saveNew(t.getAttribute('data-save')); return; }
     if (t.hasAttribute('data-savereq')) {
       var trId = t.getAttribute('data-savereq');
-      var partners = $$('#modalBody input[name=rqP]:checked').map(function (i) { return i.value; });
+      var pk = t.getAttribute('data-picks');
+      var partners = pk ? pk.split(',').filter(Boolean) : $$('#modalBody input[name=rqP]:checked').map(function (i) { return i.value; });
       var r = M.createRequest({ trId: trId, title: $('#rqTitle').value, body: $('#rqBody').value, partners: partners, due: $('#rqDue').value });
       closeModal();
       if (!r.ok) { toast(r.error); return; }

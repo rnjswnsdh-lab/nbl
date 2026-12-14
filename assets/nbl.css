@@ -761,3 +761,6 @@ table.mkt tr[data-mkrow]{cursor:pointer}
 .kpi-go{cursor:pointer;transition:transform .08s,box-shadow .15s}
 .kpi-go:hover{box-shadow:0 4px 14px rgba(15,39,67,.12);transform:translateY(-1px)}
 .ct-mini{font-size:12.5px;line-height:1.7}
+.adv-f{width:100%;min-width:90px;border:1px solid #e2e8f0;border-radius:5px;padding:4px 6px;font-size:12px;background:#fff}
+.adv-f:disabled{background:#f8fafc;color:#5b6a7a;border-color:transparent}
+.rqpre{white-space:pre-wrap;font-family:inherit;font-size:12.5px;background:#f8fafc;border:1px solid #eef2f7;border-radius:8px;padding:10px;max-height:220px;overflow:auto;margin:0}
