@@ -511,14 +511,13 @@
       '<span class="sp"></span><span class="mini">' + n(list.length) + '건</span>' +
       '<button class="btn sm line" id="csvBtn">CSV</button></div>';
     html += '<div class="panel"><div class="tbl-wrap"><table><thead><tr>' +
-      '<th>접수</th><th>섹터</th><th>고객사</th><th>권역</th><th class="num">면적</th><th>임대료·예산</th><th>입주 시기</th><th>🤖 매칭</th><th>담당</th></tr></thead><tbody>';
-    if (!list.length) html += '<tr><td colspan="9" class="empty">조건에 맞는 수요가 없습니다.</td></tr>';
+      '<th>접수</th><th>고객사</th><th>권역</th><th class="num">면적</th><th>임대료·예산</th><th>입주 시기</th><th>🤖 매칭</th><th>담당</th></tr></thead><tbody>';
+    if (!list.length) html += '<tr><td colspan="8" class="empty">조건에 맞는 수요가 없습니다.</td></tr>';
     list.forEach(function (x) {
       var reqs = M.requests().filter(function (r) { return r.trId === x.id; });
       var rep = reqs.reduce(function (a, r) { return a + (r.replies || []).length; }, 0);
       html += '<tr data-open="' + (tab === 'tr' ? 'tr' : 'buys') + ':' + esc(x.id) + '">' +
         '<td class="c-name">' + esc(x.no || x.id) + '<span class="sub">' + esc(x.created || '') + '</span></td>' +
-        '<td>' + esc(trSectorOf(x)) + '</td>' +
         '<td>' + esc(x.company || '비공개') + (x._local ? ' <span class="tag local">등록</span>' : '') + '</td>' +
         '<td>' + esc(x.region || '—') + '</td>' +
         '<td class="num">' + esc(x.area || '—') + '</td>' +
