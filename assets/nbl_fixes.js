@@ -104,7 +104,7 @@
     var hash = location.hash || '#home';
 
     /* 4. 화주 컨택 업데이트 양식 */
-    if (hash.indexOf('#shippers') === 0 && !document.getElementById('fixShipper')) {
+    if (false && hash.indexOf('#shippers') === 0 && !document.getElementById('fixShipper')) { /* 화주 상세(인라인 컨택·활동)로 통합 — 중복 패널 숨김 */
       var saved = lsGet('nbl:shipper-contact', []);
       var rows = saved.map(function (r) {
         return '<tr><td>' + esc(r.company) + '</td><td>' + esc(r.owner) + '</td><td>' + esc(r.contact) + '</td><td>' + esc(r.activity) + '</td><td class="mini">' + esc(r.at) + '</td></tr>';
