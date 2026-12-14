@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="nbl-temp" content="1">
 <title>NBL — 접속</title>
 <link rel="stylesheet" href="assets/nbl.css?v=20261215p">
 <style>
@@ -139,7 +138,6 @@
     salt: 'nai-asset-map:',
     site: 'nbl',
     key: 'nbl:gate:test',
-    target: 'login.html',
     timeoutMs: 45000
   };
 
@@ -157,7 +155,6 @@
       localStorage.setItem(GATE.key, JSON.stringify({ at: Date.now(), tok: token || '', who: who || '' }));
     } catch (e) { /* 저장이 막혀 있으면 이번 방문만 통과 */ }
   }
-  function go() { location.replace(GATE.target + (location.search || '') + (location.hash || '')); }
 
   /* 접속코드 → 토큰: 딜브릿지와 같은 규칙(영숫자만 남기고 대문자, 64자리 원문 토큰 허용) */
   function normCode(s) { return String(s || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase(); }
@@ -248,7 +245,7 @@
     codeToToken(code).then(function (tok) {
       return apiGet('token=' + encodeURIComponent(tok));
     }).then(function (j) {
-      if (j && j.ok === true) { unlock('', 'code'); say('통과했습니다. 여는 중…', 'ok'); go(); return; }
+      if (j && j.ok === true) { unlock('', 'code'); say('통과했습니다. 여는 중…', 'ok'); showLogin(); return; }
       throw j || {};
     }).catch(function (j) {
       say(errorText(j));
@@ -279,7 +276,7 @@
     busy = true; $('nblVerifyBtn').disabled = true; say('확인 중…');
     apiPost({ action: 'gate_otp_verify', site: GATE.site, email: email, code: code }).then(function (j) {
       if (j && j.ok === true && j.token) {
-        unlock(j.token, email); say('통과했습니다. 여는 중…', 'ok'); go(); return;
+        unlock(j.token, email); say('통과했습니다. 여는 중…', 'ok'); showLogin(); return;
       }
       throw j || {};
     }).catch(function (j) { say(errorText(j)); })
@@ -343,7 +340,7 @@
     (function (b) { b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); }); })(tabBtns[i]);
   }
 
-  if (unlocked()) { go(); return; }
+  if (unlocked()) { showLogin(); return; }
   try { $('nblCode').focus({ preventScroll: true }); } catch (e) { /* noop */ }
   probe();
 })();
