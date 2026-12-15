@@ -3410,8 +3410,10 @@
       : sm.error === 'no_session' ? '접속코드로 들어와 세션이 없습니다 — 이메일 인증으로 들어오면 자동으로 채워집니다.'
         : sm.error === 'unauthorized' ? '세션이 만료되었습니다 — 나갔다가 다시 인증해 주세요.'
           : sm.error === 'no_data' ? '서버에 아직 등록되지 않았습니다 — 관리자 등록(gateRegisterData) 뒤에 자동으로 채워집니다.'
-            : sm.error ? '연결하지 못했습니다 (' + esc(sm.error) + ') — 새로 고침으로 다시 시도합니다.'
-              : '아직 시도하지 않았습니다.') + '</p>';
+            : sm.error === 'not_whitelisted' ? '이 메일이 접속 명단(gate_people)에 없습니다 — 관리자에게 명단 등록을 요청해 주세요.'
+              : sm.error === 'data_read_failed' ? '서버가 Drive 파일을 읽지 못했습니다 — 등록한 파일 소유자와 웹앱 실행 계정을 확인해 주세요.'
+                : sm.error ? '연결하지 못했습니다 (' + esc(sm.error) + ') — 새로 고침으로 다시 시도합니다.'
+                  : '아직 시도하지 않았습니다.') + '</p>';
     if (admin) {
       html += '<div class="formgrid"><div class="field wide"><label>비공개 파일</label><input type="file" id="ctFile" accept=".json,application/json"></div>' +
         '<div class="field wide"><label>또는 붙여넣기</label><textarea id="ctPaste" rows="3" placeholder="컨택 묶음 JSON"></textarea></div></div>' +
