@@ -1063,6 +1063,7 @@
     KLAYER.forEach(function (L) {
       var arr = (M.all(L.k) || []);
       if (L.k === 'sites' && F.ship) arr = arr.filter(function (x) { return compOf(x.co) === F.ship.company; });
+      if (L.k === 'props' || L.k === 'mpl') arr = arr.filter(function (x) { return !isExcluded(x); });
       if (L.k === 'vestas') { c.vestas = VITEMS.length; return; }   /* 후보 수 = 목록과 같은 기준 */
       c[L.k] = arr.filter(function (x) { return x.lat != null && x.lng != null && isFinite(+x.lat) && isFinite(+x.lng); }).length;
     });
@@ -1074,6 +1075,7 @@
       if (!MAP_LAYERS[L.k]) return;
       var arr = (M.all(L.k) || []);
       if (L.k === 'sites' && F.ship) arr = arr.filter(function (x) { return compOf(x.co) === F.ship.company; });
+      if (L.k === 'props' || L.k === 'mpl') arr = arr.filter(function (x) { return !isExcluded(x); });
       arr.forEach(function (x) {
         if (L.k === 'vestas' && !VBY[String(x.id)]) return;
         var xy = (x.lat != null && x.lng != null && isFinite(+x.lat) && isFinite(+x.lng));
