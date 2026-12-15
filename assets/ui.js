@@ -1232,8 +1232,16 @@
     kmapAreaDraw();
     if (KMAP.cluster && KMAP.clusterer) {
       KMAP.clusterer.clear();
-      KMAP.clusterer.addMarkers(markers);
+      /* KB 물건은 묶음(클러스터)에 섞이지 않게 따로 올립니다 — 전국 배율에서도 초록 점으로 보여야
+         '물류 물건' 파란 점과 구분됩니다(따로 빼 달라는 요청). */
+      var clustered = [], direct = [];
+      markers.forEach(function (m) {
+        var isKb = (m.__items || []).some(function (it) { return it.t === 'kb'; });
+        (isKb ? direct : clustered).push(m);
+      });
+      KMAP.clusterer.addMarkers(clustered);
       KMAP.clusterer.setMap(KMAP.map);
+      direct.forEach(function (m) { try { m.setZIndex(6); m.setMap(KMAP.map); } catch (e) {} });
     } else {
       markers.forEach(function (m) { m.setMap(KMAP.map); });
     }
@@ -1693,13 +1701,8 @@
     var b = $('[data-mact="cluster"]');
     if (b) { b.classList.toggle('on', KMAP.cluster); b.setAttribute('aria-pressed', String(KMAP.cluster)); }
     if (!KMAP.ready) return;
-    if (KMAP.cluster) {
-      KMAP.markers.forEach(function (m) { try { m.setMap(null); } catch (e) {} });
-      if (KMAP.clusterer) { KMAP.clusterer.addMarkers(KMAP.markers); KMAP.clusterer.setMap(KMAP.map); }
-    } else {
-      if (KMAP.clusterer) { try { KMAP.clusterer.clear(); KMAP.clusterer.setMap(null); } catch (e) {} }
-      KMAP.markers.forEach(function (m) { m.setMap(KMAP.map); });
-    }
+    /* 켜고 끌 때도 KB 물건은 따로 올리는 규칙을 그대로 따르도록 렌더를 다시 돌립니다. */
+    kmapRenderMarkers();
   }
   function kmapFail(reason, detail) {
     KMAP.fail = String(reason || 'SDK_LOAD_FAIL');
