@@ -785,8 +785,45 @@ table.mkt tr[data-mkrow]{cursor:pointer}
 .auct th:nth-child(9),.auct td:nth-child(9){width:56px}
 .auct th:nth-child(10),.auct td:nth-child(10){width:92px}
 
-/* 아티클 본문 발췌 (요약·문단) */
+/* ── 아티클 목록 — 딜브릿지·캐피탈마켓 아티클 목록(.art-item · artItemHTML) 양식 ──
+   회색 기본 버튼 상자를 걷어내고 흰 바탕 + 얇은 구분선 + 호버만 남긴 목록입니다.
+   날짜·매체 → 제목 → 요약 3단으로 쌓고, 목록은 목록끼리 이어진 한 덩어리로 보이게 했습니다. */
+.artlist{display:flex;flex-direction:column;border-top:1px solid var(--line);margin:0}
+.art-item{display:flex;flex-direction:column;gap:3px;width:100%;margin:0;padding:10px 4px;
+  border:0;border-bottom:1px solid #eef1f5;border-radius:0;background:transparent;
+  text-align:left;cursor:pointer;color:inherit;font-family:inherit;font-size:inherit;font-weight:400;
+  -webkit-appearance:none;appearance:none;transition:background .12s}
+.art-item:hover,.art-item:focus-visible{background:#f6f8fb;outline:none}
+.ai-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;line-height:1.35;color:#8b97a4}
+.ai-date{font-size:11px;color:#8b97a4;font-variant-numeric:tabular-nums}
+.ai-pub{font-size:11px;font-weight:600;color:#6b7785}
+.ai-pub:before{content:"·";margin-right:5px;color:#c3ccd6;font-weight:400}
+.ai-title{font-size:13.5px;font-weight:700;line-height:1.45;color:var(--ink);letter-spacing:-.1px}
+.ai-sum{font-size:12.5px;color:#5b6a7a;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ai-body{display:inline-block;margin-left:6px;padding:1px 5px;border-radius:4px;background:#e8f5e9;color:#2e7d32;
+  font-size:10px;font-weight:700;vertical-align:1px}
+.artfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
+.mini-btn{border:1px solid #d5dbe3;background:#fff;border-radius:7px;padding:6px 10px;font-size:12px;
+  font-weight:700;color:#41556b;cursor:pointer}
+.mini-btn:hover{background:#f6f8fb;border-color:#c3ccd6}
+
+/* 아티클 팝업 — 요약·발췌 본문 */
+.read-top{margin-bottom:8px}
+.read-meta{font-size:11.5px;color:var(--muted)}
+.read-title{margin:6px 0 10px;font-size:20px;line-height:1.35;letter-spacing:-.01em;color:var(--ink)}
+.read-sum{margin:0 0 14px;font-size:13.5px;color:#3c4c5e;background:#f6f8fb;border-left:3px solid var(--navy);
+  padding:10px 12px;border-radius:0 8px 8px 0;line-height:1.65}
+.read-body{font-size:14.5px;line-height:1.78;color:var(--ink)}
+.read-body p{margin:0 0 12px}
 .read-note{color:var(--muted);font-size:12px;margin:2px 0 10px}
-.read-ex{font-size:15px;line-height:1.7;margin:0 0 12px}
+.read-ex{font-size:14.5px;line-height:1.78;margin:0 0 12px;color:var(--ink)}
 .read-ok{color:#2e7d32;font-size:12px}
-.ai-body{display:inline-block;margin-left:6px;padding:0 5px;border-radius:4px;background:#e8f5e9;color:#2e7d32;font-size:10px;vertical-align:middle}
+.rd-tags{margin-top:12px;display:flex;gap:6px;flex-wrap:wrap}
+.rd-tag{font-size:11px;color:var(--navy);background:#eef2f7;border-radius:14px;padding:2px 9px}
+
+@media(max-width:820px){
+  .art-item{padding:10px 2px}
+  .ai-title{font-size:13px}
+  .ai-sum{font-size:12px}
+  .read-title{font-size:17px}
+}

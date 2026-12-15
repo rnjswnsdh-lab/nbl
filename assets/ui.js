@@ -1835,10 +1835,10 @@
     return b.split(/\n{2,}/).map(function (x) { return x.trim(); }).filter(Boolean);
   }
   function artItemHTML(a, idx) {
-    var ps = artBodyParas(a);
+    var ps = artBodyParas(a), pub = String(a.source || a.publisher || '').trim();
     return '<button type="button" class="art-item" data-art="' + idx + '" title="' + esc(a.title || '') + '">' +
-      '<span class="ai-date">' + esc(a.date || a.published_at || '') + '</span>' +
-      '<span class="ai-pub">' + esc(a.source || a.publisher || '') + '</span>' +
+      '<span class="ai-meta"><span class="ai-date">' + esc(a.date || a.published_at || '') + '</span>' +
+      (pub ? '<span class="ai-pub">' + esc(pub) + '</span>' : '') + '</span>' +
       '<span class="ai-title">' + esc(a.title || '(제목 없음)') +
       (ps.length ? '<span class="ai-body" title="발췌 ' + ps.length + '문단">본문 ' + ps.length + '문단</span>' : '') + '</span>' +
       (String(a.summary || '').trim() ? '<span class="ai-sum">' + esc(String(a.summary).slice(0, 120)) + '</span>' : '') +
