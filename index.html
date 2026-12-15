@@ -53,7 +53,6 @@
       <label for="nblCode">접속코드</label>
       <input id="nblCode" type="password" autocomplete="off" spellcheck="false" placeholder="접속코드">
       <button id="nblCodeBtn" class="nblgate-btn" type="button">들어가기</button>
-      <p class="nblgate-hint">딜브릿지와 같은 접속코드입니다.</p>
     </div>
 
     <div id="nblPanelEmail" class="nblgate-panel hide">
@@ -127,8 +126,8 @@
 /* =========================================================================
    NBL 접속 게이트 (2026-12-15)
    · 인증 전에는 assets/config.js · data/*.js 를 불러오지 않습니다.
-   · 접속코드는 딜브릿지와 같은 값·같은 해시 방식(SHA-256 + 고정 salt)이며,
-     검증은 화면이 아니라 딜브릿지 서버(Apps Script)에서 이뤄집니다. 소스에 비번/해시 없음.
+   · 접속코드는 사내 지도 서버와 같은 해시 방식(SHA-256 + 고정 salt)이며,
+     검증은 화면이 아니라 사내 서버(Apps Script)에서 이뤄집니다. 소스에 비번/해시 없음.
    · 이메일 인증(등록 명단 전용)은 서버 배포 후 자동으로 켜집니다 — 아래 GATE.ping 참고.
    ========================================================================= */
 (function () {
@@ -156,7 +155,7 @@
     } catch (e) { /* 저장이 막혀 있으면 이번 방문만 통과 */ }
   }
 
-  /* 접속코드 → 토큰: 딜브릿지와 같은 규칙(영숫자만 남기고 대문자, 64자리 원문 토큰 허용) */
+  /* 접속코드 → 토큰: 사내 게이트와 같은 규칙(영숫자만 남기고 대문자, 64자리 원문 토큰 허용) */
   function normCode(s) { return String(s || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase(); }
   function sha256Hex(text) {
     if (!(window.crypto && window.crypto.subtle)) {
