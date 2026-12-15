@@ -13,7 +13,7 @@
     lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mkregion: '', rv: '', hmkopen: true,
     vstage: 0, mapOpen: null, mapReturn: null, nocoord: '', ship: null, mapfold: null,
     vtarget: false, mplg: '',
-    dcTgt: {}, dcLand: {}, trPick: {}, trMatch: '' };
+    dcTgt: {}, dcLand: {}, msOv: {}, trPick: {}, trMatch: '' };
 
   function n(v) { var x = Number(v); return isFinite(x) ? x.toLocaleString('ko-KR') : (v || ''); }
   function shortScale(x) {
@@ -397,7 +397,7 @@
 
   /* ── TR ───────────────────────────────────────────── */
   function trSectorOf(x) { return x.sector || '기타'; }
-  /* 🤖 매칭 — 딜브릿지 tft.js·shell.js 의 섹터·지역 매칭을 NBL 자산 기준으로 옮긴 것.
+  /* 🤖 매칭 — 사내 매칭 규칙(tft·shell)의 섹터·지역 매칭을 NBL 자산 기준으로 옮긴 것.
      표에는 건수와 상위 후보명만, 누르면 팝업(openTrMatch)에서 근거와 함께 봅니다. */
   function trCand(x) { try { return trMatches(x).filter(function (r) { return r.score >= 40; }); } catch (e) { return []; } }
   function trMatchCell(x) {
@@ -707,7 +707,7 @@
      좌: 검색·레이어·권역 + 물건 목록 / 가운데: 카카오맵(마커·클러스터) / 우: 물건 상세 패널.
      카카오 JS 키의 Web 플랫폼 도메인 제한으로 SDK가 막히면 도형(SVG) 지도로 대체하고
      화면 상단에 실패 사유를 그대로 표시합니다 — 조용히 넘어가지 않습니다. */
-  var MAP_LAYERS = { vestas: true, props: true, sites: true, tr: true, dev: false, mpl: false };
+  var MAP_LAYERS = { vestas: true, kb: true, props: true, sites: true, tr: true, dev: false, mpl: false };
   /* 솔로(이것만 보기) — 끄기 전 상태를 기억해 두었다가 되돌립니다. */
   var SOLO = { on: false, key: '', prev: null };
   function soloLayer(k) {
@@ -733,6 +733,7 @@
   /* 레이어 정의 — 색은 기존 SVG 지도 범례와 같게 유지합니다. */
   var KLAYER = [
     { k: 'vestas', n: '베스타스 3트랙 후보', c: '#b08d3f' },
+    { k: 'kb', n: 'KB 물건', c: '#10b981' },
     { k: 'props', n: '물류 물건', c: '#2f6fed' },
     { k: 'sites', n: '화주 사용센터', c: '#f97316' },
     { k: 'tr', n: 'TR 수요', c: '#0ea5e9' },
@@ -968,10 +969,13 @@
     svg.addEventListener('pointercancel', onMapUp);
     svg.addEventListener('keydown', onMapKey);
   }
+  /* KB 물건은 '물류 물건'에서 빼서 따로 그립니다(같은 자리에 점이 두 개 찍히지 않게). */
+  function isKBItem(x) { return !!(M.kbOwnerOf && M.kbOwnerOf(x)); }
   function mapPoints() {
     var pts = [];
     if (MAP_LAYERS.vestas) M.all('vestas').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'vestas', c: vColor(x), x: x, big: vFull(x) }); });
-    if (MAP_LAYERS.props) M.all('props').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'props', c: '#2f6fed', x: x }); });
+    if (MAP_LAYERS.kb) M.all('kb').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'kb', c: '#10b981', x: x }); });
+    if (MAP_LAYERS.props) M.all('props').forEach(function (x) { if (x.lat && x.lng && !isKBItem(x)) pts.push({ t: 'props', c: '#2f6fed', x: x }); });
     if (MAP_LAYERS.dev) M.all('dev').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'dev', c: '#8b5cf6', x: x }); });
     if (MAP_LAYERS.mpl) M.all('mpl').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'mpl', c: '#65a30d', x: x }); });
     if (MAP_LAYERS.tr) M.all('tr').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'tr', c: '#0ea5e9', x: x }); });
@@ -1063,7 +1067,9 @@
     KLAYER.forEach(function (L) {
       var arr = (M.all(L.k) || []);
       if (L.k === 'sites' && F.ship) arr = arr.filter(function (x) { return compOf(x.co) === F.ship.company; });
-      if (L.k === 'props' || L.k === 'mpl') arr = arr.filter(function (x) { return !isExcluded(x); });
+      if (L.k === 'props') arr = arr.filter(function (x) { return !isExcluded(x) && !isKBItem(x); });
+      if (L.k === 'kb') arr = arr.filter(function (x) { return !isExcluded(x); });
+      if (L.k === 'mpl') arr = arr.filter(function (x) { return !isExcluded(x); });
       if (L.k === 'vestas') { c.vestas = VITEMS.length; return; }   /* 후보 수 = 목록과 같은 기준 */
       c[L.k] = arr.filter(function (x) { return x.lat != null && x.lng != null && isFinite(+x.lat) && isFinite(+x.lng); }).length;
     });
@@ -1075,7 +1081,9 @@
       if (!MAP_LAYERS[L.k]) return;
       var arr = (M.all(L.k) || []);
       if (L.k === 'sites' && F.ship) arr = arr.filter(function (x) { return compOf(x.co) === F.ship.company; });
-      if (L.k === 'props' || L.k === 'mpl') arr = arr.filter(function (x) { return !isExcluded(x); });
+      if (L.k === 'props') arr = arr.filter(function (x) { return !isExcluded(x) && !isKBItem(x); });
+      if (L.k === 'kb') arr = arr.filter(function (x) { return !isExcluded(x); });
+      if (L.k === 'mpl') arr = arr.filter(function (x) { return !isExcluded(x); });
       arr.forEach(function (x) {
         if (L.k === 'vestas' && !VBY[String(x.id)]) return;
         var xy = (x.lat != null && x.lng != null && isFinite(+x.lat) && isFinite(+x.lng));
@@ -1230,14 +1238,16 @@
       markers.forEach(function (m) { m.setMap(KMAP.map); });
     }
     var lg = $('#mapLegend');
-    if (lg) {
-      var counts = kmapCounts();
-      lg.innerHTML = KLAYER.map(function (L) {
-        return '<span class="lg-item"><i style="background:' + L.c + '"></i>' + L.n + ' <b>' + n(counts[L.k]) + '</b></span>';
-      }).join('') +
-        '<span class="lg-sep"></span><span class="lg-item"><b>숫자</b> = 같은 위치 중첩</span>' +
-        '<span class="lg-item"><span class="lg-ring"></span><b>검은 테두리</b> = 선택</span>';
-    }
+    if (lg) lg.innerHTML = mapLegendHTML();
+  }
+  /* 범례 — SDK가 막혀 도형 지도로 떨어져도 레이어 색·건수는 항상 보이게 화면 렌더 단계에서도 채웁니다. */
+  function mapLegendHTML() {
+    var counts = kmapCounts();
+    return KLAYER.map(function (L) {
+      return '<span class="lg-item"><i style="background:' + L.c + '"></i>' + L.n + ' <b>' + n(counts[L.k]) + '</b></span>';
+    }).join('') +
+      '<span class="lg-sep"></span><span class="lg-item"><b>숫자</b> = 같은 위치 중첩</span>' +
+      '<span class="lg-item"><span class="lg-ring"></span><b>검은 테두리</b> = 선택</span>';
   }
   function kmapFieldRows(t, x) {
     var rows = [];
@@ -1815,7 +1825,7 @@
   /* ── 시장·동향 · 개략 설계 데이터 ─────────────────── */
   var MK = window.NBL_MARKET || { meta: {}, regions: [], latest: { rows: [] }, prev: null, reference: null, cap_assets: [] };
   var ARTS = window.NBL_ARTICLES || { meta: {}, items: [] };
-  var ART_INIT = 20, ART_STEP = 30;   /* 오늘 아티클 — 첫 20건, 더 보기 +30건 (딜브릿지와 같은 규칙) */
+  var ART_INIT = 20, ART_STEP = 30;   /* 오늘 아티클 — 첫 20건, 더 보기 +30건 (사내 표준과 같은 규칙) */
   function artSorted() {
     /* 최신 발행일 먼저 — 같은 날짜면 수집시각 늦은 것, 그다음은 원래 순서(새 기사가 앞).
        본문 확보 여부(body_state)는 정렬에 쓰지 않습니다. 목록·홈 아티클 모두 이 순서입니다. */
@@ -1998,23 +2008,75 @@
        · 등급: 확정(공부·공시·원본) / 실측(도면·산출) / 추정(근거 있는 가정) / 미확인 */
   var PY = 3.305785;
   var RVT = { target: 30000, kind: '', q: '', sort: 'gfa', only: false };
+  /* ── 개략 가설계 · 사업수지 — 사내 표준(개략 가설계·사업수지) 기준으로 통일 (2026-12-15) ──────────
+     기준 소스 ① 개략 가설계 mass_study.js ② 개발 사업수지 devcase.js ③ 수익형 밸류에이션 valuation.js
+     [매스]   건축면적 = 대지 × 건폐율 · 지상 연면적 = 대지 × 용적률
+              지하 연면적 = 건축면적 × 0.92 × 지하층수 · 총 연면적 = 지상 + 지하
+              지상 층수 = ceil(지상 연면적 ÷ 건축면적) · 전용면적 = 지상 연면적 × 전용률(물류 92%)
+              물류 지표 = 유효고 10m · 바닥하중 2.0t/㎡ · 램프(2층 이상) · 도크 수 · 접안장 (mass_study.js 상수)
+     [수지]   총사업비 = 토지 + 취득 4.6% + 공사비(총 연면적 × 단가) + 설계 6% + 예비 5%
+              수입 = 지상 연면적 × 전용률 × 평당 임대료 × 12 × (1−공실) − 운영비 8% → NOI
+              Exit = 1년차 NOI × (1+g) ÷ Exit Cap (매각비용 0.5%)
+              IRR 사업(무차입) · 레버리지 IRR(LTV 60%·금리 5.2%·개발기 이자 자본화) · 마진 · NPV
+              역산 최대 매입가 = 목표 IRR 이 되는 토지가 (이분법)
+     · 값이 없으면 만들지 않고 사유를 표시합니다(근거 없는 숫자 금지).
+     · 등급: 확정(공부·공시·원본) / 실측(도면·산출) / 추정(근거 있는 가정) / 미확인 */
+  /* 용도지역 프리셋 — 법정 상한(국토계획법 시행령 §84·§85). 실제 한도는 조례·지구단위계획이 더 낮게 정합니다. */
+  var ZONE_PRESET = [
+    { k: 'gyehoek', n: '계획관리지역(창고)', bcr: 40, far: 120 },
+    { k: 'saengsan', n: '생산관리지역', bcr: 40, far: 100 },
+    { k: 'bojeon', n: '보전관리지역', bcr: 20, far: 80 },
+    { k: 'jayeon', n: '자연녹지지역', bcr: 20, far: 100 },
+    { k: 'jayeonboj', n: '자연보전지역', bcr: 20, far: 80 },
+    { k: 'ilban', n: '일반공업지역', bcr: 70, far: 350 },
+    { k: 'jungong', n: '준공업지역', bcr: 70, far: 400 },
+    { k: 'junju', n: '준주거지역', bcr: 70, far: 500 },
+    { k: 'ilbancom', n: '일반상업지역', bcr: 80, far: 1300 },
+    { k: 'gongup', n: '전용공업지역', bcr: 70, far: 300 }
+  ];
+  function zonePresetOf(k) { for (var i = 0; i < ZONE_PRESET.length; i++) if (ZONE_PRESET[i].k === k) return ZONE_PRESET[i]; return null; }
+  function zoneKeyText(s) {
+    s = String(s || '');
+    if (/계획관리/.test(s)) return 'gyehoek';
+    if (/생산관리/.test(s)) return 'saengsan';
+    if (/보전관리/.test(s)) return 'bojeon';
+    if (/자연녹지/.test(s)) return 'jayeon';
+    if (/자연보전/.test(s)) return 'jayeonboj';
+    if (/일반공업/.test(s)) return 'ilban';
+    if (/준공업/.test(s)) return 'jungong';
+    if (/준주거/.test(s)) return 'junju';
+    if (/일반상업/.test(s)) return 'ilbancom';
+    if (/전용공업/.test(s)) return 'gongup';
+    return '';
+  }
+  /* 물류센터 실무 지표 — mass_study.js LOGI 와 같은 값(램프 1:10·유효폭 7.5m+1.5m·도크피치 3.8m·접안장 32m·유효고 10m·바닥하중 2.0t/㎡) */
+  var LOGI = { clearH: 10, floorLoad: 2.0, slope: 10, rampW: 7.5, rampShoulder: 1.5, dockPitch: 3.8, apronD: 32, dockPerDay: 15, m2PerTruck: 150, usablePerim: 0.45 };
+  var PARK_SLOT_M2 = 400;   /* 주차장법 시행령 별표1 — 창고 400㎡당 1대(서울 조례 267㎡) */
   var CASE = {
     build: {
-      '상온': { v: 525, src: '물류센터 상온 450~600만원/평 중앙값 — Newmark 1H26(valuation.js 밸류애드 전략 주석)', grade: '추정(근거)' },
-      '저온': { v: 850, src: '물류센터 저온 700~1,000만원/평 중앙값 — Newmark 1H26(valuation.js 밸류애드 전략 주석)', grade: '추정(근거)' }
+      '상온': { v: 525, src: '물류센터 상온 450~600만원/평 중앙값 — Newmark 1H26(valuation.js 단가 주석)', grade: '추정(근거)' },
+      '저온': { v: 850, src: '물류센터 저온 700~1,000만원/평 중앙값 — Newmark 1H26(valuation.js 단가 주석)', grade: '추정(근거)' }
     },
     profiles: [{ k: '코어', irr: 5.5 }, { k: '코어플러스', irr: 8.0 }, { k: '밸류애드', irr: 12.0 }, { k: '오퍼튜닉', irr: 17.0 }],
     acqPct: 4.6, designPct: 6, reservePct: 5, opexPct: 8, effPct: 92,
-    devYears: 2, holdYears: 5, growthPct: 2, stabMonths: 12
+    devYears: 2, holdYears: 5, growthPct: 2, stabMonths: 12,
+    ltv: 60, finRate: 5.2, exitCostPct: 0.5, basement: 0, fh: 10
   };
   function cN(v) { return isFinite(v) ? n(Math.round(v)) : '—'; }
   function cD1(v) { return isFinite(v) ? (Math.round(v * 10) / 10).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) : '—'; }
   function cD2(v) { return isFinite(v) ? (Math.round(v * 100) / 100).toLocaleString('ko-KR', { maximumFractionDigits: 2 }) : '—'; }
+  /* 등급 표기 — 미확인·확인(공부·시트)·확정(법령·원본)·실측·산출·추정을 화면 배지로 줄입니다. */
   function gradeTag(g) {
     var s = String(g || '미확인');
-    var cls = /확정/.test(s) ? 'ok' : (/실측|산출/.test(s) ? 'mes' : (/추정|가정/.test(s) ? 'est' : 'unk'));
-    var tx = /확정/.test(s) ? '확정' : (/실측/.test(s) ? '실측' : (/산출/.test(s) ? '산출' : (/추정|가정/.test(s) ? '추정' : '미확인')));
-    return '<span class="gr ' + cls + '" title="' + esc(s) + '">' + tx + '</span>';
+    var u = s.replace(/미확인/g, '');
+    var tag = function (cls, tx) { return '<span class="gr ' + cls + '" title="' + esc(s) + '">' + tx + '</span>'; };
+    if (/확정/.test(u)) return tag('ok', '확정');
+    if (/^확인|확인\(|확인(공부|DB|시트)/.test(s)) return tag('ok', '확인');
+    if (/실측/.test(u)) return tag('mes', '실측');
+    if (/산출/.test(u)) return tag('mes', '산출');
+    if (/추정|가정/.test(u)) return tag('est', '추정');
+    if (/직접입력/.test(u)) return tag('est', '직접');
+    return tag('unk', '미확인');
   }
 
   /* ── 모집단: 베스타스 19건 + 물류 물건 + 개발·인허가(물류) + 후보 부지 ──
@@ -2024,6 +2086,23 @@
     var m = String(s || '').match(/([\d,]+(?:\.\d+)?)\s*㎡/);
     return m ? (parseFloat(m[1].replace(/,/g, '')) / PY) : null;
   }
+  /* 대지면적 — land 필드(대지 …평) → scale 안의 '대지 …' 순서로 읽습니다. */
+  function landOfRec(x) {
+    var t = String((x && (x.land || '')) || '') || String((x && x.zone_daeji) || '');
+    var m = t.match(/([\d,]+(?:\.\d+)?)\s*평/);
+    if (m) return parseFloat(m[1].replace(/,/g, ''));
+    var l2 = numFromM2(t);
+    if (l2 > 0) return l2;
+    var sc = String((x && x.scale) || '');
+    if (!/대지/.test(sc)) return null;
+    var seg = sc.split('대지')[1] || '';
+    var m2 = seg.match(/([\d,]+(?:\.\d+)?)\s*평/);
+    if (m2) return parseFloat(m2[1].replace(/,/g, ''));
+    var l3 = numFromM2(seg);
+    return l3 > 0 ? l3 : null;
+  }
+  /* 적용 용적률 — zone_far_applied('218%(적용)') 처럼 확인된 값만 숫자로 뽑습니다. */
+  function pctOf(s) { var m = String(s || '').match(/([\d.]+)\s*%/); return m ? +m[1] : null; }
   function rvPop() {
     var cnt = (M.all('props').length + M.all('dev').length + M.all('mpl').length + VITEMS.length);
     if (RVIDX && RVIDN === cnt) return RVIDX;
@@ -2036,6 +2115,7 @@
         land: (+x.land_py || +ms.land_py || 0) || null,
         gfa: (+x.gfa_py || +ms.cap_gfa_py || +x.existing_py || 0) || null,
         existing: +ms.existing_py || 0, bcr: ms.bcr != null ? +ms.bcr : null, far: ms.far != null ? +ms.far : null,
+        msBasis: '후보 데이터 적용 값' + (ms.src ? ' — ' + ms.src : ''), msGrade: ms.grade || '',
         zone: (x.zone && (x.zone.zone || x.zone.use_zone)) || '', zoneCls: (x.zone && x.zone.cls) || '',
         zoneGrade: (x.zone && x.zone.grade) || '미확인', temp: x.temp || '', ms: ms,
         grade: ms.grade || x.grade || '미확인', verdict: x.verdict || ''
@@ -2044,23 +2124,30 @@
     M.all('props').forEach(function (x) {
       if (!(+x.size_py > 0)) return;
       out.push({ key: 'props:' + x.id, t: 'props', id: x.id, x: x, name: x.name, region: x.region, address: x.address, kind: '물류 물건',
-        land: numFromM2(x.scale) && /대지/.test(String(x.scale)) ? numFromM2(String(x.scale).split('대지')[1]) : null,
-        gfa: +x.size_py, existing: +x.size_py, bcr: null, far: null,
-        zone: x.zone || '', zoneCls: '', zoneGrade: '미확인', temp: (/저온/.test(String(x.scale)) ? '저온' : (/상온/.test(String(x.scale)) ? '상온' : '')),
+        land: landOfRec(x),
+        gfa: +x.size_py, existing: +x.size_py,
+        bcr: pctOf(x.zone_bcr) || pctOf(x.bcr), far: pctOf(x.zone_far_applied),
+        msBasis: x.zone_far_applied ? '적용 용적률 ' + x.zone_far_applied + (x.zone_src ? ' — ' + x.zone_src : '') : '',
+        msGrade: x.zone_far_applied ? '확인(공부)' : '',
+        zone: x.zone || '', zoneCls: x.zone_cls || '',
+        zoneGrade: x.zone_src ? '확인(' + String(x.zone_src).slice(0, 24) + ')' : '미확인',
+        temp: (/저온/.test(String(x.scale)) ? '저온' : (/상온/.test(String(x.scale)) ? '상온' : '')),
         ms: null, grade: '확인(DB 규모 표기)', verdict: x.status || '' });
     });
     M.all('dev').forEach(function (x) {
       if (!/창고|물류/.test(String(x.name || '') + ' ' + String(x.use || '') + ' ' + String(x.grp || ''))) return;
       var l = numFromM2(x.land);
       out.push({ key: 'dev:' + x.id, t: 'dev', id: x.id, x: x, name: x.name, region: x.region, address: x.address, kind: '개발(인허가)',
-        land: l, gfa: +x.size_py || null, existing: +x.size_py || 0, bcr: null, far: null,
+        land: l || landOfRec(x), gfa: +x.size_py || null, existing: +x.size_py || 0,
+        bcr: pctOf(x.zone_bcr) || pctOf(x.bcr), far: pctOf(x.zone_far_applied),
         zone: x.zone || '', zoneCls: /계획관리/.test(String(x.zone || '')) ? '계획관리' : '', zoneGrade: '확인(건축HUB)',
         temp: '', ms: null, grade: '확인(건축HUB)', verdict: x.stage || x.status || '' });
     });
     M.all('mpl').forEach(function (x) {
       if (!(+x.size_py > 0)) return;
       out.push({ key: 'mpl:' + x.id, t: 'mpl', id: x.id, x: x, name: x.name, region: x.region, address: x.address, kind: '후보 부지',
-        land: +x.size_py, gfa: null, existing: 0, bcr: null, far: null,
+        land: +x.size_py, gfa: null, existing: 0,
+        bcr: pctOf(x.zone_bcr) || pctOf(x.bcr), far: pctOf(x.zone_far_applied),
         zone: x.zone || '', zoneCls: /계획관리/.test(String(x.zone || '')) ? '계획관리' : '', zoneGrade: '미확인',
         temp: '', ms: null, grade: '확인(DB 규모 표기)', verdict: x.status || '' });
     });
@@ -2076,51 +2163,126 @@
   /* ── 매스 계산 — 대지 · 건폐/용적 · 목표 연면적 ──────────────────────
      건폐·용적이 데이터에 없으면 계획관리지역(40%/120%)만 가정합니다.
      이 값은 후보 데이터(mass_study)가 이미 쓰던 가정과 같은 기준입니다. 근거 없는 다른 용도지역은 산출하지 않습니다. */
+  /* 후보별 매스 입력값(건폐·용적·지하·전용률·층고·용도지역) — 화면에서 고친 값만 기억합니다. */
+  function msOv(c) { return (F.msOv && c && F.msOv[c.key]) || {}; }
   function rvMass(c, target) {
     target = +target || 30000;
-    var o = { target: target, land: +(c.land || 0), bcr: c.bcr, far: c.far, basis: '', grade: c.grade || '미확인', gates: [] };
-    if (o.far == null && /계획관리/.test(String(c.zone || '') + ' ' + String(c.zoneCls || ''))) {
-      o.bcr = 40; o.far = 120; o.basis = '계획관리지역 40% / 창고 120% (후보 데이터와 같은 가정)'; o.grade = '추정(가정)';
+    var ov = msOv(c);
+    var zoneKey = ov.zone || c.zoneKey || zoneKeyText(String(c.zone || '') + ' ' + String(c.zoneCls || ''));
+    var pre = zonePresetOf(zoneKey);
+    var zChosen = !!ov.zone;           /* 화면에서 용도지역을 고른 경우 — 그 지역 법정 상한을 우선 */
+    var bcr = ov.bcr != null ? +ov.bcr : ((zChosen && pre) ? pre.bcr : (c.bcr != null ? +c.bcr : (pre ? pre.bcr : null)));
+    var far = ov.far != null ? +ov.far : ((zChosen && pre) ? pre.far : (c.far != null ? +c.far : (pre ? pre.far : null)));
+    var o = {
+      target: target, land: +(c.land || 0), bcr: bcr, far: far, basis: '', grade: c.grade || '미확인', gates: [],
+      zoneKey: zoneKey, zoneName: pre ? pre.n : '', direct: !!(ov.bcr != null || ov.far != null)
+    };
+    if (o.direct) { o.basis = '직접 입력(화면)'; o.grade = '직접입력'; }
+    else if (zChosen && pre) { o.basis = pre.n + ' 법정 상한(국토계획법 시행령 §84·§85)'; o.grade = '추정(가정)'; }
+    else if (c.bcr != null && c.far != null) { o.basis = c.msBasis || '후보 데이터 적용 값(건축HUB·토지이음)'; o.grade = c.msGrade || c.grade || '확인'; }
+    else if (c.far != null && pre) { o.basis = '용적률 ' + cD1(c.far) + '%(공부·DB 적용값) · 건폐 ' + cD1(pre.bcr) + '%(' + pre.n + ' 가정)'; o.grade = '확인(적용 용적률)·추정(건폐)'; }
+    else if (pre) { o.basis = pre.n + ' 법정 상한(국토계획법 시행령 §84·§85)'; o.grade = '추정(가정)'; }
+    if ((bcr == null || far == null) && /계획관리/.test(String(c.zone || '') + ' ' + String(c.zoneCls || ''))) {
+      o.bcr = 40; o.far = 120; bcr = 40; far = 120;
+      o.basis = '계획관리지역 40% / 창고 120% (후보 데이터와 같은 가정)'; o.grade = '추정(가정)';
     }
     if (!(o.land > 0)) o.gates.push('대지면적 미확인');
-    if (!(o.far > 0)) o.gates.push('용도지역·건폐/용적 미확인 — 법정 상한을 적용하지 않았습니다');
+    if (!(far > 0)) o.gates.push('용도지역·용적률 미확인 — 법정 상한을 적용하지 않았습니다');
+    if (!(bcr > 0)) o.gates.push('건폐율 미확인 — 건축면적·층수를 낼 수 없습니다');
     if (o.gates.length) return o;
-    o.cap = o.land * o.far / 100;
-    o.footprint = o.land * (o.bcr || 0) / 100;
-    o.floors = o.footprint > 0 ? Math.ceil(target / o.footprint) : null;
-    o.needLand = target / (o.far / 100);
-    o.achv = o.cap / target * 100;
-    o.short = o.cap - target;
+
+    /* 매스 — mass_study.js 와 같은 순서 */
+    o.buildPy = o.land * bcr / 100;                       /* 건축면적 */
+    o.gfaPy = o.land * far / 100;                          /* 지상 연면적 */
+    o.basePy = o.buildPy * 0.92;                           /* 지하층당 바닥면적(외곽·램프 제외) */
+    o.basement = ov.basement != null ? Math.max(0, Math.min(8, Math.round(+ov.basement))) : +CASE.basement;
+    o.basementPy = o.basePy * o.basement;
+    o.totalGfaPy = o.gfaPy + o.basementPy;
+    o.floors = Math.ceil(o.gfaPy / Math.max(1, o.buildPy));
+    o.fh = ov.fh != null ? +ov.fh : CASE.fh;
+    o.heightM = o.floors * o.fh + o.basement * 4;
+    o.effPct = ov.eff != null ? +ov.eff : CASE.effPct;
+    o.effPy = o.gfaPy * o.effPct / 100;
+    o.parkSlots = Math.floor(o.gfaPy * PY / PARK_SLOT_M2);
+    o.needLand = target / (far / 100);
+    o.achv = o.gfaPy / target * 100;
+    o.short = o.gfaPy - target;
     o.existing = +(c.existing || 0);
-    o.expand = o.existing > 0 ? Math.max(0, o.cap - o.existing) : 0;
+    o.expand = o.existing > 0 ? Math.max(0, o.gfaPy - o.existing) : 0;
+
+    /* 물류센터 지표 — 2층 이상이면 램프·도크를 함께 계산(mass_study.js LOGI) */
+    var side = Math.sqrt(o.buildPy * PY);
+    var rampNeeded = o.floors >= 2;
+    var rampLen = Math.ceil(o.fh * 100 / LOGI.slope);
+    var rampW = LOGI.rampW + LOGI.rampShoulder;
+    var perim = 4 * side, usable = perim * LOGI.usablePerim;
+    var docksPerim = Math.floor(usable / LOGI.dockPitch);
+    var trucks = Math.round(o.buildPy * PY * o.floors / LOGI.m2PerTruck);
+    var docksFlow = Math.ceil(trucks / LOGI.dockPerDay);
+    var docks = Math.max(1, Math.min(docksFlow, Math.max(1, docksPerim)));
+    o.logi = {
+      clearH: LOGI.clearH, floorLoad: LOGI.floorLoad, rampNeeded: rampNeeded,
+      rampType: !rampNeeded ? '불필요(1층)' : (o.floors >= 4 ? '나선형 램프' : (o.floors === 2 ? '외부 직선 경사로' : '외부 경사로 + 내부 램프')),
+      rampLen: rampLen, rampW: rampW, rampPy: rampNeeded ? rampLen * rampW * Math.max(1, o.floors - 1) / PY : 0,
+      docks: docks, docksPerim: docksPerim, docksFlow: docksFlow, trucks: trucks,
+      apronPy: docks * LOGI.dockPitch * LOGI.apronD / PY, perimLimited: docksFlow > docksPerim
+    };
+    o.cap = o.gfaPy;                 /* 호환: 용적 상한 = 지상 연면적 */
+    o.footprint = o.buildPy;
     return o;
   }
-  /* 지도 설명장·개략 패널 공용 — 매스 요약 + 막대(목표선 반응) */
+  /* 지도 설명장·개략 패널 공용 — 매스 요약 + 막대(목표선 반응)
+     사내 표준 개략 가설계와 같은 순서: 용도지역·건폐/용적 입력 → 건축면적·지상/지하 연면적 → 층수·전용면적·물류 지표 */
   function rvMassBlock(c, target) {
     var m = rvMass(c, target || RVT.target);
-    var h = '<section class="vsec"><h4>개략설계 매스 <span class="mini">목표 연면적 ' + cN(m.target) + '평</span></h4>';
+    var ov = msOv(c);
+    var curZone = ov.zone || m.zoneKey || '';
+    var h = '<section class="vsec"><h4>개략설계 매스 <span class="mini">표준 개략 가설계 · 목표 연면적 ' + cN(m.target) + '평</span></h4>';
+    h += '<div class="case-ctl mszone"><label>용도지역</label>' +
+      '<select data-mszone="' + esc(c.key) + '">' +
+      '<option value=""' + (!curZone ? ' selected' : '') + '>미확인 — 확인된 값만 적용</option>' +
+      ZONE_PRESET.map(function (z) { return '<option value="' + z.k + '"' + (curZone === z.k ? ' selected' : '') + '>' + esc(z.n) + ' · 건폐 ' + z.bcr + '%/용적 ' + cD1(z.far) + '%</option>'; }).join('') +
+      '</select>' +
+      '<input type="number" step="1" min="1" max="100" data-msbcr="' + esc(c.key) + '" value="' + (m.bcr != null ? m.bcr : '') + '" placeholder="건폐%">' +
+      '<input type="number" step="5" min="1" max="2500" data-msfar="' + esc(c.key) + '" value="' + (m.far != null ? m.far : '') + '" placeholder="용적%">' +
+      '<label class="mini">지하</label><input type="number" step="1" min="0" max="8" data-msbase="' + esc(c.key) + '" value="' + (m.basement != null ? m.basement : CASE.basement) + '" title="지하층수">' +
+      '<span class="mini">층</span><span class="sp"></span>' +
+      '<span class="mini">' + (m.basis ? esc(m.basis) + ' ' + gradeTag(m.grade) : '용도지역 미확인') + '</span></div>';
     if (m.gates.length) {
       h += '<div class="case-gate">⛔ <b>매스 산출 불가</b> — ' + esc(m.gates.join(' · ')) + '</div>';
-      return h + '<p class="case-note">대지면적·용도지역(건폐·용적)이 확인되면 이 자리에 건축면적·층수·필요 대지가 계산됩니다.</p></section>';
+      return h + '<p class="case-note">대지면적과 용도지역(건폐·용적)이 입력되면 이 자리에 건축면적·지상·지하 연면적·층수·전용면적이 계산됩니다.</p></section>';
     }
     var rows = [];
     if (m.existing) rows.push({ k: '기존 연면적', v: m.existing, c: '#94a3b8', t: cN(m.existing) + '평' });
-    if (m.cap) rows.push({ k: '용적 상한', v: m.cap, c: '#0f766e', t: cN(m.cap) + '평' });
-    if (m.footprint) rows.push({ k: '건축면적', v: m.footprint, c: '#2f6fed', t: cN(m.footprint) + '평' });
+    if (m.buildPy) rows.push({ k: '건축면적', v: m.buildPy, c: '#2f6fed', t: cN(m.buildPy) + '평' });
+    rows.push({ k: '지상 연면적', v: m.gfaPy, c: '#0f766e', t: cN(m.gfaPy) + '평' });
+    if (m.basementPy) rows.push({ k: '지하 연면적', v: m.basementPy, c: '#8b5cf6', t: cN(m.basementPy) + '평' });
     rows.push({ k: '목표 연면적', v: m.target, c: '#b08d3f', t: cN(m.target) + '평' });
     h += vBar(rows, m.target);
     h += '<div class="vkv">';
     function rw(k, v, cls) { if (v) h += '<div class="vr2"><span>' + k + '</span><b class="' + (cls || '') + '">' + esc(v) + '</b></div>'; }
     rw('대지면적', cN(m.land) + '평 (' + cN(m.land * PY) + '㎡)');
     rw('건폐·용적', '건폐 ' + cD1(m.bcr) + '% · 용적 ' + cD1(m.far) + '%');
-    rw('건축면적(1층)', cN(m.footprint) + '평');
-    rw('지상 연면적(용적 상한)', cN(m.cap) + '평');
-    rw('목표 달성 층수', m.floors ? cN(m.floors) + '층' : '—');
-    rw('목표에 필요한 대지', cN(m.needLand) + '평' + (m.needLand > m.land ? ' (보유 대지보다 ' + cN(m.needLand - m.land) + '평 부족)' : ' (보유 대지로 충족)'), m.needLand > m.land ? 'bad' : 'ok');
+    rw('건축면적(1층)', cN(m.buildPy) + '평 (' + cN(m.buildPy * PY) + '㎡)');
+    rw('지상 연면적', cN(m.gfaPy) + '평 · 지상 ' + cN(m.floors) + '층', 'ok');
+    rw('지하 연면적', m.basement ? cN(m.basementPy) + '평 · 지하 ' + m.basement + '층' : '없음(지하 0층)');
+    rw('총 연면적(지하 포함)', cN(m.totalGfaPy) + '평 — 사업수지 공사비 기준');
+    rw('건물 높이(개략)', cN(m.heightM) + 'm (층고 ' + cD1(m.fh) + 'm)');
+    rw('전용면적(임대 기준)', cN(m.effPy) + '평 (전용률 ' + cD1(m.effPct) + '%)');
     rw('목표 대비', cD1(m.achv) + '% · ' + (m.short >= 0 ? '충족 +' + cN(m.short) + '평' : '미달 ' + cN(Math.abs(m.short)) + '평'), m.short >= 0 ? 'ok' : 'bad');
+    rw('목표에 필요한 대지', cN(m.needLand) + '평' + (m.needLand > m.land ? ' (보유보다 ' + cN(m.needLand - m.land) + '평 부족)' : ' (보유 대지로 충족)'), m.needLand > m.land ? 'bad' : 'ok');
     if (m.existing) rw('증축 여지', cN(m.expand) + '평');
     h += '</div>';
-    h += '<p class="case-note">건폐·용적 근거: ' + esc(m.basis || (c.zoneGrade || '후보 데이터')) + ' ' + gradeTag(m.grade) + ' · 목표 연면적은 화면 위 입력값입니다(기본 30,000평).</p>';
+    /* 물류센터 지표 — mass_study.js 와 같은 상수로 계산 */
+    var lg = m.logi || {};
+    h += '<div class="case-sub">물류센터 지표 <span>(개략)</span></div><div class="vkv">';
+    rw('유효고 · 바닥하중', cD1(lg.clearH) + 'm · ' + cD1(lg.floorLoad) + 't/㎡');
+    rw('차량 램프', lg.rampNeeded ? esc(lg.rampType) + ' · 경사 ' + LOGI.slope + '% · 길이 ' + cN(lg.rampLen) + 'm · 램프 면적 ' + cN(lg.rampPy) + '평' : '불필요(1층)');
+    rw('도크 수', cN(lg.docks) + '대 (둘레 기준 ' + cN(lg.docksPerim) + ' · 물동량 기준 ' + cN(lg.docksFlow) + (lg.perimLimited ? ' — 둘레 제약' : '') + ')');
+    rw('접안장(에이프런)', cN(lg.apronPy) + '평 (도크 × 3.8m × 32m)');
+    rw('법정 주차(창고)', cN(m.parkSlots) + '대 (400㎡당 1대)');
+    h += '</div>';
+    h += '<p class="case-note">건폐·용적 근거: ' + esc(m.basis || '미확인') + ' ' + gradeTag(m.grade) + ' · 물류 지표는 mass_study.js 기본 상수(유효고 10m·바닥하중 2.0t/㎡·램프 1:10·도크 3.8m·접안장 32m)를 적용한 개략치입니다. 초기 사업성검토용이며 인허가·실시설계 도면이 아닙니다.</p>';
     return h + '</section>';
   }
 
@@ -2152,25 +2314,36 @@
     var mixed = /상온/.test(String(c.temp || '')) && /저온/.test(String(c.temp || ''));
     var m = rvMass(c, RVT.target);
     var site = +(c.land || 0);
-    var devGfa = m.cap ? Math.min(RVT.target, m.cap) : (+(c.gfa || 0));
-    var mode = (m.cap ? '신축' : (c.existing ? '기존' : '신축'));
+    var msOk = !m.gates.length;
+    /* 표준 규칙 — 규모는 목표치가 아니라 대지×용적률에서 나옵니다.
+       다만 이미 지어진 자산(기존 연면적이 용적 상한의 50% 이상)은 신축이 아니라
+       기보유 자산으로 보고 공사비를 넣지 않습니다(수익형 밸류에이션). */
+    var gfaPy = msOk ? m.gfaPy : (+(c.gfa || 0));
+    var totalPy = msOk ? m.totalGfaPy : gfaPy;
+    /* 물류 물건(보유 자산)은 지어진 건물 기준 수익형으로, 개발 후보(3트랙·인허가·부지)는
+       대지×용적률 신축으로 봅니다. 기존 연면적이 용적 상한에 근접한 경우도 신축으로 보지 않습니다. */
+    var built = (c.t === 'props' && m.existing > 0) || (msOk && m.existing > 0 && m.existing >= m.gfaPy * 0.5);
+    var mode = built ? '기존' : (msOk ? '신축' : '기존');
+    if (built) { gfaPy = m.existing; totalPy = m.existing; }
     var rg = mktRegionOf(c);
     var mk = rg ? mkFind(MK.latest, rg, temp) : null;
     var rent = (mk && mk.n >= 2) ? Math.round(mk.rent_avg * 10000) : 0;
     var vac = refLast('vac', temp), capr = refLast('cap', '수도권');
     var build = CASE.build[temp];
     var o = {
-      c: c, temp: temp, mixed: mixed, mode: mode, site: site, gfa: devGfa, cap: m.cap || 0,
+      c: c, m: m, temp: temp, mixed: mixed, mode: mode, site: site,
+      gfaPy: gfaPy, totalPy: totalPy, basementPy: msOk ? m.basementPy : 0, floors: msOk ? m.floors : null,
+      effPct: msOk ? m.effPct : CASE.effPct,
       region: rg, rentRow: mk, rent: rent, vacPct: vac ? vac.v : null, vacMeta: vac,
       capPct: capr ? capr.v : null, capMeta: capr,
       buildCost: (mode === '기존' ? 0 : build.v), buildMeta: build,
       acqPct: CASE.acqPct, designPct: CASE.designPct, reservePct: CASE.reservePct,
-      opexPct: CASE.opexPct, effPct: CASE.effPct,
-      devYears: CASE.devYears, holdYears: CASE.holdYears, growthPct: CASE.growthPct, stabMonths: CASE.stabMonths,
+      opexPct: CASE.opexPct, devYears: CASE.devYears, holdYears: CASE.holdYears, growthPct: CASE.growthPct, stabMonths: CASE.stabMonths,
+      ltv: CASE.ltv, finRate: CASE.finRate, exitCostPct: CASE.exitCostPct,
       gates: []
     };
-    if (!(o.site > 0)) o.gates.push('대지면적 미확인');
-    if (!(o.gfa > 0)) o.gates.push('연면적 미확인(용적 상한·기존 연면적 없음)');
+    if (!(o.gfaPy > 0)) o.gates.push('연면적 미확인(대지·용적률 또는 기존 연면적이 없음)');
+    if (mode === '신축' && !(o.buildCost > 0)) o.gates.push('공사비 단가(만원/평) 미입력 — 수지 산출 불가');
     if (!o.rent) o.gates.push((rg ? rg + ' ' + temp : '권역 미확인') + ' 임대료 ' + (mk ? '표본 ' + mk.n + '건 — 표본 부족(2건 미만)' : '집계 없음') + ' — 임의값을 넣지 않아 산출하지 않습니다');
     if (!(o.capPct > 0)) o.gates.push('Exit Cap 미확인');
     return o;
@@ -2191,13 +2364,13 @@
   }
   function caseModel(o, land) {
     land = +land || 0;
-    var leasable = o.gfa * o.effPct / 100;
+    var leasable = o.gfaPy * o.effPct / 100;                 /* 임대면적 = 지상 연면적 × 전용률 */
     var gross = leasable * o.rent * 12 / 1e8;
     var egi = gross * (1 - (o.vacPct || 0) / 100);
     var opex = egi * o.opexPct / 100;
     var noi = egi - opex;
     var acq = land * o.acqPct / 100;
-    var build = o.gfa * o.buildCost / 1e4;
+    var build = o.totalPy * o.buildCost / 1e4;                /* 공사비 = 총 연면적(지하 포함) × 단가 */
     var design = build * o.designPct / 100, reserve = build * o.reservePct / 100;
     var cost = land + acq + build + design + reserve;
     var Td = Math.max(1, Math.round(o.devYears)), H = Math.max(1, Math.round(o.holdYears));
@@ -2211,22 +2384,45 @@
       opYears.push(noiY); cf[Td + hh] = noiY;
     }
     exitVal = opYears[H - 1] * (1 + g) / (o.capPct / 100);
-    netSale = exitVal * 0.995;
+    netSale = exitVal * (1 - o.exitCostPct / 100);
     cf[Td + H] += netSale;
     var sum = 0; for (var q = 0; q < cf.length; q++) sum += cf[q];
-    var npv = 0; for (var t2 = 0; t2 < cf.length; t2++) npv += cf[t2] / Math.pow(1 + 0.12, t2);
+    /* 레버리지 — devcase.js 단순 원금만기 모델(개발기 이자 자본화) */
+    var debt = cost * o.ltv / 100, equity = cost - debt, eqIrr = NaN, eqCf = [], devInterest = 0;
+    var intY = debt * (o.finRate / 100);
+    if (equity > 0) {
+      devInterest = intY * Td;
+      eqCf[0] = -equity;
+      for (var k2 = 1; k2 <= Td; k2++) eqCf[k2] = 0;
+      for (var h2 = 1; h2 <= H; h2++) eqCf[Td + h2] = (opYears[h2 - 1] || 0) - intY;
+      eqCf[Td + H] = (eqCf[Td + H] || 0) + netSale - debt - devInterest;
+      eqIrr = irrOf(eqCf);
+    }
     return {
       land: land, acq: acq, build: build, design: design, reserve: reserve, cost: cost,
       gross: gross, egi: egi, opex: opex, noi: noi, leasable: leasable,
-      cf: cf, irr: irrOf(cf), profit: sum, npv: npv, exitVal: exitVal, netSale: netSale,
+      cf: cf, irr: irrOf(cf), profit: sum, npv: npvOf(cf, 12), exitVal: exitVal, netSale: netSale,
       landPerPy: o.site > 0 ? land * 1e4 / o.site : NaN,
-      costPerPy: o.gfa > 0 ? cost * 1e4 / o.gfa : NaN,
-      goiCap: cost > 0 ? noi / cost * 100 : NaN, Td: Td, H: H
+      costPerPy: o.totalPy > 0 ? cost * 1e4 / o.totalPy : NaN,
+      buildPerPy: o.totalPy > 0 ? build * 1e4 / o.totalPy : NaN,
+      goiCap: cost > 0 ? noi / cost * 100 : NaN,
+      margin: cost > 0 ? sum / cost * 100 : NaN,
+      debt: debt, equity: equity, devInterest: devInterest, eqIrr: eqIrr,
+      coc: (equity > 0 && opYears.length) ? (opYears[0] - intY) / equity * 100 : NaN,
+      dscr: intY > 0 ? (opYears[0] || 0) / intY : NaN,
+      Td: Td, H: H
     };
+  }
+  function npvOf(cf, ratePct) {
+    var s = 0, r = ratePct / 100;
+    for (var t = 0; t < cf.length; t++) s += cf[t] / Math.pow(1 + r, t);
+    return s;
   }
   function caseSolve(o, target) {
     if (o.gates.length) return { v: NaN, why: o.gates[0] };
-    var lo = 0, hi = Math.max(200, (o.gfa * o.rent * 12 / 1e8) * 6);
+    /* 상한을 임대수입이 아니라 토지가(평당 2,000만원)로 잡습니다 —
+       임대수입 기준 상한은 3만평급에서 금방 목표를 넘겨 역산이 상한에 붙습니다. */
+    var lo = 1, hi = Math.max(500, o.totalPy * 2000 / 1e4);   /* lo=1억: 공사비가 없는 기존 자산도 IRR이 정의되게 */
     var f = function (L) { return caseModel(o, L).irr; };
     var fHi = f(hi);
     if (!isFinite(fHi)) return { v: NaN, why: '수입 가정으로 IRR 계산 불가' };
@@ -2251,6 +2447,10 @@
     }
     var deals = x.deals || [];
     for (var j = deals.length - 1; j >= 0; j--) if (deals[j].eok && /매매/.test(deals[j].type)) return { v: +deals[j].eok, label: '최근 거래가 ' + deals[j].text + ' (' + deals[j].date + ')', src: deals[j].src, grade: deals[j].grade };
+    /* 물류 물건 DB의 가격란 — 성격(매입가·호가·감정가)을 함께 보여 주고, 성격이 다르면 합치지 않습니다. */
+    var ps = String(x.price || '');
+    var pm = ps.match(/([\d,]+(?:\.\d+)?)\s*억/);
+    if (pm) return { v: +String(pm[1]).replace(/,/g, ''), label: 'DB 가격란 — ' + ps.slice(0, 42), src: '물류 물건 DB 가격 표기', grade: '확인(DB 표기)' };
     return null;
   }
   function caseLandFor(c, o, target) {
@@ -2271,7 +2471,7 @@
     var m = inp.gates.length ? null : caseModel(inp, landInfo.v);
     var sv = inp.gates.length ? { v: NaN, why: inp.gates[0] } : caseSolve(inp, target);
     var h = '<section class="' + (opt.compact ? 'vsec' : 'case-block') + '">';
-    if (!opt.compact) h += '<h3>사업수지 <span class="mini">개발 사업수지 · IRR · 역산 매입가</span></h3>';
+    if (!opt.compact) h += '<h3>사업수지 <span class="mini">사내 표준 사업수지 — 사업비 · NOI · Exit Cap · IRR · 역산 매입가</span></h3>';
 
     if (inp.gates.length) {
       h += '<div class="case-gate">⛔ <b>사업수지 산출 불가</b><br><span>' + esc(inp.gates.join(' · ')) + '</span></div>';
@@ -2279,19 +2479,22 @@
       return h + '</section>';
     }
     var unk = 0;
-    /* KPI */
+    /* KPI — 사내 표준 사업수지와 같은 6개 */
     h += '<div class="case-kpis">';
     function kp(k, v, s, cls) { h += '<div class="case-kpi ' + (cls || '') + '"><span class="k">' + k + '</span><span class="v">' + v + '</span><span class="s">' + esc(s) + '</span></div>'; }
     kp('총사업비', cN(m.cost) + '억', '토지 ' + cN(m.land) + ' + 공사비 ' + cN(m.build) + ' + 부대');
-    kp('사업 IRR', isFinite(m.irr) ? cD1(m.irr) + '%' : '—', '무차입 · 공사비 포함(참고 매입가 기준)', isFinite(m.irr) ? (m.irr >= target ? 'good' : 'bad') : '');
-    kp('역산 최대 매입가', isFinite(sv.v) ? cN(sv.v) + '억' : '계산 불가', isFinite(sv.v) ? ('평당 ' + cN(sv.v * 1e4 / Math.max(1, inp.site)) + '만원 · 목표 ' + cD1(target) + '%') : (sv.why || ''), 'strong');
-    kp('연 NOI', cN(m.noi) + '억', '임대수입 ' + cN(m.egi) + ' − 운영비 ' + cN(m.opex));
-    kp('GOI Cap', cD2(m.goiCap) + '%', 'NOI ÷ 총사업비');
-    kp('순이익(누적)', cN(m.profit) + '억', '보유 ' + m.H + '년 · Exit Cap ' + cD2(inp.capPct) + '%', m.profit > 0 ? 'good' : 'bad');
+    kp('사업 IRR', isFinite(m.irr) ? cD1(m.irr) + '%' : '—', '무차입 · 공사비 포함(기준 매입가)', isFinite(m.irr) ? (m.irr >= target ? 'good' : 'bad') : '');
+    kp('레버리지 IRR', isFinite(m.eqIrr) ? cD1(m.eqIrr) + '%' : '—', 'LTV ' + cN(inp.ltv) + '% · 금리 ' + cD1(inp.finRate) + '% · 원금만기');
+    kp('역산 최대 매입가', isFinite(sv.v) ? cN(sv.v) + '억' : '계산 불가',
+      isFinite(sv.v) ? ((inp.site > 0 ? '평당 ' + cN(sv.v * 1e4 / inp.site) + '만원 · ' : '대지 미확인 · ') + '목표 ' + cD1(target) + '%')
+        : (/못 미침/.test(sv.why || '') ? '목표 수익률을 만족하는 매입가 없음' : (sv.why || '')), 'strong');
+    kp('순이익(누적)', cN(m.profit) + '억', isFinite(m.margin) ? '총사업비 대비 ' + cD1(m.margin) + '%' : ('Exit Cap ' + cD2(inp.capPct) + '%'), m.profit > 0 ? 'good' : 'bad');
+    kp('NPV @' + cD1(target) + '%', cN(m.npv) + '억', '목표 수익률 할인', m.npv > 0 ? 'good' : 'bad');
     h += '</div>';
     if (!(landInfo.v > 0)) h += '<div class="case-warn">지불 가능한 매입가가 없습니다(공사비 대비 수입 부족). 아래 IRR·순이익은 <b>토지비를 넣지 않은 상태</b>의 값입니다 — 매입가를 직접 넣어 다시 계산해 보세요.</div>';
     h += '<p class="case-note">기준 매입가 <b>' + cN(landInfo.v) + '억</b> — ' + esc(landInfo.label) + ' ' + gradeTag(landInfo.grade) +
-      (landInfo.src ? ' · ' + esc(landInfo.src) : '') + ' · 개발 연면적 ' + cN(inp.gfa) + '평(' + (inp.mode === '기존' ? '기존 연면적 기준' : '목표·용적 상한 중 작은 값') + ') · ' + inp.temp + (inp.mixed ? '(복합 — 상온 기준)' : '') + '</p>';
+      (landInfo.src ? ' · ' + esc(landInfo.src) : '') + ' · 지상 연면적 ' + cN(inp.gfaPy) + '평 + 지하 ' + cN(inp.basementPy) +
+      '평 = 총 ' + cN(inp.totalPy) + '평(' + (inp.mode === '기존' ? '기보유 자산 — 기존 연면적 기준' : '대지 × 용적률 산출') + ') · ' + inp.temp + (inp.mixed ? '(복합 — 상온 기준)' : '') + '</p>';
     h += '<div class="case-ctl"><label>매입가(억원)</label>' +
       '<input type="number" step="10" data-dcland="' + esc(c.key) + '" value="' + Math.round(landInfo.v) + '">' +
       '<button type="button" class="chip" data-dcreset="' + esc(c.key) + '">역산값 적용</button>' +
@@ -2310,55 +2513,74 @@
     var rows = [
       ['토지 매입가', m.land, '대지 ' + cN(inp.site) + '평', landInfo.label + ' — ' + (landInfo.src || '역산'), landInfo.grade],
       ['취득 부대비용 ' + cD1(inp.acqPct) + '%', m.acq, '취득세·등기', '취득세 4.0 + 지방교육세 0.4(지방세법 §11) + 등기·법무 0.2(가정)', '확정(법령)·일부 가정'],
-      [inp.mode === '기존' ? '공사비 — 기존 자산(신축 없음)' : '공사비 ' + cN(inp.buildCost) + '만원/평 × ' + cN(inp.gfa) + '평', m.build, inp.mode === '기존' ? '—' : inp.buildMeta.src.slice(0, 30), inp.buildMeta.grade],
+      [inp.mode === '기존' ? '공사비 — 기보유 자산(신축 없음)' : '공사비 ' + cN(inp.buildCost) + '만원/평 × ' + cN(inp.totalPy) + '평(지하 포함)', m.build, inp.mode === '기존' ? '—' : inp.buildMeta.src.slice(0, 30), inp.buildMeta.grade],
       ['설계·감리·인허가 ' + cD1(inp.designPct) + '%', m.design, '공사비 대비', '출처 없음 — 통상 5~8% 범위', '미확인'],
       ['예비비 ' + cD1(inp.reservePct) + '%', m.reserve, '공사비 대비', '출처 없음 — 통상 3~10% 범위', '미확인']
     ];
     rows.forEach(function (r, ri) {
-      var per = (ri < 2) ? (inp.site > 0 ? r[1] * 1e4 / inp.site : NaN) : (inp.gfa > 0 ? r[1] * 1e4 / inp.gfa : NaN);
+      var per = (ri < 2) ? (inp.site > 0 ? r[1] * 1e4 / inp.site : NaN) : (inp.totalPy > 0 ? r[1] * 1e4 / inp.totalPy : NaN);
       h += '<tr><th>' + esc(r[0]) + '</th><td class="num">' + cN(r[1]) + '</td><td>' + cN(per) + '</td><td>' + cD1(m.cost > 0 ? r[1] / m.cost * 100 : NaN) + '%</td><td class="src">' + esc(r[2]) + ' ' + gradeTag(r[3]) + '</td></tr>';
     });
-    h += '<tr class="sum"><th>총사업비</th><td class="num">' + cN(m.cost) + '</td><td>' + cN(m.costPerPy) + '</td><td>100%</td><td class="src">공사비 포함 · 금융비 제외</td></tr>';
+    h += '<tr class="sum"><th>총사업비</th><td class="num">' + cN(m.cost) + '</td><td>' + cN(m.costPerPy) + '</td><td>100%</td><td class="src">공사비 포함 · 금융비 제외(레버리지 IRR에만 반영)</td></tr>';
+    h += '<tr><th>레버리지 금융비(참고)</th><td>' + cD1(m.devInterest) + '</td><td>—</td><td>—</td><td class="src">개발기 ' + m.Td + '년 이자 · 금리 ' + cD1(inp.finRate) + '% ' + gradeTag('미확인') + '</td></tr>';
+    h += '<tr><th>자기자본 / 대출</th><td>' + cN(m.equity) + ' / ' + cN(m.debt) + '</td><td>—</td><td>—</td><td class="src">LTV ' + cN(inp.ltv) + ' · CoC ' + cD1(m.coc) + '% · DSCR ' + cD2(m.dscr) + '</td></tr>';
     h += '</tbody></table></div>';
 
     /* ② 수입·NOI */
     h += '<div class="case-sub">② 수입 · NOI <span>(억원/년)</span></div><div class="case-scroll"><table class="case-tbl"><tbody>';
-    h += '<tr><th>임대면적 ' + cN(m.leasable) + '평 × 평당 ' + cN(inp.rent) + '원/월 × 12</th><td class="num">' + cN(m.gross) + '</td><td class="src">' + esc(inp.region + ' ' + inp.temp) + ' 임대료 — NBL 리스팅 집계 n=' + (inp.rentRow ? inp.rentRow.n : '—') + ' · ' + esc(inp.rentRow ? inp.rentRow.asof : '') + ' ' + gradeTag('실측(집계)') + '</td></tr>';
+    h += '<tr><th>임대면적 ' + cN(m.leasable) + '평(지상 ' + cN(inp.gfaPy) + '평 × 전용률 ' + cD1(inp.effPct) + '%) × 평당 ' + cN(inp.rent) + '원/월 × 12</th><td class="num">' + cN(m.gross) + '</td><td class="src">' + esc(inp.region + ' ' + inp.temp) + ' 임대료 — NBL 리스팅 집계 n=' + (inp.rentRow ? inp.rentRow.n : '—') + ' · ' + esc(inp.rentRow ? inp.rentRow.asof : '') + ' ' + gradeTag('실측(집계)') + '</td></tr>';
     h += '<tr><th>공실 ' + cD1(inp.vacPct) + '% 차감</th><td class="num">−' + cN(m.gross - m.egi) + '</td><td class="src">Rsquare 물류 DB 25.4Q · ' + esc(inp.vacMeta ? inp.vacMeta.label : '') + ' (전국 대형센터)</td></tr>';
     h += '<tr><th>운영비 ' + cD1(inp.opexPct) + '% (관리·유지·보험·제세)</th><td class="num">−' + cN(m.opex) + '</td><td class="src">출처 없음 — 사내 물류 기본값(실사 필요) ' + gradeTag('미확인') + '</td></tr>';
-    h += '<tr class="sum"><th>NOI</th><td class="num">' + cN(m.noi) + '</td><td class="src">보유 ' + m.H + '년 · NOI 상승 ' + cD1(inp.growthPct) + '%/년</td></tr>';
-    h += '<tr><th>Exit Cap ' + cD2(inp.capPct) + '% 매각가</th><td class="num">' + cN(m.exitVal) + '</td><td class="src">Rsquare 물류 DB 25.4Q · ' + esc(inp.capMeta ? inp.capMeta.label : '') + ' · 매각비용 0.5%</td></tr>';
+    h += '<tr class="sum"><th>NOI</th><td class="num">' + cN(m.noi) + '</td><td class="src">보유 ' + m.H + '년 · NOI 상승 ' + cD1(inp.growthPct) + '%/년 · 안정화 ' + inp.stabMonths + '개월</td></tr>';
+    h += '<tr><th>GOI Cap (NOI ÷ 총사업비)</th><td class="num">' + cD2(m.goiCap) + '%</td><td class="src">취득가 기준이 아닌 총사업비 기준(개발 수지)</td></tr>';
+    h += '<tr><th>Exit Cap ' + cD2(inp.capPct) + '% 매각가</th><td class="num">' + cN(m.exitVal) + '</td><td class="src">Rsquare 물류 DB 25.4Q · ' + esc(inp.capMeta ? inp.capMeta.label : '') + ' · 매각비용 ' + cD1(inp.exitCostPct) + '%</td></tr>';
+    h += '<tr><th>매각 순수령</th><td class="num">' + cN(m.netSale) + '</td><td class="src">보유 ' + m.H + '년차 NOI × (1+g) ÷ Cap</td></tr>';
     h += '</tbody></table></div>';
 
-    /* ③ 매입가 조정 → IRR (±30% 7구간 민감도) */
-    h += '<div class="case-sub">③ 매입가 조정 → IRR 변화 <span>(±30%, 7구간)</span></div><div class="case-scroll"><table class="case-tbl"><thead><tr><th>매입가</th><th>평당</th><th>총사업비</th><th>사업 IRR</th><th>순이익</th><th>목표 대비</th></tr></thead><tbody>';
+    /* ③ 연도별 현금흐름 — 사내 표준 사업수지와 같은 표 */
+    h += '<div class="case-sub">③ 연도별 현금흐름 <span>(억원 · 무차입)</span></div><div class="case-scroll"><table class="case-tbl"><thead><tr><th>연차</th><th>현금흐름</th><th>누적</th><th>구분</th></tr></thead><tbody>';
+    var cum = 0;
+    m.cf.forEach(function (v, i) {
+      cum += v;
+      var stage = i === 0 ? '토지' : (i <= m.Td ? '공사' : (i === m.Td + m.H ? '준공·매각' : '운영'));
+      var fv = Math.abs(v) < 0.05 ? 0 : v, fc = Math.abs(cum) < 0.05 ? 0 : cum;
+      h += '<tr><th>' + i + '년차</th><td class="num ' + (fv < 0 ? 'neg' : 'pos') + '">' + (fv > 0 ? '+' : '') + cD1(fv) + '</td><td>' + (fc > 0 ? '+' : '') + cD1(fc) + '</td><td>' + stage + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+
+    /* ④ 매입가 조정 → IRR (±30%, 7구간) */
+    h += '<div class="case-sub">④ 매입가 조정 → IRR 변화 <span>(±30%, 7구간)</span></div><div class="case-scroll"><table class="case-tbl"><thead><tr><th>매입가</th><th>평당</th><th>총사업비</th><th>사업 IRR</th><th>레버리지 IRR</th><th>순이익</th><th>목표 대비</th></tr></thead><tbody>';
     var base = landInfo.v || 0;
     [-30, -20, -10, 0, 10, 20, 30].forEach(function (p) {
       var L = Math.max(0, base * (1 + p / 100));
       var mm = caseModel(inp, L);
       var dlt = isFinite(mm.irr) ? mm.irr - target : NaN;
-      h += '<tr class="' + (p === 0 ? 'me' : '') + '"><th>' + (p > 0 ? '+' : '') + p + '% · ' + cN(L) + '억</th><td>' + cN(inp.site > 0 ? L * 1e4 / inp.site : NaN) + '</td><td>' + cN(mm.cost) + '</td><td class="num ' + (isFinite(mm.irr) ? (mm.irr >= target ? 'pos' : 'neg') : '') + '">' + (isFinite(mm.irr) ? cD1(mm.irr) + '%' : '—') + '</td><td>' + cN(mm.profit) + '</td><td>' + (isFinite(dlt) ? (dlt > 0 ? '+' : '') + cD1(dlt) + '%p' : '—') + '</td></tr>';
+      h += '<tr class="' + (p === 0 ? 'me' : '') + '"><th>' + (p > 0 ? '+' : '') + p + '% · ' + cN(L) + '억</th><td>' + cN(inp.site > 0 ? L * 1e4 / inp.site : NaN) + '</td><td>' + cN(mm.cost) + '</td><td class="num ' + (isFinite(mm.irr) ? (mm.irr >= target ? 'pos' : 'neg') : '') + '">' + (isFinite(mm.irr) ? cD1(mm.irr) + '%' : '—') + '</td><td>' + (isFinite(mm.eqIrr) ? cD1(mm.eqIrr) + '%' : '—') + '</td><td>' + cN(mm.profit) + '</td><td>' + (isFinite(dlt) ? (dlt > 0 ? '+' : '') + cD1(dlt) + '%p' : '—') + '</td></tr>';
     });
     h += '</tbody></table></div>';
     h += '<p class="case-note">목표 ' + cD1(target) + '%를 넘는 매입가 구간이 지불 가능한 상한입니다. 역산 최대 매입가 ' + (isFinite(sv.v) ? cN(sv.v) + '억' : '계산 불가') + '.</p>';
 
-    /* ④ 가정치 · 출처 · 등급 (항목/값/출처/기준시점/등급) */
-    var as = [];
-    as.push(['대지면적', cN(inp.site) + '평', '후보 데이터' + (c.zoneGrade ? ' (' + c.zoneGrade + ')' : ''), c.x && c.x.asof || '2026-12-12', c.grade || '확인']);
+    /* ⑤ 가정치 · 출처 · 등급 (항목/값/출처/기준시점/등급) */
     var mForRows = rvMass(c, RVT.target);
+    var as = [];
+    as.push(['대지면적', cN(inp.site) + '평 (' + cN(inp.site * PY) + '㎡)', '후보 데이터' + (c.zoneGrade ? ' (' + c.zoneGrade + ')' : ''), (c.x && c.x.asof) || '2026-12-12', c.grade || '확인']);
     as.push(['용도지역 / 건폐·용적', esc((c.zone && !/미확인/.test(String(c.zone))) ? c.zone : '미확인') + ' / 건폐 ' + cD1(mForRows.bcr) + '% · 용적 ' + cD1(mForRows.far) + '%',
       mForRows.basis || (c.zoneGrade || '후보 데이터'), '2026', mForRows.grade]);
-    as.push(['개발 연면적', cN(inp.gfa) + '평', inp.mode === '기존' ? '기존 연면적(공부·공시)' : '목표 연면적 ' + cN(RVT.target) + '평 · 용적 상한 ' + cN(inp.cap) + '평 중 작은 값', '산출', '실측(산출)']);
+    as.push(['건축면적 · 지상 층수', cN(mForRows.buildPy) + '평 · ' + cN(mForRows.floors) + '층', '대지 × 건폐율 · 지상 연면적 ÷ 건축면적', '산출', '실측(산출)']);
+    as.push(['지상 / 지하 / 총 연면적', cN(inp.gfaPy) + ' / ' + cN(inp.basementPy) + ' / ' + cN(inp.totalPy) + '평', '지하 ' + (mForRows.basement || 0) + '층 × 건축면적 × 0.92 — 공사비는 총 연면적 기준', '산출', '실측(산출)']);
+    as.push(['임대면적 전용률', cD1(inp.effPct) + '%', '물류센터 전용률 92% (mass_study.js)', '2026', '추정(근거)']);
+    as.push(['전용면적(임대면적)', cN(m.leasable) + '평', '지상 연면적 ' + cN(inp.gfaPy) + '평 × ' + cD1(inp.effPct) + '%', '산출', '실측(산출)']);
     as.push(['평당 월 임대료', cN(inp.rent) + '원', 'NBL 임대 리스팅 집계 · ' + inp.region + ' ' + inp.temp + ' (n=' + (inp.rentRow ? inp.rentRow.n : 0) + ')', inp.rentRow ? inp.rentRow.asof : '', '실측(집계)']);
     as.push(['공실률', cD1(inp.vacPct) + '%', 'Rsquare 물류 DB 25.4Q · ' + (inp.vacMeta ? inp.vacMeta.label : '') + ' 전국 대형센터', inp.vacMeta ? inp.vacMeta.meta.asOf : '', '확정(원본)']);
     as.push(['Exit Cap', cD2(inp.capPct) + '%', 'Rsquare 물류 DB 25.4Q · ' + (inp.capMeta ? inp.capMeta.label : ''), inp.capMeta ? inp.capMeta.meta.asOf : '', '확정(원본)']);
-    as.push(['평당 공사비', cN(inp.buildCost) + '만원', inp.mode === '기존' ? '기존 자산 — 신축 공사비 없음' : inp.buildMeta.src, '2024~2026', inp.mode === '기존' ? '해당 없음' : inp.buildMeta.grade]);
-    as.push(['취득 부대비용', cD1(inp.acqPct) + '%', '취득세 4.0 + 지방교육세 0.4(지방세법 §11) + 등기·법무 0.2(가정)', '2026', '확정(법령)·일부 가정']);
-    as.push(['설계·감리·인허가 / 예비비', cD1(inp.designPct) + '% / ' + cD1(inp.reservePct) + '%', '출처 없음 — 공사비 대비 통상 범위', '', '미확인']);
+    as.push(['평당 공사비', cN(inp.buildCost) + '만원', inp.mode === '기존' ? '기보유 자산 — 신축 공사비 없음' : inp.buildMeta.src, '2024~2026', inp.mode === '기존' ? '해당 없음' : inp.buildMeta.grade]);
+    as.push(['취득 부대비용', cD1(inp.acqPct) + '%', '취득세 4.0 + 지방교육세 0.4(지방세법 §11) + 등기·법무 0.2(가정) — 물류 4.6%', '2026', '확정(법령)·일부 가정']);
+    as.push(['설계·감리·인허가 / 예비비', cD1(inp.designPct) + '% / ' + cD1(inp.reservePct) + '%', '출처 없음 — 공사비 대비 통상 범위(devcase.js 기본값)', '', '미확인']);
     as.push(['운영비율', cD1(inp.opexPct) + '%', '출처 없음 — 사내 물류 사업수지 기본값', '', '미확인']);
     as.push(['보유·개발기간 / NOI 상승 / 안정화', m.H + '년 / ' + m.Td + '년 / ' + cD1(inp.growthPct) + '% / ' + inp.stabMonths + '개월', '출처 없음 — 사내 사업수지 기본값', '', '미확인']);
+    as.push(['조달 (LTV / 금리 / 개발기)', cN(inp.ltv) + '% / ' + cD1(inp.finRate) + '% / ' + m.Td + '년', '출처 없음 — 조달 조건 입력 필요(레버리지 IRR·CoC·DSCR에만 반영)', '', '미확인']);
     as.push(['목표 수익률', cD1(target) + '%', 'valuation.js VA_PROFILE(코어 5.5 · 코어플러스 8.0 · 밸류애드 12.0 · 오퍼튜닉 17.0)', '2026-12', '확정(사내 기준)']);
-    h += '<div class="case-sub">④ 가정치 · 출처 · 등급</div><div class="case-scroll"><table class="case-tbl"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>기준시점</th><th>등급</th></tr></thead><tbody>';
+    h += '<div class="case-sub">⑤ 가정치 · 출처 · 등급</div><div class="case-scroll"><table class="case-tbl"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>기준시점</th><th>등급</th></tr></thead><tbody>';
     as.forEach(function (r) {
       if (/미확인/.test(String(r[4]))) unk++;
       h += '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td><td class="src">' + esc(r[2]) + '</td><td>' + esc(r[3]) + '</td><td>' + gradeTag(r[4]) + '</td></tr>';
@@ -2469,7 +2691,7 @@
         '<span class="rv-no" style="background:' + (c.t === 'vestas' ? trackColor(c.x && c.x.track) : (c.t === 'props' ? '#2f6fed' : (c.t === 'dev' ? '#8b5cf6' : '#65a30d'))) + '">' + esc(c.t === 'vestas' ? c.id : (c.t === 'props' ? '물건' : (c.t === 'dev' ? '개발' : '부지'))) + '</span>' +
         '<span class="rv-m"><b>' + esc(c.name) + '</b>' + ((c.x && c.x.new_of) ? '<span class="vnew">신규</span>' : '') +
         '<span class="mini">' + esc(c.kind) + ' · ' + esc(c.region || '') + ' · 대지 ' + (c.land ? cN(c.land) + '평' : '미확인') + ' · 연면적 ' + (c.gfa ? cN(c.gfa) + '평' : '미확인') + (noCoord ? ' · 좌표 미확인' : '') + '</span></span>' +
-        '<span class="rv-g">' + (mm.gates.length ? '산출 불가' : '달성 ' + cD1(mm.achv) + '%') + '</span></button>';
+        '<span class="rv-g">' + (mm.gates.length ? '산출 불가' : '지상 ' + cN(mm.gfaPy) + '평') + '</span></button>';
     });
     if (list.length > 300) h += '<p class="mini" style="padding:8px 10px">앞 300건만 표시합니다. 검색·구분으로 좁혀 주세요.</p>';
     return h + '</div>';
@@ -2478,13 +2700,13 @@
     var list = rvPop();
     var key = F.rv || (list[0] && list[0].key) || '';
     var c = candOf(String(key).split(':')[0], String(key).split(':').slice(1).join(':'));
-    var h = head('개략 설계', '후보별 매스(대지·건폐/용적 → 건축면적·층수·필요 대지)와 용도지역·인허가 검토, 소유·매도 주체와 가격, 사업수지(공사비·IRR·역산 매입가)를 한 화면에서 봅니다. 값마다 출처·기준시점·등급을 붙였고, 입력이 없는 항목은 산출하지 않습니다.',
+    var h = head('개략 설계', '사내 표준 개략 가설계·사업수지 기준으로 계산합니다 — 대지 × 건폐율 = 건축면적, 대지 × 용적률 = 지상 연면적, 건축면적 × 0.92 × 지하층수 = 지하 연면적(총 연면적)을 사업수지 공사비의 기준으로 씁니다. 사업비(토지·취득·공사비·설계·예비) → NOI → Exit Cap → 사업·레버리지 IRR → 역산 매입가 순서로 한 화면에 놓았고, 값마다 출처·기준시점·등급을 붙였습니다. 입력이 없는 항목은 산출하지 않습니다.',
       '<span class="asof">후보 ' + n(list.length) + '건 · 기준 ' + esc((RV.meta && RV.meta.updated_at) || (RV.meta && RV.meta.as_of) || '2026-12-12') + '</span>');
     /* 목표 연면적 — 화면에서 바꾸면 매스·사업수지가 함께 재계산됩니다 */
     h += '<div class="rvgoal"><label for="rvtarget">목표 연면적</label>' +
       '<input id="rvtarget" type="number" min="1000" step="1000" value="' + RVT.target + '"><span class="unit">평</span>' +
       [10000, 20000, 30000, 50000].map(function (v) { return '<button type="button" class="chip ' + (RVT.target === v ? 'on' : '') + '" data-rvtarget="' + v + '">' + n(v) + '평</button>'; }).join('') +
-      '<span class="sp"></span><span class="mini">기본 30,000평 — 값을 바꾸면 필요 대지·층수·사업수지가 그 기준으로 다시 계산됩니다</span></div>';
+      '<span class="sp"></span><span class="mini">기본 30,000평 — 규모는 대지·용적률에서 나오고, 이 값은 <b>목표 대비 충족·미달</b>을 보는 기준입니다</span></div>';
     h += '<div class="rvwrap"><div class="rvcol-l">' + rvListHTML() + '</div><div class="rvcol-r">';
     if (!c) {
       h += '<div class="panel"><div class="body empty-inline">후보가 없습니다. 후보 데이터가 적재되면 이 자리에 개략설계 패널이 열립니다.</div></div>';
@@ -2684,7 +2906,7 @@
       '<div class="mzoom"><button type="button" class="mbtn" data-mact="zin" aria-label="확대">＋</button>' +
       '<button type="button" class="mbtn" data-mact="zout" aria-label="축소">－</button></div>' +
       '</div>' +
-      '<div class="mlegend" id="mapLegend" aria-label="범례"></div>' +
+      '<div class="mlegend" id="mapLegend" aria-label="범례">' + mapLegendHTML() + '</div>' +
       (F.ship ? '<div class="mshipbar" id="mshipBar"><b>' + esc(F.ship.company) + '</b> 센터 ' + n(F.ship.n) + '곳만 표시 중' + (F.ship.nc < F.ship.n ? ' (좌표 확인 ' + n(F.ship.nc) + '곳)' : '') +
         '<span class="sp"></span><button type="button" class="mp-btn" data-goshipclear="1">필터 해제</button></div>' : '') +
       '</section>';
@@ -2709,6 +2931,7 @@
       var every = KLAYER.every(function (L) { return MAP_LAYERS[L.k]; });
       all.textContent = every ? '전체 해제' : '전체 선택';
     }
+    var lg0 = $('#mapLegend'); if (lg0) lg0.innerHTML = mapLegendHTML();
   }
   function kmapUpdate() {
     KMAP.items = kmapItems();
@@ -2716,6 +2939,15 @@
     kmapRenderMarkers();
     kmapRenderList();
     kmapChipStates();
+    /* 카카오 SDK가 막혀 도형 지도로 떨어진 경우 — 레이어를 켜고 끄면 그 지도도 다시 그려야
+       KB 물건·다른 레이어가 실제로 보입니다. */
+    if (!KMAP.ready) {
+      var fb = $('.kfall-body');
+      if (fb) {
+        fb.innerHTML = mapSVG({ mini: true });
+        var sv = $('#nblMap'); if (sv) initSVGMap(sv);
+      }
+    }
     var vs = $('#vSum'); if (vs) vs.innerHTML = vSumHTML();
     if (KMAP.selected) {
       if (KMAP.selected.indexOf('vestas:') === 0) {
@@ -3463,7 +3695,7 @@
 
   /* ── 드로어 ───────────────────────────────────────── */
   function typeLabel(t) {
-    return ({ shippers: '물류 화주', sites: '화주 사용센터', tr: 'TR', buys: '매입', props: '물류 물건', dev: '개발(인허가)', lm: '라스트마일', mpl: '물류 자산', lease: '임대 리스팅', request: '요청·회신', vestas: '타겟 후보' })[t] || t;
+    return ({ shippers: '물류 화주', sites: '화주 사용센터', tr: 'TR', buys: '매입', props: '물류 물건', kb: 'KB 물건', dev: '개발(인허가)', lm: '라스트마일', mpl: '물류 자산', lease: '임대 리스팅', request: '요청·회신', vestas: '타겟 후보' })[t] || t;
   }
   function findItem(type, id) {
     if (type === 'request') return M.requests().filter(function (r) { return r.id === id; })[0];
@@ -3681,10 +3913,12 @@
 
   function openDrawer(type, id) {
     if (type === 'vestas') { vOpen(id, { pan: true }); return; }
+    var kbOpen = (type === 'kb');          /* KB 물건은 레코드가 props 그대로 — 상세·수정도 props로 */
+    if (kbOpen) type = 'props';
     var it = findItem(type, id);
     if (!it) { toast('건을 찾지 못했습니다.'); return; }
     F.detailLabel = it.company || it.name || it.title || it.id;
-    var html = '<div style="margin-bottom:10px"><span class="tag">' + typeLabel(type) + '</span> ' +
+    var html = '<div style="margin-bottom:10px">' + (kbOpen ? '<span class="tag kb">KB 물건</span> ' : '') + '<span class="tag">' + typeLabel(type) + '</span> ' +
       (it._local ? '<span class="tag local">직접 등록</span>' : '') +
       (M.isStale(it) ? ' <span class="tag warn">' + M.gapDays(it) + '일 미갱신</span>' : '') + '</div>';
     html += '<dl class="kv">';
@@ -4441,6 +4675,26 @@
     var k = el.getAttribute('data-dcland');
     var v = parseFloat(String(el.value).replace(/,/g, ''));
     if (isFinite(v)) F.dcLand[k] = v; else delete F.dcLand[k];
+    refreshCaseArea();
+  });
+  /* 개략설계 매스 입력 — 용도지역·건폐·용적·지하층수. 사내 표준 개략 가설계와 같은 방식으로
+     후보별로 값을 기억하고, 바꾸면 매스·사업수지가 같은 기준으로 다시 계산됩니다. */
+  document.addEventListener('change', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-msbcr],[data-msfar],[data-msbase],[data-mszone]') : null;
+    if (!el) return;
+    var key = el.getAttribute('data-msbcr') || el.getAttribute('data-msfar') || el.getAttribute('data-msbase') || el.getAttribute('data-mszone');
+    if (!key) return;
+    F.msOv[key] = F.msOv[key] || {};
+    var o = F.msOv[key];
+    if (el.hasAttribute('data-mszone')) {
+      var zk = String(el.value || '');
+      if (zk) o.zone = zk; else delete o.zone;
+      delete o.bcr; delete o.far;          /* 프리셋을 고르면 그 지역 법정 상한을 씁니다 */
+    }
+    if (el.hasAttribute('data-msbcr')) { var b = parseFloat(String(el.value).replace(/,/g, '')); if (isFinite(b) && b > 0) o.bcr = b; else delete o.bcr; }
+    if (el.hasAttribute('data-msfar')) { var f0 = parseFloat(String(el.value).replace(/,/g, '')); if (isFinite(f0) && f0 > 0) o.far = f0; else delete o.far; }
+    if (el.hasAttribute('data-msbase')) { var d0 = parseFloat(String(el.value)); if (isFinite(d0) && d0 >= 0) o.basement = Math.round(d0); else delete o.basement; }
+    if (!Object.keys(o).length) delete F.msOv[key];
     refreshCaseArea();
   });
 

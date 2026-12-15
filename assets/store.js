@@ -196,7 +196,16 @@
       return y;
     });
   }
+  /* KB 물건 — 물류 물건(props) 중 KB자산운용·KB부동산신탁이 운용·소개·매도 주체인 건만 따로
+     모읍니다. 레코드는 props 그대로라 상세·수정도 props 쪽에서 합니다(_type 은 'props' 유지). */
+  function kbOwnerOf(x) {
+    var s = String((x && x.amc) || '') + ' ' + String((x && x.intro) || '') + ' ' + String((x && x.owner) || '');
+    if (/KB자산운용|KB부동산신탁|KB물류펀드|KB운용/.test(s)) return true;
+    /* 매도 주체만 KB인 건(신탁재산 정리 건)도 'KB 물건'으로 봅니다. */
+    return /KB자산운용|KB부동산신탁|KB물류펀드/.test(String((x && x.notes) || ''));
+  }
   function all(type) {
+    if (type === 'kb') return all('props').filter(kbOwnerOf);
     var base = [], imp = [];
     if (type === 'shippers') base = withMeta(SNAP.shippers, 'shippers');
     else if (type === 'sites') base = withMeta(SNAP.sites, 'sites');
@@ -848,7 +857,7 @@
     cfg: CFG, snap: SNAP, state: S, refresh: refresh,
     load: load, save: save, me: me, isAdmin: isAdmin, members: members, addMember: addMember,
     login: login, logout: logout, inviteLink: inviteLink,
-    all: all, requests: requests, inbound: inbound, repliesOf: repliesOf,
+    all: all, kbOwnerOf: kbOwnerOf, requests: requests, inbound: inbound, repliesOf: repliesOf,
     imported: imported,
     meetings: function () { return (IMP.meetings || []).slice(); },
     importPending: function () { return (IMP.pending || []).slice(); },
