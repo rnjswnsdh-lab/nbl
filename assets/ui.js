@@ -1817,10 +1817,16 @@
   var ARTS = window.NBL_ARTICLES || { meta: {}, items: [] };
   var ART_INIT = 20, ART_STEP = 30;   /* 오늘 아티클 — 첫 20건, 더 보기 +30건 (딜브릿지와 같은 규칙) */
   function artSorted() {
-    return (ARTS.items || []).slice().sort(function (a, b) {
-      var A = (a.published_at || '') + ' ' + (a.collected_at || ''), B = (b.published_at || '') + ' ' + (b.collected_at || '');
-      return A < B ? 1 : A > B ? -1 : 0;
-    });
+    /* 최신 발행일 먼저 — 같은 날짜면 수집시각 늦은 것, 그다음은 원래 순서(새 기사가 앞).
+       본문 확보 여부(body_state)는 정렬에 쓰지 않습니다. 목록·홈 아티클 모두 이 순서입니다. */
+    return (ARTS.items || []).map(function (a, i) { return { a: a, i: i }; }).sort(function (x, y) {
+      var a = x.a, b = y.a;
+      var A = String(a.published_at || a.date || ''), B = String(b.published_at || b.date || '');
+      if (A !== B) return A < B ? 1 : -1;
+      var C = String(a.collected_at || ''), D = String(b.collected_at || '');
+      if (C !== D) return C < D ? 1 : -1;
+      return x.i - y.i;
+    }).map(function (r) { return r.a; });
   }
   function artShownCount(total) { return Math.min(Math.max(+F.artShown || ART_INIT, ART_INIT), total); }
   function artBodyParas(a) {
@@ -3395,10 +3401,10 @@
     /* ── 컨택 불러오기 (비공개) ── */
     var cAll = (M.contacts() || []).filter(function (c) { return !c.deleted; });
     html += '<div class="panel"><header><h2>컨택 불러오기</h2><span class="sp"></span><span class="muted">비공개 — 브라우저에만 저장</span></header><div class="body">' +
-      '<p class="mini" style="margin:0 0 8px">딜브릿지 통합 DB·리멤버 명함첩에서 매칭한 컨택 묶음(JSON)을 불러옵니다. 공개 저장소에는 올리지 않고 이 브라우저에만 남습니다. 현재 <b>' + n(cAll.length) + '건</b>.</p>';
+      '<p class="mini" style="margin:0 0 8px">통합 DB·리멤버 명함첩에서 매칭한 컨택 묶음(JSON)을 불러옵니다. 공개 저장소에는 올리지 않고 이 브라우저에만 남습니다. 현재 <b>' + n(cAll.length) + '건</b>.</p>';
     /* 서버(게이트) 자동 로드 상태 — 이메일 인증으로 들어오면 위 목록을 서버가 채웁니다. */
     var sm = M.serverMeta ? M.serverMeta() : {};
-    html += '<p class="mini" style="margin:0 0 8px">서버 자동 로드 — ' + (sm.ok
+    html += '<p class="mini" style="margin:0 0 8px">서버 자동 로드: ' + (sm.ok
       ? '컨택 ' + n(sm.contacts || 0) + '건 · 주소록 ' + n(sm.advisors || 0) + '명' +
         (sm.built ? ' (원본 기준 ' + esc(String(sm.built)) + ')' : '') + (sm.at ? ' · 받은 때 ' + esc(String(new Date(Number(sm.at)).toISOString()).slice(0, 16).replace('T', ' ')) : '')
       : sm.error === 'no_session' ? '접속코드로 들어와 세션이 없습니다 — 이메일 인증으로 들어오면 자동으로 채워집니다.'
