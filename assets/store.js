@@ -29,6 +29,8 @@
     /* 자문사·NAI LM 담당자 (비공개) — 리멤버 명함첩·통합 DB에서 주소록으로 끌어온 목록 */
     advisors: [],
     advisorMeta: {},
+    /* 서버(게이트) 자동 로드 기록 — 언제·몇 건을 서버에서 받았는지. 값 자체는 위 contacts·advisors 에 합쳐 둡니다. */
+    serverMeta: {},
     /* 스냅샷 건의 수정값(확장·부족 권역·메모 등) — 원본 파일은 그대로 두고 여기서 덮어씁니다. */
     override: {}
   };
@@ -62,6 +64,7 @@
         if (o.override && typeof o.override === 'object') S.override = o.override;
         if (Array.isArray(o.advisors)) S.advisors = o.advisors;
         if (o.advisorMeta && typeof o.advisorMeta === 'object') S.advisorMeta = o.advisorMeta;
+        if (o.serverMeta && typeof o.serverMeta === 'object') S.serverMeta = o.serverMeta;
       }
     } catch (e) { /* 저장소가 막혀 있으면 스냅샷만으로 동작 */ }
     return S;
@@ -70,7 +73,8 @@
     try {
       localStorage.setItem(KEY, JSON.stringify({
         session: S.session, members: S.members, partners: S.partners, records: S.records, activity: S.activity.slice(0, 800),
-        contacts: S.contacts, assign: S.assign, acts: S.acts.slice(0, 1200), override: S.override, advisors: S.advisors, advisorMeta: S.advisorMeta
+        contacts: S.contacts, assign: S.assign, acts: S.acts.slice(0, 1200), override: S.override, advisors: S.advisors, advisorMeta: S.advisorMeta,
+        serverMeta: S.serverMeta
       }));
     } catch (e) { /* noop */ }
   }
@@ -655,13 +659,12 @@
     }
     return { ok: false, error: '담당자를 찾지 못했습니다.' };
   }
-  function importAdvisors(bundle) {
-    if (!isAdmin()) return { ok: false, error: '주소록 동기화는 관리자만 할 수 있습니다.' };
-    var rows = (bundle && (bundle.advisors || bundle)) || [];
-    if (!Array.isArray(rows)) return { ok: false, error: '형식이 맞지 않습니다.' };
+  /* 주소록 행을 S.advisors 에 합칩니다 — 수동 동기화(관리자)와 서버 자동 로드가 같은 규칙을 씁니다. */
+  function mergeAdvisors(rows, bundle) {
+    var added = 0, upd = 0;
+    if (!Array.isArray(rows)) return { added: added, updated: upd };
     var idx = {};
     S.advisors.forEach(function (a) { idx[a.group + '|' + a.name + '|' + (a.email || '')] = a; });
-    var added = 0, upd = 0;
     rows.forEach(function (r) {
       if (!r || !r.name) return;
       var k = (r.group || '기타 자문사') + '|' + r.name + '|' + (r.email || '');
@@ -678,20 +681,26 @@
         added++;
       }
     });
-    S.advisorMeta = { at: nowIso(), added: added, updated: upd, total: S.advisors.length, source: (bundle && bundle.meta && bundle.meta.source) || '주소록' };
-    log('advisor:import', '-', '주소록', '신규 ' + added + ' · 갱신 ' + upd);
+    return { added: added, updated: upd };
+  }
+  function importAdvisors(bundle) {
+    if (!isAdmin()) return { ok: false, error: '주소록 동기화는 관리자만 할 수 있습니다.' };
+    var rows = (bundle && (bundle.advisors || bundle)) || [];
+    if (!Array.isArray(rows)) return { ok: false, error: '형식이 맞지 않습니다.' };
+    var m = mergeAdvisors(rows, bundle);
+    S.advisorMeta = { at: nowIso(), added: m.added, updated: m.updated, total: S.advisors.length, source: (bundle && bundle.meta && bundle.meta.source) || '주소록' };
+    log('advisor:import', '-', '주소록', '신규 ' + m.added + ' · 갱신 ' + m.updated);
     save();
-    return { ok: true, added: added, updated: upd, total: S.advisors.length };
+    return { ok: true, added: m.added, updated: m.updated, total: S.advisors.length };
   }
 
   /* ── 비공개 컨택 묶음 불러오기/내보내기 ─────────────────── */
-  function importContacts(bundle) {
-    if (!isAdmin()) return { ok: false, error: '컨택 불러오기는 관리자만 할 수 있습니다.' };
-    var rows = (bundle && (bundle.contacts || bundle)) || [];
-    if (!Array.isArray(rows)) return { ok: false, error: '형식이 맞지 않습니다.' };
+  /* 컨택 행을 S.contacts 에 합칩니다 — 수동 불러오기(관리자)와 서버 자동 로드가 같은 규칙을 씁니다. */
+  function mergeContacts(rows, bundle) {
+    var added = 0, upd = 0;
+    if (!Array.isArray(rows)) return { added: added, updated: upd };
     var idx = {};
     S.contacts.forEach(function (c) { idx[c.ent + '|' + c.entId + '|' + (c.name || '') + '|' + (c.email || '')] = c; });
-    var added = 0, upd = 0;
     rows.forEach(function (r) {
       if (!r || !r.ent || !r.entId || !r.name) return;
       var k = r.ent + '|' + r.entId + '|' + r.name + '|' + (r.email || '');
@@ -712,9 +721,16 @@
     if (bundle && bundle.assign) {
       Object.keys(bundle.assign).forEach(function (k2) { if (!S.assign[k2]) S.assign[k2] = bundle.assign[k2]; });
     }
-    log('contact:import', '-', '컨택 묶음', '신규 ' + added + ' · 갱신 ' + upd);
+    return { added: added, updated: upd };
+  }
+  function importContacts(bundle) {
+    if (!isAdmin()) return { ok: false, error: '컨택 불러오기는 관리자만 할 수 있습니다.' };
+    var rows = (bundle && (bundle.contacts || bundle)) || [];
+    if (!Array.isArray(rows)) return { ok: false, error: '형식이 맞지 않습니다.' };
+    var m = mergeContacts(rows, bundle);
+    log('contact:import', '-', '컨택 묶음', '신규 ' + m.added + ' · 갱신 ' + m.updated);
     save();
-    return { ok: true, added: added, updated: upd, total: S.contacts.filter(function (c) { return !c.deleted; }).length };
+    return { ok: true, added: m.added, updated: m.updated, total: S.contacts.filter(function (c) { return !c.deleted; }).length };
   }
   function exportContacts() {
     if (!isAdmin()) return null;
@@ -726,6 +742,78 @@
       }),
       assign: S.assign, acts: S.acts
     };
+  }
+
+  /* ── 서버(게이트) 자동 로드 ─────────────────────────────
+     · 컨택·주소록 원본은 공개 저장소에 두지 않고 Drive 비공개 파일에 둡니다.
+       Gate.gs 가 이메일 인증 세션을 확인한 뒤에만 파일 내용을 내려줍니다.
+     · 접속코드로 들어온 경우 세션 토큰이 없어 내려받지 않습니다(브라우저 저장분·수동 불러오기로 동작).
+     · 받은 값은 아래 mergeContacts/mergeAdvisors 로 기존 항목과 합쳐지므로,
+       화면에서 고친 값·직접 등록한 담당자는 남고 서버 값이 덮어씁니다. */
+  var GATE_KEY = 'nbl:gate:v1';
+  var GATE_API = 'https://script.google.com/macros/s/AKfycbz2Kxvr6Mow5LBWLZcCxK1jE-XTWIiVnFxNEBCeoDjAvwOiWAR_419LvLkAepQtqknz/exec';
+  var SRV_TTL_MS = 6 * 3600 * 1000;
+  var srvPending = null;
+
+  function gateToken() {
+    try {
+      var g = JSON.parse(localStorage.getItem(GATE_KEY) || 'null');
+      return (g && g.tok) ? String(g.tok) : '';
+    } catch (e) { return ''; }
+  }
+  function gateFetchData(key) {
+    var tok = gateToken();
+    if (!tok) return Promise.reject({ error: 'no_session' });
+    var u = GATE_API + (GATE_API.indexOf('?') < 0 ? '?' : '&') + 'type=gate_data&site=nbl&key=' + encodeURIComponent(key) +
+      '&token=' + encodeURIComponent(tok) + '&_=' + Date.now();
+    return fetch(u, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+      var j = null;
+      try { j = JSON.parse(t); } catch (e) { throw { error: 'bad_response' }; }
+      if (!j || j.ok !== true) throw { error: (j && j.error) || 'failed' };
+      return j;
+    });
+  }
+  function gatePayload(j) {
+    try { var o = JSON.parse(String(j.text || '')); return (o && typeof o === 'object') ? o : null; } catch (e) { return null; }
+  }
+  function serverSync(opts) {
+    if (srvPending) return srvPending;
+    var force = !!(opts && opts.force);
+    var meta = S.serverMeta || (S.serverMeta = {});
+    if (!gateToken()) {
+      meta.ok = false; meta.error = 'no_session';
+      return Promise.resolve({ ok: false, error: 'no_session' });
+    }
+    if (!force && meta.ok && meta.at && (Date.now() - Number(meta.at)) < SRV_TTL_MS) {
+      return Promise.resolve({ ok: true, cached: true, contacts: meta.contacts || 0, advisors: meta.advisors || 0 });
+    }
+    function one(key) {
+      return gateFetchData(key).then(function (j) {
+        return { key: key, body: gatePayload(j), as_of: j.as_of || '' };
+      }, function (e) { return { key: key, error: (e && e.error) || 'failed' }; });
+    }
+    srvPending = Promise.all([one('contacts'), one('advisors')]).then(function (rs) {
+      var out = { ok: false, error: '', added: 0, updated: 0, contacts: 0, advisors: 0 };
+      var bad = rs.filter(function (r) { return r.error; })[0];
+      var cb = rs[0].body, ab = rs[1].body;
+      if (bad) out.error = bad.error;
+      else if (!cb || !Array.isArray(cb.contacts)) out.error = 'data_parse_failed';
+      else if (!ab || !Array.isArray(ab.advisors)) out.error = 'data_parse_failed';
+      else {
+        var mc = mergeContacts(cb.contacts, cb);
+        var ma = mergeAdvisors(ab.advisors, ab);
+        out.ok = true; out.added = mc.added + ma.added; out.updated = mc.updated + ma.updated;
+        out.contacts = cb.contacts.length; out.advisors = ab.advisors.length;
+        meta.at = Date.now(); meta.contacts = out.contacts; meta.advisors = out.advisors;
+        meta.built = (cb.meta && cb.meta.built) || ''; meta.asOf = rs[0].as_of || '';
+        log('server:load', '-', '서버 데이터', '컨택 ' + out.contacts + ' · 주소록 ' + out.advisors + ' (신규 ' + mc.added + ' · 갱신 ' + mc.updated + ')');
+        save();
+      }
+      meta.ok = !!out.ok; meta.error = out.error || '';
+      try { document.dispatchEvent(new CustomEvent('nbl:serverdata', { detail: out })); } catch (e) { /* noop */ }
+      return out;
+    }).then(function (out) { srvPending = null; return out; }, function (e) { srvPending = null; return { ok: false, error: (e && e.error) || 'failed' }; });
+    return srvPending;
   }
 
   /* ── 내보내기 (연락처 컬럼 없음) ──────────────────────── */
@@ -774,6 +862,7 @@
     sitesOfShipper: sitesOfShipper, regionOfSites: regionOfSites, citySet: citySet, demandsOf: demandsOf, demandsForProp: demandsForProp, areaRangeOf: areaRangeOf, propSize: propSize,
     SHIP_CELLS: SHIP_CELLS, shipProfile: shipProfile, fillStats: fillStats,
     importContacts: importContacts, exportContacts: exportContacts, contacts: function () { return S.contacts; }, acts: function () { return S.acts; },
+    serverSync: serverSync, serverMeta: function () { return S.serverMeta || {}; },
     patchEntity: patchEntity, override: function () { return S.override; },
     ADVISOR_GROUPS: ADVISOR_GROUPS, advisorList: advisorList, advisorGroups: advisorGroups, advisorOptions: advisorOptions,
     addAdvisor: addAdvisor, updateAdvisor: updateAdvisor, importAdvisors: importAdvisors, advisorMeta: function () { return S.advisorMeta; },

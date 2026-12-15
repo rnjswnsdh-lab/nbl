@@ -3396,6 +3396,16 @@
     var cAll = (M.contacts() || []).filter(function (c) { return !c.deleted; });
     html += '<div class="panel"><header><h2>컨택 불러오기</h2><span class="sp"></span><span class="muted">비공개 — 브라우저에만 저장</span></header><div class="body">' +
       '<p class="mini" style="margin:0 0 8px">딜브릿지 통합 DB·리멤버 명함첩에서 매칭한 컨택 묶음(JSON)을 불러옵니다. 공개 저장소에는 올리지 않고 이 브라우저에만 남습니다. 현재 <b>' + n(cAll.length) + '건</b>.</p>';
+    /* 서버(게이트) 자동 로드 상태 — 이메일 인증으로 들어오면 위 목록을 서버가 채웁니다. */
+    var sm = M.serverMeta ? M.serverMeta() : {};
+    html += '<p class="mini" style="margin:0 0 8px">서버 자동 로드 — ' + (sm.ok
+      ? '컨택 ' + n(sm.contacts || 0) + '건 · 주소록 ' + n(sm.advisors || 0) + '명' +
+        (sm.built ? ' (원본 기준 ' + esc(String(sm.built)) + ')' : '') + (sm.at ? ' · 받은 때 ' + esc(String(new Date(Number(sm.at)).toISOString()).slice(0, 16).replace('T', ' ')) : '')
+      : sm.error === 'no_session' ? '접속코드로 들어와 세션이 없습니다 — 이메일 인증으로 들어오면 자동으로 채워집니다.'
+        : sm.error === 'unauthorized' ? '세션이 만료되었습니다 — 나갔다가 다시 인증해 주세요.'
+          : sm.error === 'no_data' ? '서버에 아직 등록되지 않았습니다 — 관리자 등록(gateRegisterData) 뒤에 자동으로 채워집니다.'
+            : sm.error ? '연결하지 못했습니다 (' + esc(sm.error) + ') — 새로 고침으로 다시 시도합니다.'
+              : '아직 시도하지 않았습니다.') + '</p>';
     if (admin) {
       html += '<div class="formgrid"><div class="field wide"><label>비공개 파일</label><input type="file" id="ctFile" accept=".json,application/json"></div>' +
         '<div class="field wide"><label>또는 붙여넣기</label><textarea id="ctPaste" rows="3" placeholder="컨택 묶음 JSON"></textarea></div></div>' +
@@ -4479,6 +4489,7 @@
     Promise.all(DATA_FILES.map(loadScript)).then(function () {
       refreshSources();
       render(true);
+      if (M.serverSync) M.serverSync({ force: true });
       var after = dataCounts(), names = { vestas: '베스타스 후보', articles: '아티클', props: '물류 물건', dev: '개발·인허가', mpl: '물류 자산', shippers: '화주', tr: 'TR' }, diffs = [];
       Object.keys(after).forEach(function (k) { var dd = after[k] - (before[k] || 0); if (dd) diffs.push(names[k] + ' ' + (dd > 0 ? '+' : '') + n(dd) + '건'); });
       syncNotice((diffs.length ? '새 항목 ' + diffs.join(' · ') : '변경 없음') + ' · 기준 ' + syncStamp(), true);
@@ -4507,6 +4518,18 @@
     reviewCount: function () { return rvPop().length; }
   };
   window.addEventListener('hashchange', function () { closeModal(); closeDrawer(); render(); });
+
+  /* ── 서버(게이트) 자동 로드 ─────────────────────────────────
+     이메일 인증 세션이 있으면 Gate.gs 가 Drive 비공개 파일(컨택·주소록)을 내려줍니다.
+     받은 값은 store 가 기존 항목과 합치고, 여기서는 화면만 다시 그립니다. */
+  document.addEventListener('nbl:serverdata', function (e) {
+    var d = (e && e.detail) || {};
+    if (!d.ok || (!d.added && !d.updated)) return;
+    toast('서버에서 컨택 ' + n(d.contacts) + '건 · 주소록 ' + n(d.advisors) + '명을 불러왔습니다.');
+    var mo = document.getElementById('modal');
+    if (!mo || !mo.classList.contains('open')) render(true);
+  });
+  if (M.serverSync) M.serverSync();
   $('#who').innerHTML = '<b>' + esc(M.me().name) + '</b> ' + esc(M.me().title || '') + ' · ' + esc(M.me().role === 'admin' ? '관리자' : '멤버');
   $('#topTag').textContent = CFG.tagline;
   render();
