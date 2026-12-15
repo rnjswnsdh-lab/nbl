@@ -253,7 +253,7 @@
     html += '<div class="kpis">' +
       kpi('물류 화주', n(M.all('shippers').filter(isCuratedShipper).length), '리멤버 명함 ' + n(c.shippers_all - c.shippers) + ' 별도', 'gold', '#shippers') +
       kpi('TR·매입 수요', n(c.tr), '접수 ' + n(M.all('tr').length) + ' · 매입 ' + n(M.all('buys').length), 'blue', '#tr') +
-      kpi('물류 물건', n(M.all('props').filter(function (x) { return !isExcluded(x); }).length), '후보 부지 ' + n(c.mpl) + ' · 임대 리스팅 ' + n(c.lease), 'green', '#props') +
+      kpi('물류 물건', n(M.all('props').filter(function (x) { return !isExcluded(x); }).length), '후보 부지 ' + n(M.all('mpl').filter(function (x) { return !isExcluded(x); }).length) + ' · 임대 리스팅 ' + n(c.lease), 'green', '#props') +
       kpi('개발(인허가)', n(c.dev), '착공 전 · 공사중', 'amber', '#dev') +
       kpi('베스타스 타겟', n(c.target), '개발(인허가) 안 필터', 'gold', '#vestas') +
       kpi('경공매', n(c.auction), '경매·공매 진행 건', '', '#auction') +
@@ -422,7 +422,7 @@
   }
   /* 경공매 목록 — NBL은 물류 전용이라 지식산업센터 호실·주거형 경매는 뺍니다(2026-12-15 지시). */
   function nonLogAuction(x) {
-    if (x.excl) return true;
+    if (x.excl || x.noauc) return true;
     return /제\d+층|호실|아파트|오피스텔|연립|다세대|공동주택/.test(String(x.name || ''));
   }
   function auctionRows() {
