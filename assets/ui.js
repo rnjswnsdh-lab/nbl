@@ -12,6 +12,7 @@
   var F = { q: '', region: '', pzone: '', sector: '', stage: '', temp: '', mine: false, sort: 'updated', tab: '', vmode: '', zlayer: false, varea: false,
     lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mkregion: '', rv: '', hmkopen: true,
     vstage: 0, mapOpen: null, mapReturn: null, nocoord: '', ship: null, mapfold: null,
+    vtarget: false, mplg: '',
     dcTgt: {}, dcLand: {}, trPick: {}, trMatch: '' };
 
   function n(v) { var x = Number(v); return isFinite(x) ? x.toLocaleString('ko-KR') : (v || ''); }
@@ -53,7 +54,7 @@
       tr: M.all('tr').length + M.all('buys').length,
       lm: M.all('lm').length,
       lease: M.all('lease').length,
-      props: M.all('props').length + M.all('lm').length,
+      props: M.all('props').filter(function (x) { return !isExcluded(x); }).length + M.all('mpl').filter(function (x) { return !isExcluded(x); }).length,
       dev: M.all('dev').length,
       mpl: M.all('mpl').length,
       assets: M.all('mpl').length + M.all('lease').length,
@@ -72,18 +73,17 @@
     { id: 'dev', label: '개발(인허가)', hash: '#dev', cnt: 'dev' },
     { id: 'auction', label: '경공매', hash: '#auction', cnt: 'auction' },
     { id: 'tr', label: 'TR·매입', hash: '#tr', cnt: 'tr' },
-    { id: 'assets', label: '물류 자산', hash: '#assets', cnt: 'assets' },
-    { id: 'target', label: '타겟', hash: '#target', cnt: 'target' },
     { id: 'requests', label: '요청·회신', hash: '#requests', cnt: 'req', util: true },
     { id: 'review', label: '개략 설계', hash: '#review', cnt: 'review', util: true },
     { id: 'ops', label: '운영', hash: '#ops', util: true }
   ];
-  /* 예전 주소(#lm·#mpl·#vestas)로 들어와도 새 탭으로 이어 줍니다. */
+  /* 예전 주소(#lm·#mpl·#assets·#vestas·#target)로 들어와도 새 탭으로 이어 줍니다.
+     2026-12-15 — '물류 자산' 탭은 '물류 물건'으로 합치고(경공매는 별도 탭 유지),
+     '타겟' 탭은 '개발(인허가)' 안의 '베스타스 타겟' 필터로 옮겼습니다. */
   function normHash(h) {
     h = String(h || '#home').replace('#', '');
-    if (h === 'lm') return 'props';
-    if (h === 'mpl') return 'assets';
-    if (h === 'vestas') return 'target';
+    if (h === 'lm' || h === 'mpl' || h === 'assets') return 'props';
+    if (h === 'vestas' || h === 'target') return 'dev';
     return h;
   }
   function renderTabs(active) {
@@ -253,9 +253,9 @@
     html += '<div class="kpis">' +
       kpi('물류 화주', n(M.all('shippers').filter(isCuratedShipper).length), '리멤버 명함 ' + n(c.shippers_all - c.shippers) + ' 별도', 'gold', '#shippers') +
       kpi('TR·매입 수요', n(c.tr), '접수 ' + n(M.all('tr').length) + ' · 매입 ' + n(M.all('buys').length), 'blue', '#tr') +
-      kpi('물류 물건', n(M.all('props').length), '라스트마일 ' + n(c.lm) + ' · 임대 리스팅 ' + n(c.lease), 'green', '#props') +
+      kpi('물류 물건', n(M.all('props').filter(function (x) { return !isExcluded(x); }).length), '후보 부지 ' + n(c.mpl) + ' · 임대 리스팅 ' + n(c.lease), 'green', '#props') +
       kpi('개발(인허가)', n(c.dev), '착공 전 · 공사중', 'amber', '#dev') +
-      kpi('물류 자산', n(c.mpl), '대지 3,000평 이상 후보', '', '#assets') +
+      kpi('베스타스 타겟', n(c.target), '개발(인허가) 안 필터', 'gold', '#vestas') +
       kpi('경공매', n(c.auction), '경매·공매 진행 건', '', '#auction') +
       kpi('내 담당', n(mine.length), '등록·관리 중인 건', '', '#shippers') +
       '</div>';
@@ -420,10 +420,16 @@
     var round = (t.match(/공매\s*(\d+)\s*(?:회|회차)/) || [])[1];
     return { org: org, caseNo: caseNo, date: date, round: round ? round + '회' : '미확인' };
   }
+  /* 경공매 목록 — NBL은 물류 전용이라 지식산업센터 호실·주거형 경매는 뺍니다(2026-12-15 지시). */
+  function nonLogAuction(x) {
+    if (x.excl) return true;
+    return /제\d+층|호실|아파트|오피스텔|연립|다세대|공동주택/.test(String(x.name || ''));
+  }
   function auctionRows() {
     var out = [];
     Object.keys(AUC_TYPES).forEach(function (t) {
       M.all(t).forEach(function (x) {
+        if (nonLogAuction(x)) return;
         var a = aucInfo(x);
         if (a) out.push({ x: x, t: t, a: a });
       });
@@ -464,15 +470,20 @@
     return html;
   }
   function viewTarget() {
+    var b = targetBody();
+    var html = head('타겟', '목표 고객(베스타스자산운용 등)의 수요에 맞춰 뽑은 후보입니다. 수요 권역·규모와 후보의 권역·면적을 함께 표시합니다.', '');
+    html += '<div class="tools">' + searchBar('후보명·권역·소재지 검색') +
+      '<span class="chip on">후보 ' + n(b.count) + '</span>' +
+      '<span class="mini">수요: ' + esc(b.dem.buyer || '미확인') + ' · ' + esc(b.dem.scale || '') + ' · ' + esc((b.dem.regions || []).join('·')) + '</span>' +
+      '<span class="sp"></span><span class="mini">' + n(b.shown) + '건</span></div>';
+    return html + b.html;
+  }
+  /* 타겟 목록 — 개발(인허가) 탭의 '베스타스 타겟' 필터에서도 같은 표를 씁니다. */
+  function targetBody() {
     var V = window.NBL_VESTAS || {}, dem = V.demand || {};
     var items = (V.items || []).slice();
     var list = items.filter(function (x) { return matches([x.no, x.name, x.address, x.region, x.track, x.grp, x.status].join(' ')); });
-    var html = head('타겟', '목표 고객(베스타스자산운용 등)의 수요에 맞춰 뽑은 후보입니다. 수요 권역·규모와 후보의 권역·면적을 함께 표시합니다.', '');
-    html += '<div class="tools">' + searchBar('후보명·권역·소재지 검색') +
-      '<span class="chip on">후보 ' + n(items.length) + '</span>' +
-      '<span class="mini">수요: ' + esc(dem.buyer || '미확인') + ' · ' + esc(dem.scale || '') + ' · ' + esc((dem.regions || []).join('·')) + '</span>' +
-      '<span class="sp"></span><span class="mini">' + n(list.length) + '건</span></div>';
-    html += '<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>번호</th><th>구분</th><th>후보</th><th>권역</th><th>소재지</th><th class="num">대지</th><th class="num">연면적</th><th>상태</th><th>경공매</th></tr></thead><tbody>';
+    var html = '<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>번호</th><th>구분</th><th>후보</th><th>권역</th><th>소재지</th><th class="num">대지</th><th class="num">연면적</th><th>상태</th><th>경공매</th></tr></thead><tbody>';
     if (!list.length) html += '<tr><td colspan="9" class="empty">조건에 맞는 후보가 없습니다.</td></tr>';
     list.forEach(function (x) {
       var auc = /공매|경매|입찰/.test([x.name, x.status, x.source_channel, x.note].join(' '));
@@ -487,7 +498,7 @@
     });
     html += '</tbody></table></div></div>';
     html += '<div class="panel"><div class="body mini">타겟 후보는 수요 권역(용인·오산·화성·수원) 기준으로 화면에 올립니다. 권역 외 후보는 데이터에 남아 있고, 매칭 팝업에서 참고로만 봅니다.</div></div>';
-    return html;
+    return { count: items.length, shown: list.length, html: html, dem: dem };
   }
 
   function viewTR() {
@@ -531,14 +542,20 @@
     return html;
   }
 
-  /* ── LM ───────────────────────────────────────────── */
+  /* ── 물류 물건 — 물류 자산(후보 부지) 통합, 경공매는 별도 탭 ──────── */
+  /* NBL에서 뺀 비물류 건(지식산업센터 호실·주거형 경매 등)은 excl 로 걸러 냅니다. */
+  function isExcluded(x) { return !!x.excl; }
   function viewLM() {
-    var lm = M.all('lm'), props = M.all('props'), leases = M.all('lease');
+    var lm = M.all('lm'), leases = M.all('lease');
+    var props = M.all('props').filter(function (x) { return !isExcluded(x); });
+    var mplAll = M.all('mpl').filter(function (x) { return !isExcluded(x); });
     var tab = F.tab || 'props';
-    var head1 = head('물류 물건', '물류센터 자산과 라스트마일 물건, 임대 리스팅. 공실·임대 자료는 멤버가 직접 등록합니다.',
+    if (['props', 'mpl', 'lm', 'lease'].indexOf(tab) < 0) tab = 'props';
+    var head1 = head('물류 물건', '물류센터 자산과 후보 부지, 라스트마일 물건, 임대 리스팅을 한 탭에서 봅니다. 경매·공매로 나온 건은 [경공매] 탭에 따로 모읍니다.',
       '<button class="btn primary" data-new="lm">＋ 공실·임대 자료 등록</button>');
     var chips = '<div class="tools">' + searchBar('물건·주소 검색') +
       '<button class="chip ' + (tab === 'props' ? 'on' : '') + '" data-lmtab="props">물류 물건 ' + n(props.length) + '</button>' +
+      '<button class="chip ' + (tab === 'mpl' ? 'on' : '') + '" data-lmtab="mpl">후보 부지 ' + n(mplAll.length) + '</button>' +
       '<button class="chip ' + (tab === 'lm' ? 'on' : '') + '" data-lmtab="lm">라스트마일 ' + n(lm.length) + '</button>' +
       '<button class="chip ' + (tab === 'lease' ? 'on' : '') + '" data-lmtab="lease">임대 리스팅 ' + n(leases.length) + '</button>';
 
@@ -563,6 +580,38 @@
       });
       html += '</tbody></table></div>' + (list.length > 400 ? '<div class="body mini">앞 400건만 표시합니다. 검색으로 좁혀 주세요.</div>' : '') + '</div>';
       return html;
+    }
+
+    if (tab === 'mpl') {
+      /* 후보 부지 — 대지 3,000평 이상 공매·매각 부지를 권역별로 묶어 봅니다(옛 '물류 자산' 탭). */
+      var ml = mplAll.filter(function (x) { return matches([x.name, x.address, x.zone, x.status, x.sub].join(' ')); });
+      var groups = {};
+      ml.forEach(function (x) { var r = x.region || '기타'; (groups[r] = groups[r] || []).push(x); });
+      var order = Object.keys(groups).sort(function (a, b) { return groups[b].length - groups[a].length; });
+      var open = F.mplg || order[0] || '';
+      var h3 = head1 + chips +
+        '<span class="sp"></span><span class="mini">' + n(ml.length) + ' / ' + n(mplAll.length) + '건 · ' + order.length + '개 권역</span>' +
+        '<button class="btn sm line" id="csvBtn">CSV</button></div>';
+      order.forEach(function (r) {
+        var rows = groups[r].sort(function (a, b) { return (b.size_py || 0) - (a.size_py || 0); });
+        var bands = {};
+        rows.forEach(function (x) { var b = sizeBand(x.size_py || 0); bands[b] = (bands[b] || 0) + 1; });
+        h3 += '<div class="regiongroup"><button data-mplgroup="' + esc(r) + '">' + esc(r) +
+          '<span class="mini">' + Object.keys(bands).map(function (b) { return b + ' ' + bands[b]; }).join(' · ') + '</span>' +
+          '<span class="n">' + n(rows.length) + '건 ' + (open === r ? '▾' : '▸') + '</span></button>';
+        if (open === r) {
+          h3 += '<div class="inside"><table><thead><tr><th>부지</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>갱신</th><th>담당</th></tr></thead><tbody>';
+          rows.forEach(function (x) {
+            h3 += '<tr data-open="mpl:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
+              '<td>' + esc(x.zone || '—') + '</td><td class="num">' + py(x.size_py) + '</td>' +
+              '<td><span class="tag mpl">' + esc(x.status || '') + '</span></td><td>' + ageCell(x) + '</td><td>' + ownerChip(x.owner) + '</td></tr>';
+          });
+          h3 += '</tbody></table></div>';
+        }
+        h3 += '</div>';
+      });
+      h3 += '<div class="panel"><div class="body mini">대지 면적은 DB의 규모 표기에서 읽은 값이고, 물류 가능성은 용도지역·접도·인허가 검토 전 후보 단계입니다. 공매·경매 진행 건은 [경공매] 탭에서 매각기관·사건번호와 함께 봅니다.</div></div>';
+      return h3;
     }
 
     var base = tab === 'lm' ? lm : props;
@@ -605,6 +654,17 @@
   /* ── 개발·인허가 ─────────────────────────────────── */
   function viewDev() {
     var all = M.all('dev');
+    var vcount = ((window.NBL_VESTAS && window.NBL_VESTAS.items) || []).length;
+    var vchip = '<button class="chip ' + (!F.vtarget ? 'on' : '') + '" data-vtf="0">인허가 ' + n(all.length) + '</button>' +
+      '<button class="chip ' + (F.vtarget ? 'on' : '') + '" data-vtf="1">베스타스 타겟 ' + n(vcount) + '</button>';
+    if (F.vtarget) {
+      var vb = targetBody();
+      var vh = head('개발(인허가)', '물류 인허가 진행 건과 목표 고객(베스타스자산운용) 수요에 맞춘 후보를 한 탭에서 봅니다. 위 칩으로 인허가 건과 베스타스 타겟을 전환합니다.',
+        '<button class="btn primary" data-new="dev">＋ 인허가 건 등록</button>');
+      vh += '<div class="tools">' + searchBar('후보명·권역·소재지 검색') + vchip +
+        '<span class="sp"></span><span class="mini">' + n(vb.shown) + ' / ' + n(vb.count) + '건</span></div>';
+      return vh + vb.html;
+    }
     var stages = regionList(all, 'stage');
     var zones = regionList(all, 'zone');
     var list = all.filter(function (x) {
@@ -613,9 +673,9 @@
       return matches([x.name, x.address, x.use, x.zone, x.status].join(' '));
     });
     list = sortByUpdated(list);
-    var html = head('개발(인허가)', '물류 관련 건축 인허가 진행 건. 단계와 소재지, 허가 근거만 표시합니다.',
+    var html = head('개발(인허가)', '물류 인허가 진행 건과 목표 고객(베스타스자산운용) 수요에 맞춘 후보를 한 탭에서 봅니다. 위 칩으로 인허가 건과 베스타스 타겟을 전환합니다.',
       '<button class="btn primary" data-new="dev">＋ 인허가 건 등록</button>');
-    html += '<div class="tools">' + searchBar('물건·소재지·용도 검색') +
+    html += '<div class="tools">' + searchBar('물건·소재지·용도 검색') + vchip +
       '<select id="stage"><option value="">전체 단계</option>' + opts(stages, F.stage) + '</select>' +
       '<select id="region"><option value="">전체 용도지역</option>' + opts(zones, F.region) + '</select>' +
       '<span class="sp"></span><span class="mini">' + n(list.length) + ' / ' + n(all.length) + '건</span>' +
@@ -640,39 +700,7 @@
     if (p >= 5000) return '5천~1만평';
     return '3천~5천평';
   }
-  function viewMPL() {
-    var all = M.all('mpl');
-    var list = all.filter(function (x) { return matches([x.name, x.address, x.zone, x.status, x.sub].join(' ')); });
-    var groups = {};
-    list.forEach(function (x) { var r = x.region || '기타'; (groups[r] = groups[r] || []).push(x); });
-    var order = Object.keys(groups).sort(function (a, b) { return groups[b].length - groups[a].length; });
-    var open = F.tab || order[0] || '';
-    var html = head('물류 자산', '물류센터 개발을 검토할 수 있는 대규모 부지 후보(대지 3,000평 이상)와 개발부지 매물, 임대 리스팅.',
-      '<button class="btn primary" data-new="mpl">＋ 후보 부지 등록</button>');
-    html += '<div class="tools">' + searchBar('소재지·용도지역 검색') +
-      '<span class="sp"></span><span class="mini">총 ' + n(all.length) + '건 · ' + order.length + '개 권역</span>' +
-      '<button class="btn sm line" id="csvBtn">CSV</button></div>';
-    order.forEach(function (r) {
-      var rows = groups[r].sort(function (a, b) { return (b.size_py || 0) - (a.size_py || 0); });
-      var bands = {};
-      rows.forEach(function (x) { var b = sizeBand(x.size_py || 0); bands[b] = (bands[b] || 0) + 1; });
-      html += '<div class="regiongroup"><button data-mplgroup="' + esc(r) + '">' + esc(r) +
-        '<span class="mini">' + Object.keys(bands).map(function (b) { return b + ' ' + bands[b]; }).join(' · ') + '</span>' +
-        '<span class="n">' + n(rows.length) + '건 ' + (open === r ? '▾' : '▸') + '</span></button>';
-      if (open === r) {
-        html += '<div class="inside"><table><thead><tr><th>부지</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>갱신</th><th>담당</th></tr></thead><tbody>';
-        rows.forEach(function (x) {
-          html += '<tr data-open="mpl:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
-            '<td>' + esc(x.zone || '—') + '</td><td class="num">' + py(x.size_py) + '</td>' +
-            '<td><span class="tag mpl">' + esc(x.status || '') + '</span></td><td>' + ageCell(x) + '</td><td>' + ownerChip(x.owner) + '</td></tr>';
-        });
-        html += '</tbody></table></div>';
-      }
-      html += '</div>';
-    });
-    html += '<div class="panel"><div class="body mini">대지 면적은 DB의 규모 표기에서 읽은 값이고, 물류 가능성은 용도지역·접도·인허가 검토 전 후보 단계입니다.</div></div>';
-    return html;
-  }
+  function viewMPL() { return viewLM(); }
 
   /* ── 지도 (카카오맵) ─────────────────────────────────
      레퍼런스 지도 화면과 같은 구성으로 맞춘 화면 (2026-12-11 재지시).
@@ -3932,6 +3960,15 @@
   function render(keepScroll) {
     vApplyFilter();
     var h = normHash(location.hash);
+    /* 칩으로 바꾼 상태는 해시가 그대로면 유지하고, 탭을 직접 눌러 들어오면 기본값으로 돌립니다. */
+    var raw = String(location.hash || '').replace('#', '');
+    if (raw !== render._h) {
+      render._h = raw;
+      F.vtarget = (raw === 'vestas' || raw === 'target');
+      if (raw === 'props') F.tab = 'props';
+      else if (raw === 'lm') F.tab = 'lm';
+      else if (raw === 'mpl' || raw === 'assets') F.tab = 'mpl';
+    }
     current = NAV.filter(function (t) { return t.id === h; })[0] ? h : 'home';
     renderTabs(current);
     var stp = $('#syncStamp'); if (stp) stp.textContent = '기준 ' + syncStamp();
@@ -3940,12 +3977,10 @@
     else if (current === 'market') view.innerHTML = viewMarket();
     else if (current === 'map') view.innerHTML = viewMap();
     else if (current === 'shippers') view.innerHTML = viewShippers();
-    else if (current === 'props') { if (F.tab === 'lm' || F.tab === 'lease') { /* 그대로 */ } else F.tab = 'props'; view.innerHTML = viewLM(); }
+    else if (current === 'props') { if (['lm', 'lease', 'mpl'].indexOf(F.tab) < 0) F.tab = 'props'; view.innerHTML = viewLM(); }
     else if (current === 'dev') view.innerHTML = viewDev();
     else if (current === 'auction') view.innerHTML = viewAuction();
     else if (current === 'tr') view.innerHTML = viewTR();
-    else if (current === 'assets') view.innerHTML = viewMPL();
-    else if (current === 'target') view.innerHTML = viewTarget();
     else if (current === 'review') view.innerHTML = viewReview();
     else if (current === 'requests') view.innerHTML = viewRequests();
     else view.innerHTML = viewOps();
@@ -4093,7 +4128,7 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist]')
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-vtf],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist]')
     if (!t) return;
     if (t.hasAttribute('data-go')) { location.hash = t.getAttribute('data-go'); return; }
     if (t.hasAttribute('data-shipdetail')) { F.editCt = ''; openShipperDetail(t.getAttribute('data-shipdetail')); return; }
@@ -4291,13 +4326,14 @@
       openNew(ty); return;
     }
     if (t.hasAttribute('data-trtab')) { F.tab = t.getAttribute('data-trtab'); F.sector = ''; render(true); return; }
-    if (t.hasAttribute('data-lmtab')) { F.tab = t.getAttribute('data-lmtab'); F.region = ''; F.temp = ''; render(true); return; }
+    if (t.hasAttribute('data-lmtab')) { F.tab = t.getAttribute('data-lmtab'); F.region = ''; F.temp = ''; F.mplg = ''; render(true); return; }
+    if (t.hasAttribute('data-vtf')) { F.vtarget = t.getAttribute('data-vtf') === '1'; F.stage = ''; F.region = ''; render(true); return; }
     if (t.hasAttribute('data-layer')) {
       var k = t.getAttribute('data-layer'); MAP_LAYERS[k] = !MAP_LAYERS[k];
       if (current === 'map') { kmapUpdate(); } else { render(true); }
       return;
     }
-    if (t.hasAttribute('data-mplgroup')) { F.tab = F.tab === t.getAttribute('data-mplgroup') ? '' : t.getAttribute('data-mplgroup'); render(true); return; }
+    if (t.hasAttribute('data-mplgroup')) { F.mplg = F.mplg === t.getAttribute('data-mplgroup') ? '' : t.getAttribute('data-mplgroup'); render(true); return; }
     if (t.hasAttribute('data-close-drawer')) { closeDrawer(); return; }
     if (t.hasAttribute('data-close-modal')) { closeModal(); return; }
     if (t.hasAttribute('data-touch')) {
