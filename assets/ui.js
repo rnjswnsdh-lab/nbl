@@ -1399,6 +1399,40 @@
     });
     if (o.pan && it.x.lat != null) mapFocusSet(it.x, o.level || 7);
   }
+  /* 검색 결과 한 건을 지도에서 선택·강조합니다 — 상세 카드는 열지 않습니다(목록 행·핀을 누르면 열립니다). */
+  function kmapPick(t, id, level) {
+    var it = null;
+    KMAP.items.forEach(function (a) { if (a.t === t && String(a.x.id) === String(id)) it = a; });
+    if (!it) return;
+    var panel = $('#mapDetail');
+    if (t === 'vestas') {
+      var vi = VBY[String(id)];
+      if (!vi) return;
+      KMAP.selected = 'vestas:' + vi.no;
+      vSetSel(vi);
+      kmapUpdate();
+      vDim(vi.no);
+      if (panel) { panel.classList.remove('on'); panel.innerHTML = ''; }
+      if (vValid(vi)) mapFocusSet(vi, 7);
+      return;
+    }
+    if (VSEL || VEX) vClearSel();
+    KMAP.selected = t + ':' + id;
+    Object.keys(KMAP.index).forEach(function (k) {
+      var m = KMAP.index[k]; if (!m || !m.__items) return;
+      try {
+        var g = m.__items;
+        var sel = g.some(function (x) { return x.t + ':' + x.x.id === KMAP.selected; });
+        m.setImage(kmapImageFor(g, sel));
+        m.setZIndex(sel ? 10 : 1);
+      } catch (e) {}
+    });
+    $$('#mapList .mrow').forEach(function (b) { b.classList.toggle('sel', b.getAttribute('data-mrow') === KMAP.selected); });
+    var row = $('#mapList .mrow.sel'); if (row && row.scrollIntoView) { try { row.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+    if (panel) { panel.classList.remove('on'); panel.innerHTML = ''; }
+    var mv = $('.mapview'); if (mv) mv.classList.remove('vdetail');
+    mapFocusSet(it.x, level || 5);
+  }
   /* ── 공용: 목록 → 지도 열기 ───────────────────────────────────────────
      개략 설계 · 개발·인허가 · 물류 물건 · 목록 전용 보기 · 물류 화주가 모두 이 함수를 씁니다.
      · 앱 안의 지도 탭(#map)으로 전환하고 그 건의 좌표로 중심·배율을 옮깁니다(외부 지도로 나가지 않음).
@@ -4548,10 +4582,10 @@
           if (!F.mq || F.mq.trim().length < 2) return;
           if (KMAP.ready && KMAP.items.length) {
             kmapFit();
-            /* 결과가 한 건이면 그 핀을 바로 선택·강조하고 카드를 엽니다(주소 검색 1순위 흐름). */
+            /* 결과가 한 건이면 그 핀을 바로 선택·강조하고 지도를 옮깁니다(주소 검색 1순위 흐름). */
             if (KMAP.items.length === 1) {
               var one = KMAP.items[0];
-              kmapSelect(one.t, one.x.id, { pan: true, level: 5 });
+              kmapPick(one.t, one.x.id, 5);
             }
           }
         }, 550);
