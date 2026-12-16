@@ -1163,7 +1163,7 @@
       return '<button type="button" class="mrow vrow' + (sel0 ? ' sel' : '') + '" data-mrow="' + esc(it.t + ':' + x.id) + '">' +
         '<span class="bar" style="background:' + vColor(x) + '"></span>' +
         '<span class="rm"><span class="rn">' + esc(name) + '</span><span class="rs">' + esc([x.region, x.avail ? '임대 ' + x.avail : ''].filter(Boolean).join(' · ')) + '</span></span>' +
-        '<span class="rr"><span class="pill" style="background:' + (vFull(x) ? '#b45309' : '#5b6a7a') + '">' + (vFull(x) ? '3만평' : esc(x.status || '—')) + '</span>' +
+        '<span class="rr"><span class="pill" style="background:' + (vFull(x) ? '#b45309' : '#5b6a7a') + '">' + (vFull(x) ? '3만평' : esc(shortStatus(x) || '—')) + '</span>' +
         '<span class="rmeta">' + esc([x.temp, x.gfa || x.land].filter(Boolean).join(' · ')) + '</span></span></button>';
     }
     var sub = [x.region, x.address || x.scale || x.area].filter(Boolean).join(' · ');

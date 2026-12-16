@@ -266,6 +266,7 @@ body.mapmode main{padding:0;max-width:none}
 .mrow .rs{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mrow .rr{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none;max-width:42%}
 .mrow .rmeta{font-size:10.5px;color:#8b97a4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.mrow .rr .pill{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pill{display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:2px 6px;border-radius:20px;color:#fff;white-space:nowrap}
 .mempty{padding:30px 16px;text-align:center;color:#8b97a4;font-size:12.5px;line-height:1.7}
 .mmore{padding:10px 8px;font-size:11.5px;color:#8b97a4}
