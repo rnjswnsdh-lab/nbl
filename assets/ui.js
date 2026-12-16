@@ -1132,7 +1132,7 @@
         var extra = mapExtraOn(L.k, x) || (L.k === 'kb' && mapExtraOn('props', x));
         if (q) {
           /* 검색 중에는 꺼 둔 레이어(베스타스·개발·후보 부지 포함)에서도 검색어에 맞는 건만 지도에 올립니다. */
-          if (!extra && !kmapQMatch(kmapHay(x), q, toks)) return;
+          if (!kmapQMatch(kmapHay(x), q, toks)) return;
         } else if (!layerOn && !extra) return;
         var xy = (x.lat != null && x.lng != null && isFinite(+x.lat) && isFinite(+x.lng));
         if (!xy && L.k !== 'vestas') return;
@@ -1408,11 +1408,12 @@
     if (t === 'vestas') {
       var vi = VBY[String(id)];
       if (!vi) return;
+      /* 검색으로 찾은 베스타스 건만 선택·강조합니다(레이어는 끈 상태 유지, 매칭 소개 물건은 행을 누를 때 펼쳐짐). */
       KMAP.selected = 'vestas:' + vi.no;
-      vSetSel(vi);
-      kmapUpdate();
-      vDim(vi.no);
+      kmapRenderMarkers();
+      kmapRenderList();
       if (panel) { panel.classList.remove('on'); panel.innerHTML = ''; }
+      var mv0 = $('.mapview'); if (mv0) mv0.classList.remove('vdetail');
       if (vValid(vi)) mapFocusSet(vi, 7);
       return;
     }
