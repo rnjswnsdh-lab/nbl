@@ -1259,7 +1259,9 @@
       var clustered = [], direct = [];
       markers.forEach(function (m) {
         var isKb = (m.__items || []).some(function (it) { return it.t === 'kb'; });
-        (isKb ? direct : clustered).push(m);
+        /* 선택한 베스타스 건과 매칭 물건(VEX)도 묶음에 섞지 않고 따로 — 눌렀을 때 어느 배율에서도 핀이 보이게. */
+        var isSelV = (m.__items || []).some(function (it) { return it.t === 'vestas' && VEX && VEX['vestas:' + it.x.no]; });
+        (isKb || isSelV ? direct : clustered).push(m);
       });
       KMAP.clusterer.addMarkers(clustered);
       KMAP.clusterer.setMap(KMAP.map);
