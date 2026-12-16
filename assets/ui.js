@@ -2198,7 +2198,8 @@
     o.buildPy = o.land * bcr / 100;                       /* 건축면적 */
     o.gfaPy = o.land * far / 100;                          /* 지상 연면적 */
     o.basePy = o.buildPy * 0.92;                           /* 지하층당 바닥면적(외곽·램프 제외) */
-    o.basement = ov.basement != null ? Math.max(0, Math.min(8, Math.round(+ov.basement))) : +CASE.basement;
+    o.basement = ov.basement != null ? Math.max(0, Math.min(8, Math.round(+ov.basement)))
+      : ((c.ms && c.ms.basement != null) ? Math.max(0, Math.min(8, Math.round(+c.ms.basement))) : +CASE.basement);
     o.basementPy = o.basePy * o.basement;
     o.totalGfaPy = o.gfaPy + o.basementPy;
     o.floors = Math.ceil(o.gfaPy / Math.max(1, o.buildPy));
@@ -2272,8 +2273,11 @@
     rw('총 연면적(지하 포함)', cN(m.totalGfaPy) + '평 — 사업수지 공사비 기준');
     rw('건물 높이(개략)', cN(m.heightM) + 'm (층고 ' + cD1(m.fh) + 'm)');
     rw('전용면적(임대 기준)', cN(m.effPy) + '평 (전용률 ' + cD1(m.effPct) + '%)');
-    rw('목표 대비', cD1(m.achv) + '% · ' + (m.short >= 0 ? '충족 +' + cN(m.short) + '평' : '미달 ' + cN(Math.abs(m.short)) + '평'), m.short >= 0 ? 'ok' : 'bad');
-    rw('목표에 필요한 대지', cN(m.needLand) + '평' + (m.needLand > m.land ? ' (보유보다 ' + cN(m.needLand - m.land) + '평 부족)' : ' (보유 대지로 충족)'), m.needLand > m.land ? 'bad' : 'ok');
+    /* 3만 평 판정 줄이 따로 있는 후보는 판정을 위 블록에 한 번만 씁니다(판정 기준이 달라 숫자가 갈리지 않게). */
+    if (!(c.x && c.x.judge)) {
+      rw('목표 대비', cD1(m.achv) + '% · ' + (m.short >= 0 ? '충족 +' + cN(m.short) + '평' : '미달 ' + cN(Math.abs(m.short)) + '평'), m.short >= 0 ? 'ok' : 'bad');
+      rw('목표에 필요한 대지', cN(m.needLand) + '평' + (m.needLand > m.land ? ' (보유보다 ' + cN(m.needLand - m.land) + '평 부족)' : ' (보유 대지로 충족)'), m.needLand > m.land ? 'bad' : 'ok');
+    }
     if (m.existing) rw('증축 여지', cN(m.expand) + '평');
     h += '</div>';
     /* 물류센터 지표 — mass_study.js 와 같은 상수로 계산 */
@@ -3175,12 +3179,40 @@
     svg += '</svg>';
     return svg;
   }
+  /* 3만 평 판정 — 발표 덱(2026-12-16)과 같은 판정 줄.
+     후보 데이터에 judge{basis, calc, cap_py, delta_py, state, note, src, grade} 가 있는 건만 그립니다.
+     허가 연면적과 용적 상한이 어긋나는 건은 note 에 그 사실을 적어 두고, 판정 보류는 delta 를 '상한 기준'으로 병기합니다. */
+  function vJudgeHTML(it) {
+    var j = it.judge; if (!j) return '';
+    var st = String(j.state || '');
+    var cls = (st === '충족') ? 'ok' : (st === '판정 보류' ? '' : 'bad');
+    var vt = st;
+    if (j.delta_py != null) {
+      var d = +j.delta_py;
+      var sign = d >= 0 ? '+' : '−';
+      vt = (st === '판정 보류') ? '판정 보류 (상한 기준 ' + sign + n(Math.abs(d)) + '평)' : st + ' ' + sign + n(Math.abs(d)) + '평';
+    }
+    var h = '<section class="vsec"><h4>3만 평 판정 <span class="mini">' + esc(j.basis || '') + '</span></h4><div class="vkv">';
+    function rw(k, v, c) { if (v) h += '<div class="vr2"><span>' + k + '</span><b class="' + (c || '') + '">' + esc(v) + '</b></div>'; }
+    rw('연면적', it.gfa);
+    rw('계산', j.calc ? (j.calc + (j.cap_py ? ' = ' + n(j.cap_py) + '평' : '')) : '');
+    rw('판정', vt, cls);
+    rw('근거', j.src);
+    rw('확인 등급', j.grade);
+    h += '</div>';
+    if (j.note) h += '<p class="vnote">' + esc(j.note) + '</p>';
+    return h + '</section>';
+  }
   function vMassHTML(it) {
     var m = it.mass || {}, co = it.code || {}, z = it.zone || {};
+    var ms = massOf(it);
+    /* 개략 연면적 = 대지 × 용적 상한(cap_gfa_py). 목표 연면적(need_gfa_py)을 연면적으로 보여 주지 않습니다. */
+    var capPy = (+ms.cap_gfa_py || 0);
+    var showCap = capPy > 0 && capPy !== +m.existing_py;
     var rows = [];
     if (m.existing_py) rows.push({ k: '현 연면적', v: +m.existing_py, c: '#0f766e', t: n(m.existing_py) + '평' });
-    if (m.gfa_py) rows.push({ k: '개략 연면적', v: +m.gfa_py, c: '#b08d3f', t: n(m.gfa_py) + '평' });
-    else if (it.avail_py) rows.push({ k: '임대가능', v: +it.avail_py, c: '#b08d3f', t: n(it.avail_py) + '평' });
+    if (showCap) rows.push({ k: '개략 연면적', v: capPy, c: '#b08d3f', t: n(capPy) + '평' });
+    else if (!m.existing_py && it.avail_py) rows.push({ k: '임대가능', v: +it.avail_py, c: '#b08d3f', t: n(it.avail_py) + '평' });
     var html = '<section class="vsec"><h4>면적 <span class="mini">3만 평 기준</span></h4>';
     if (rows.length) html += vBar(rows);
     html += '<div class="vkv">';
@@ -3190,8 +3222,9 @@
     rw('임대 가능', it.avail ? it.avail + (it.avail_grade ? ' (' + it.avail_grade + ')' : '') : '미확인');
     rw('준공', it.built);
     rw('온도', it.temp);
-    if (m.gfa_py) rw('개략 연면적', n(m.gfa_py) + '평 · 약 ' + (m.floors || '?') + '층 상당', '');
-    if (m.verdict) rw('3만 평 대비', m.verdict + ' (' + (m.delta > 0 ? '+' : '') + n(m.delta) + '평)', m.delta >= 0 ? 'ok' : 'bad');
+    if (showCap) rw('개략 연면적', n(capPy) + '평 · 약 ' + (m.floors || '?') + '층 상당', '');
+    /* 판정 줄이 따로 있는 건은 여기서 같은 판정을 두 번 쓰지 않습니다. */
+    if (m.verdict && !it.judge) rw('3만 평 대비', m.verdict + ' (' + (m.delta > 0 ? '+' : '') + n(m.delta) + '평)', m.delta >= 0 ? 'ok' : 'bad');
     html += '</div>';
     if (m.note) html += '<p class="vnote">' + esc(m.note) + '</p>';
     return html + '</section>';
@@ -3231,6 +3264,7 @@
     html += '<div class="vs-loc mini">핀 ' + (vValid(it) ? esc(it.prec || '좌표 확인') : '위치 미확인(좌표 없음)') + ' · 기준일 ' + esc(it.asof || VX.meta && VX.meta.built || '') + '</div>';
     html += '<div class="mp-scroll">';
     html += vMassHTML(it);
+    html += vJudgeHTML(it);
     var cand = candOf('vestas', it.no);
     if (cand) {
       html += rvMassBlock(cand, RVT.target);
