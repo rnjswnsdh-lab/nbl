@@ -1409,9 +1409,11 @@
       var vi = VBY[String(id)];
       if (!vi) return;
       /* 검색으로 찾은 베스타스 건만 선택·강조합니다(레이어는 끈 상태 유지, 매칭 소개 물건은 행을 누를 때 펼쳐짐). */
+      if (VSEL || VEX) { VSEL = ''; VEX = null; }
       KMAP.selected = 'vestas:' + vi.no;
       kmapRenderMarkers();
       kmapRenderList();
+      kmapChipStates();
       if (panel) { panel.classList.remove('on'); panel.innerHTML = ''; }
       var mv0 = $('.mapview'); if (mv0) mv0.classList.remove('vdetail');
       if (vValid(vi)) mapFocusSet(vi, 7);
