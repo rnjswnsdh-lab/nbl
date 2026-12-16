@@ -3063,9 +3063,18 @@
     var vs = $('#vSum'); if (vs) vs.innerHTML = vSumHTML();
     if (KMAP.selected) {
       if (KMAP.selected.indexOf('vestas:') === 0) {
-        var vi = VBY[KMAP.selected.slice(7)];
+        var selNo = KMAP.selected.slice(7);
+        var inItems = KMAP.items.some(function (a) { return a.t === 'vestas' && String(a.x.no) === selNo; });
         var pn = $('#mapDetail');
-        if (vi && pn) pn.innerHTML = vSlideHTML(vi);
+        if (!inItems) {
+          /* 검색 결과가 바뀌어 선택한 베스타스 건이 목록에서 빠지면 선택을 거둡니다. */
+          VSEL = ''; VEX = null; KMAP.selected = '';
+          if (pn) { pn.classList.remove('on'); pn.innerHTML = ''; }
+          var mv2 = $('.mapview'); if (mv2) mv2.classList.remove('vdetail');
+        } else if (pn && pn.classList.contains('on')) {
+          var vi = VBY[selNo];
+          if (vi) pn.innerHTML = vSlideHTML(vi);
+        }
       } else {
         var it = null; KMAP.items.forEach(function (a) { if (a.t + ':' + a.x.id === KMAP.selected) it = a; });
         if (it) kmapSelect(it.t, it.x.id, {}); else kmapCloseDetail();
