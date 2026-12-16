@@ -444,12 +444,12 @@ body.mapmode main{padding:0;max-width:none}
 .vt th.c1,.vt td.vn{width:44px}
 .vt th.c2,.vt td.vnm{width:160px}
 .vt th.c3,.vt td.vad{width:140px}
-.vt th.c4,.vt td.vsz{width:122px}
+.vt th.c4,.vt td.vsz{width:112px}
 .vt th.c5,.vt td.vav{width:72px}
 .vt th.c6,.vt td.vtp{width:62px}
 .vt th.c7,.vt td.vr{width:90px;color:#41556b}
-.vt th.c8,.vt td.vst{width:58px}
-.vt th.c9,.vt td.vow{width:100px}
+.vt th.c8,.vt td.vst{width:84px}
+.vt th.c9,.vt td.vow{width:92px}
 .vt th.c10,.vt td.vg{width:72px}
 .vt .vtd{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle;flex:none}
 .vt td.vtp{font-size:10.5px;color:#41556b;white-space:nowrap}
@@ -458,6 +458,23 @@ body.mapmode main{padding:0;max-width:none}
 .vt td.vr{font-size:10.5px;line-height:1.4}
 .vt td.vow{font-size:10.5px;line-height:1.4}
 .vnear{display:inline-block;margin-top:2px;background:#eef2f7;color:#5b6a7a;border:1px solid #dbe2ea;border-radius:999px;padding:0 6px;font-size:9.5px;font-weight:800}
+/* 후보 목록·설명장 — 매각 단계 배지 (2026-12-16 조사 결과, nbl_vestas.js 의 deal.sale) */
+.dl{display:inline-block;background:#eef2f7;color:#5b6a7a;border:1px solid #dbe2ea;border-radius:999px;padding:1px 7px;font-size:9.5px;font-weight:800;white-space:nowrap}
+.dl-nego{background:#e8f1ff;color:#1f4fa8;border-color:#c3d8f7}
+.dl-auction{background:#fff2e0;color:#a5560b;border-color:#f1d6ab}
+.dl-bid{background:#eef0f3;color:#55606d;border-color:#d6dce3}
+.dl-willing{background:#e6f4f1;color:#0f6b63;border-color:#bfe0da}
+.dl-unknown{background:transparent;color:#77838f;border-color:#c9d2dc;border-style:dashed}
+.dl-s{display:block;margin-top:2px;font-size:9.5px;line-height:1.3;color:#8b97a4}
+.dlrow{margin:2px 0 6px}
+.vt th.c11,.vt td.vdl{width:124px}
+.vstt{display:block;font-size:10.5px;font-weight:800;line-height:1.35;white-space:nowrap}
+.vstt.ok{color:#0f766e}
+.vstt.bad{color:#b42318}
+.vstt.mid{color:#b45309}
+.vstt.na{color:#77838f}
+
+.vt td.vdl{font-size:10px;line-height:1.35}
 .vs-near{background:#eef2f7;color:#41556b;border:1px solid #dbe2ea;border-radius:999px;padding:2px 8px;font-size:10.5px;font-weight:800}
 
 /* 목록 접기 — 행 클릭 시 지도·설명장 확보 */

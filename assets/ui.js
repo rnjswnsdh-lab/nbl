@@ -3128,6 +3128,37 @@
   }
 
   /* 후보 목록 표 */
+  /* ── 매각·소유·자문 — 조사 결과(2026-12-16)를 후보 데이터의 deal 객체로 받아 한 곳에서 읽습니다.
+     sale 문자열의 앞머리로 단계를 나누고, 목록에는 배지+짧은 설명만, 설명장에는 전체를 씁니다. */
+  function dealOf(x) { return (x && x.deal) || null; }
+  function dealState(s) {
+    var t = String(s || '');
+    if (/^수의계약/.test(t)) return { k: 'nego', t: '수의계약 가능', c: 'dl-nego' };
+    if (/^공매·경매|^공매|^경매/.test(t)) return { k: 'auction', t: '공매·경매', c: 'dl-auction' };
+    if (/^공개 매각/.test(t)) return { k: 'bid', t: '공개 매각·자문사 선임', c: 'dl-bid' };
+    if (/^매도의사/.test(t)) return { k: 'willing', t: '매도의사 확인·비공개', c: 'dl-willing' };
+    if (/^매각 의사 없음|^매각의사 없음/.test(t)) return { k: 'no', t: '매각 의사 없음·미확인', c: 'dl-unknown' };
+    if (/^운용 중/.test(t)) return { k: 'op', t: '운용 중·미확인', c: 'dl-unknown' };
+    return { k: 'unknown', t: '미확인', c: 'dl-unknown' };
+  }
+  function dealBadge(x, short) {    var d = dealOf(x); if (!d) return '';
+    var st = dealState(d.sale);
+    return '<span class="dl ' + st.c + '">' + esc(st.t) + '</span>' +
+      (short && d.sale_short ? '<span class="dl-s">' + esc(d.sale_short) + '</span>' : '');
+  }
+  /* 목록의 3만 평 판정 칸 — 상태와 차이만 짧게(전문은 설명장). */
+  function vStateHTML(it) {
+    var s = String(it.verdict || it.status || '—');
+    var m = s.match(/^(충족|미달|조건부|산출 불가|판정 보류)/);
+    var lbl = m ? m[1] : s.slice(0, 10);
+    var cls = /^충족/.test(lbl) ? 'ok' : (/^미달/.test(lbl) ? 'bad' : (/^조건부/.test(lbl) ? 'mid' : 'na'));
+    var d = '';
+    if (it.judge && it.judge.delta_py != null) {
+      var v = +it.judge.delta_py;
+      d = ' ' + (v >= 0 ? '+' : '−') + n(Math.abs(v)) + '평';
+    }
+    return '<b class="vstt ' + cls + '">' + esc(lbl + d) + '</b>';
+  }
   function vTableHTML() {
     if (!VITEMS.length) {
       return '<div class="vempty"><b>후보 데이터가 아직 연결되지 않았습니다.</b><br>' +
@@ -3142,12 +3173,13 @@
         '<td class="vad">' + esc(it.address || '') + '</td>' +
         '<td class="vsz"><span>' + esc(it.land ? '대지 ' + it.land : '대지 미확인') + '</span><span class="mini">' + esc(it.gfa ? '연면적 ' + it.gfa : '') + '</span></td>' +
         '<td class="vtp"><span class="vtd" style="background:' + trackColor(it.track) + '"></span>' + esc(it.track ? trackName(it.track) : '—') + '</td>' +
-        '<td class="vst">' + esc(String(it.verdict || it.status || '—').slice(0, 40)) + '</td>' +
-        '<td class="vow">' + esc(it.owner || '—') + '</td>' +
+        '<td class="vst">' + vStateHTML(it) + '</td>' +
+        '<td class="vdl">' + (dealOf(it) ? dealBadge(it, true) : '<span class="dl dl-unknown">미확인</span>') + '</td>' +
+        '<td class="vow">' + esc((dealOf(it) && dealOf(it).owner) || it.owner || '미확인') + '</td>' +
         '<td class="vg"><span class="mini">' + esc(String(it.grade || massOf(it).grade || '').slice(0, 40)) + '</span></td></tr>';
     }).join('');
     return '<div class="vtw"><table class="vt"><thead><tr>' +
-      '<th class="c1">번호</th><th class="c2">명칭</th><th class="c3">소재지</th><th class="c4">대지 / 연면적</th><th class="c6">트랙</th><th class="c8">3만 평 판정</th><th class="c9">소유</th><th class="c10">등급</th>' +
+      '<th class="c1">번호</th><th class="c2">명칭</th><th class="c3">소재지</th><th class="c4">대지 / 연면적</th><th class="c6">트랙</th><th class="c8">3만 평 판정</th><th class="c11">매각 단계</th><th class="c9">소유</th><th class="c10">등급</th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<div class="vfoot mini">행을 누르면 지도로 이동하고 설명장(개략설계 매스 포함)이 열립니다. 좌표가 없는 건은 목록에만 남습니다.<br>' +
       '핵심 권역: ' + esc(VDEMAND.join('·')) + ' ' + n(VALL.filter(function (x) { return vTier(x) === 0; }).length) + '건' +
@@ -3178,6 +3210,29 @@
     svg += '<text x="' + x30.toFixed(1) + '" y="' + (h - 2) + '" font-size="9" fill="#b45309" text-anchor="middle">' + (tgt % 10000 === 0 ? (tgt / 10000) + '만 평' : n(tgt) + '평') + '</text>';
     svg += '</svg>';
     return svg;
+  }
+  function vDealHTML(it) {
+    var d = it.deal; if (!d) return '';
+    var h = '<section class="vsec"><h4>매각·소유·자문 <span class="mini">매각 단계 · 소유주 · 자문사 · 가격</span></h4>';
+    h += '<div class="dlrow">' + dealBadge(it, false) + '</div>';
+    if (d.sale) h += '<p class="vnote">' + esc(String(d.sale).replace(/^(수의계약 가능|공매·경매|공개 매각\(자문사 선임\)|매도의사 확인·비공개|매각 의사 없음·미확인|매각의사 없음·미확인|운용 중)\s*—\s*/, '')) + '</p>';
+    h += '<div class="vkv">';
+    function rw(k, v) { h += '<div class="vr2"><span>' + k + '</span><b>' + esc(v || '미확인') + '</b></div>'; }
+    rw('소유주', d.owner);
+    rw('매도 자문사', d.advisor);
+    var pl = String(d.price_label || '');
+    var pv = String(d.price || '미확인');
+    rw('가격', (pl && pl !== '미확인' && pv !== '미확인' ? pl + ' · ' : '') + pv);
+    rw('담당(공개)', d.contact);
+    rw('기준일', d.asof);
+    rw('확인 등급', d.grade);
+    h += '</div>';
+    var src = [];
+    if (d.sale_basis) src.push('단계 근거: ' + d.sale_basis);
+    if (d.source) src.push('출처: ' + d.source);
+    if (src.length) h += '<p class="vnote">' + esc(src.join(' · ')) + '</p>';
+    if (d.note) h += '<p class="vnote">' + esc(d.note) + '</p>';
+    return h + '</section>';
   }
   /* 3만 평 판정 — 발표 덱(2026-12-16)과 같은 판정 줄.
      후보 데이터에 judge{basis, calc, cap_py, delta_py, state, note, src, grade} 가 있는 건만 그립니다.
@@ -3268,7 +3323,7 @@
     var cand = candOf('vestas', it.no);
     if (cand) {
       html += rvMassBlock(cand, RVT.target);
-      html += ownerHTML(cand, { compact: true });
+      if (it.deal) html += vDealHTML(it); else html += ownerHTML(cand, { compact: true });
       html += caseHTML(cand, { compact: true });
     } else {
       html += vMassStudyHTML(it);
