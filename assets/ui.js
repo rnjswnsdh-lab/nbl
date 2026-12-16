@@ -707,7 +707,25 @@
      좌: 검색·레이어·권역 + 물건 목록 / 가운데: 카카오맵(마커·클러스터) / 우: 물건 상세 패널.
      카카오 JS 키의 Web 플랫폼 도메인 제한으로 SDK가 막히면 도형(SVG) 지도로 대체하고
      화면 상단에 실패 사유를 그대로 표시합니다 — 조용히 넘어가지 않습니다. */
-  var MAP_LAYERS = { vestas: true, kb: true, props: true, sites: true, tr: true, dev: false, mpl: false };
+  /* 베스타스 3트랙 후보는 지도 기본값 off(2026-12-16) — 탭에서 한 건을 누르면 그 건과 매칭된 소개 물건만 표시합니다. */
+  var MAP_LAYERS = { vestas: false, kb: true, props: true, sites: true, tr: true, dev: false, mpl: false };
+  var VSEL = '';      /* 지도에 표시 중인 베스타스 후보 번호 */
+  var VEX = null;     /* 레이어가 꺼져 있어도 함께 표시할 후보 키 ('vestas:no'·'props:id' …) */
+  function mapExtraKey(t, x) { return t + ':' + (t === 'vestas' ? x.no : x.id); }
+  function mapExtraOn(t, x) { return !!(VEX && VEX[mapExtraKey(t, x)]); }
+  function vestasUiOn() { return F.vmode === 'vestas' || !!MAP_LAYERS.vestas || !!VSEL; }
+  function vestasMapReset() {
+    var had = VSEL || VEX || MAP_LAYERS.vestas || F.vmode === 'vestas' || F.varea || (SOLO.on && SOLO.key === 'vestas');
+    if (!had) return;
+    VSEL = ''; VEX = null;
+    if (SOLO.on && SOLO.key === 'vestas') {
+      if (SOLO.prev) { for (var p in MAP_LAYERS) MAP_LAYERS[p] = !!SOLO.prev[p]; }
+      SOLO.on = false; SOLO.key = ''; SOLO.prev = null;
+    }
+    MAP_LAYERS.vestas = false;
+    F.vmode = ''; F.varea = false; F.vstage = 0; vApplyFilter();
+    if (String(KMAP.selected || '').indexOf('vestas:') === 0) KMAP.selected = '';
+  }
   /* 솔로(이것만 보기) — 끄기 전 상태를 기억해 두었다가 되돌립니다. */
   var SOLO = { on: false, key: '', prev: null };
   function soloLayer(k) {
@@ -719,6 +737,7 @@
       SOLO.on = true; SOLO.key = k;
       for (var b in MAP_LAYERS) MAP_LAYERS[b] = (b === k);
     }
+    if (!MAP_LAYERS.vestas) { VSEL = ''; VEX = null; }
     F.mregion = '';
     kmapUpdate();
     setTimeout(function () { if (KMAP.ready && MAP_LAYERS[k]) kmapFit(); }, 30);
@@ -973,13 +992,14 @@
   function isKBItem(x) { return !!(M.kbOwnerOf && M.kbOwnerOf(x)); }
   function mapPoints() {
     var pts = [];
-    if (MAP_LAYERS.vestas) M.all('vestas').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'vestas', c: vColor(x), x: x, big: vFull(x) }); });
-    if (MAP_LAYERS.kb) M.all('kb').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'kb', c: '#10b981', x: x }); });
-    if (MAP_LAYERS.props) M.all('props').forEach(function (x) { if (x.lat && x.lng && !isKBItem(x)) pts.push({ t: 'props', c: '#2f6fed', x: x }); });
-    if (MAP_LAYERS.dev) M.all('dev').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'dev', c: '#8b5cf6', x: x }); });
-    if (MAP_LAYERS.mpl) M.all('mpl').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'mpl', c: '#65a30d', x: x }); });
-    if (MAP_LAYERS.tr) M.all('tr').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'tr', c: '#0ea5e9', x: x }); });
-    if (MAP_LAYERS.sites) M.all('sites').forEach(function (x) { if (x.lat && x.lng) pts.push({ t: 'sites', c: '#f97316', x: x }); });
+    function on(k, x) { return !!MAP_LAYERS[k] || mapExtraOn(k, x); }
+    M.all('vestas').forEach(function (x) { if (on('vestas', x) && x.lat && x.lng) pts.push({ t: 'vestas', c: vColor(x), x: x, big: vFull(x) }); });
+    M.all('kb').forEach(function (x) { if ((on('kb', x) || mapExtraOn('props', x)) && x.lat && x.lng) pts.push({ t: 'kb', c: '#10b981', x: x }); });
+    M.all('props').forEach(function (x) { if (on('props', x) && x.lat && x.lng && !isKBItem(x)) pts.push({ t: 'props', c: '#2f6fed', x: x }); });
+    M.all('dev').forEach(function (x) { if (on('dev', x) && x.lat && x.lng) pts.push({ t: 'dev', c: '#8b5cf6', x: x }); });
+    M.all('mpl').forEach(function (x) { if (on('mpl', x) && x.lat && x.lng) pts.push({ t: 'mpl', c: '#65a30d', x: x }); });
+    M.all('tr').forEach(function (x) { if (on('tr', x) && x.lat && x.lng) pts.push({ t: 'tr', c: '#0ea5e9', x: x }); });
+    M.all('sites').forEach(function (x) { if (on('sites', x) && x.lat && x.lng) pts.push({ t: 'sites', c: '#f97316', x: x }); });
     return pts;
   }
   function mapSVG(o) {
@@ -1078,7 +1098,7 @@
   function kmapItems() {
     var out = [], q = String(F.mq || '').trim().toLowerCase();
     KLAYER.forEach(function (L) {
-      if (!MAP_LAYERS[L.k]) return;
+      var layerOn = !!MAP_LAYERS[L.k];
       var arr = (M.all(L.k) || []);
       if (L.k === 'sites' && F.ship) arr = arr.filter(function (x) { return compOf(x.co) === F.ship.company; });
       if (L.k === 'props') arr = arr.filter(function (x) { return !isExcluded(x) && !isKBItem(x); });
@@ -1086,6 +1106,8 @@
       if (L.k === 'mpl') arr = arr.filter(function (x) { return !isExcluded(x); });
       arr.forEach(function (x) {
         if (L.k === 'vestas' && !VBY[String(x.id)]) return;
+        /* 레이어가 꺼져 있어도 선택한 베스타스 건과 매칭된 소개 물건(VEX)은 지도에 표시합니다. */
+        if (!layerOn && !mapExtraOn(L.k, x) && !(L.k === 'kb' && mapExtraOn('props', x))) return;
         var xy = (x.lat != null && x.lng != null && isFinite(+x.lat) && isFinite(+x.lng));
         if (!xy && L.k !== 'vestas') return;
         var lat = +x.lat, lng = +x.lng;
@@ -1327,6 +1349,7 @@
     if (!it) return;
     if (t === 'vestas') { vOpen(id, o); return; }
     if (t === 'sites') { siteOpenShipper(id, o); return; }
+    if (VSEL || VEX) vClearSel();
     KMAP.selected = t + ':' + id;
     var panel = $('#mapDetail');
     if (panel) { panel.innerHTML = '<div class="mpcard">' + kmapDetailHTML(it) + '</div>'; panel.classList.add('on'); }
@@ -1378,7 +1401,8 @@
     F.nocoord = '';
     F.mapOpen = { t: t, id: String(id), level: o.level || 7 };
     F.lmode = false; F.mq = '';
-    if (t !== 'sites' || !F.ship) MAP_LAYERS[t] = true;
+    /* 베스타스는 레이어 전체를 켜지 않습니다 — 누른 그 건만(vOpen) 지도에 올립니다. */
+    if (t !== 'vestas' && (t !== 'sites' || !F.ship)) MAP_LAYERS[t] = true;
     if ((location.hash || '') === '#map') render(); else location.hash = '#map';
     return true;
   }
@@ -1446,6 +1470,7 @@
     if (!sh) { toast('화주를 찾지 못했습니다.'); return false; }
     var centers = shipperSites(sh), withC = centers.filter(hasCoord);
     F.mapReturn = { hash: (location.hash || '#home'), lmode: !!F.lmode };
+    if (VSEL || VEX) { VSEL = ''; VEX = null; }
     F.ship = { id: sh.id, company: sh.company, n: centers.length, nc: withC.length };
     if (!SHPREV.on) { SHPREV.prev = {}; for (var k in MAP_LAYERS) SHPREV.prev[k] = MAP_LAYERS[k]; SHPREV.on = true; }
     for (var k2 in MAP_LAYERS) MAP_LAYERS[k2] = (k2 === 'sites');
@@ -1620,6 +1645,21 @@
       var m = KMAP.index[k]; if (!m || !m.__items) return;
       try { m.setImage(kmapImageFor(m.__items, false)); m.setZIndex(1); m.setOpacity(1); } catch (e) {}
     });
+  }
+  /* 선택한 베스타스 건·매칭 물건 표시를 거둡니다(다른 탭으로 나가거나 지도를 새로 열 때·다른 건을 고를 때). */
+  function vClearSel() {
+    if (!VSEL && !VEX) return;
+    VSEL = ''; VEX = null;
+    if (String(KMAP.selected || '').indexOf('vestas:') === 0) KMAP.selected = '';
+    KMAP.items = kmapItems();
+    kmapRenderMarkers();
+    kmapRenderList();
+    kmapChipStates();
+    if (!KMAP.ready) {
+      var fb = $('.kfall-body');
+      if (fb) { fb.innerHTML = mapSVG({ mini: true }); var sv = $('#nblMap'); if (sv) initSVGMap(sv); }
+    }
+    var vs = $('#vSum'); if (vs) vs.innerHTML = vSumHTML();
   }
   /* 배율 계산 — setBounds는 결과 배율이 한 단계 더 멀게 잡히고 타일이 갱신되지 않는 경우가 있어,
      범위의 중심과 배율을 직접 계산해 setCenter/setLevel로 이동합니다.
@@ -1797,7 +1837,7 @@
     /* 컨테이너 크기가 늦게 잡히는 경우(모바일·탭 전환) 한 번 더 배치합니다. */
     [600, 1200].forEach(function (ms) { setTimeout(function () { try { KMAP.map && KMAP.map.relayout(); } catch (e) {} }, ms); });
     kakao.maps.event.addListener(KMAP.map, 'click', function () {
-      if (KMAP.selected) mapClose(); else if (F.ship) { /* 화주 필터 유지 */ }
+      if (KMAP.selected) mapClose(); else if (VSEL || VEX) vClearSel(); else if (F.ship) { /* 화주 필터 유지 */ }
     });
   }
   function kmapSize() {
@@ -2866,7 +2906,7 @@
     var regions = MAP_REGIONS.map(function (r) {
       return '<option value="' + r.v + '"' + (r.v === (F.mregion || '') ? ' selected' : '') + '>' + r.n + '</option>';
     }).join('');
-    var html = '<div class="mapview' + (F.vmode === 'vestas' ? ' vlist' : '') + (mapFolded() ? ' mfold' : '') + '">';
+    var html = '<div class="mapview' + (F.vmode === 'vestas' ? ' vlist' : '') + (mapFolded() ? ' mfold' : '') + (vestasUiOn() ? ' vctx' : '') + '">';
     html += '<aside class="mside' + (F.vmode === 'vestas' ? ' vmode' : '') + '" id="mapSide" aria-label="검색·레이어·물건 목록">' +
       '<div class="mside-head"><div class="msearch"><span aria-hidden="true">⌕</span>' +
       '<input id="mapQ" type="search" autocomplete="off" placeholder="물건명 · 주소 · 권역 · 회사 검색" value="' + esc(F.mq || '') + '"></div>' +
@@ -2882,10 +2922,13 @@
       '<div class="mchips">' + chips + '</div>' +
       '<div class="mfrow"><label for="mapRegion">권역</label><select id="mapRegion" title="권역으로 이동">' + regions + '</select></div>' +
       '<div class="mfrow" style="display:flex;gap:5px;flex-wrap:wrap;grid-column:1/-1">' +
+      /* 베스타스 전용 칩은 베스타스 탭/레이어를 열었을 때만 보입니다(.vestas-only). */
+      '<span class="vestas-only" style="display:flex;gap:5px;flex-wrap:wrap">' +
       '<button type="button" class="chip' + (+F.vstage === 0 ? ' on' : '') + '" data-vstage="0" title="베스타스가 원한 수요 권역 후보만 봅니다(기본값).">핵심 권역만 보기 <span class="vscope">용인·오산·화성·수원</span></button>' +
       '<button type="button" class="chip' + (+F.vstage === 1 ? ' on' : '') + '" data-vstage="1" title="1차 확장(안성·이천)까지 봅니다.">확장 권역 보기</button>' +
       '<button type="button" class="chip' + (+F.vstage === 2 ? ' on' : '') + '" data-vstage="2" title="2차 확장(평택·안산·광주)까지 — 가장 바깥 단계">2차 확장 보기</button>' +
       '<button type="button" class="chip' + (SOLO.on && SOLO.key === 'vestas' ? ' on' : '') + '" data-solo="vestas">베스타스 후보만</button>' +
+      '</span>' +
       '<button type="button" class="chip" data-lmode="1">목록만 보기</button></div>' +
       '</div>' +
       '<div class="mlist-head"><b id="mapCount">—</b><span id="mapCountSub" class="mini"></span></div>' +
@@ -2902,10 +2945,10 @@
       '<div class="vsum" id="vSum" aria-label="베스타스 수요 요약">' + vSumHTML() + '</div>' +
       '<div class="mtools" role="group" aria-label="지도 조작">' +
       kmapTypeChips() +
-      '<button type="button" class="mbtn' + (+F.vstage === 0 ? ' on' : '') + '" data-vstage="0" title="핵심 권역(용인·오산·화성·수원)만">핵심 권역만</button>' +
-      '<button type="button" class="mbtn' + (+F.vstage === 1 ? ' on' : '') + '" data-vstage="1" title="1차 확장(안성·이천)까지">1차 확장</button>' +
-      '<button type="button" class="mbtn' + (+F.vstage === 2 ? ' on' : '') + '" data-vstage="2" title="2차 확장(평택·안산·광주)까지">2차 확장</button>' +
-      '<button type="button" class="mbtn' + (SOLO.on && SOLO.key === 'vestas' ? ' on' : '') + '" data-solo="vestas" title="다른 레이어를 끄고 베스타스 후보만">베스타스 후보만</button>' +
+      '<button type="button" class="mbtn vestas-only' + (+F.vstage === 0 ? ' on' : '') + '" data-vstage="0" title="핵심 권역(용인·오산·화성·수원)만">핵심 권역만</button>' +
+      '<button type="button" class="mbtn vestas-only' + (+F.vstage === 1 ? ' on' : '') + '" data-vstage="1" title="1차 확장(안성·이천)까지">1차 확장</button>' +
+      '<button type="button" class="mbtn vestas-only' + (+F.vstage === 2 ? ' on' : '') + '" data-vstage="2" title="2차 확장(평택·안산·광주)까지">2차 확장</button>' +
+      '<button type="button" class="mbtn vestas-only' + (SOLO.on && SOLO.key === 'vestas' ? ' on' : '') + '" data-solo="vestas" title="다른 레이어를 끄고 베스타스 후보만">베스타스 후보만</button>' +
       '<button type="button" class="mbtn" data-lmode="1" title="지도를 숨기고 후보 목록을 화면 전체로">목록만 보기</button>' +
       '<button type="button" class="mbtn" data-mact="cluster" aria-pressed="true" title="마커 클러스터링 켜기/끄기">◍ 클러스터</button>' +
       '<button type="button" class="mbtn" data-mact="fit" title="현재 목록이 모두 보이도록 이동">전체 보기</button>' +
@@ -2939,6 +2982,7 @@
       all.textContent = every ? '전체 해제' : '전체 선택';
     }
     var lg0 = $('#mapLegend'); if (lg0) lg0.innerHTML = mapLegendHTML();
+    var mv0 = $('.mapview'); if (mv0) mv0.classList.toggle('vctx', vestasUiOn());
   }
   function kmapUpdate() {
     KMAP.items = kmapItems();
@@ -3002,6 +3046,7 @@
     VBY = {};
     VITEMS.forEach(function (x) { VBY[String(x.no)] = x; vEnrich(x); });
     VCOUNT = null;
+    VMHITS = {};      /* 후보 범위가 바뀌면 자동 매칭 결과 캐시도 비웁니다 */
   }
 
   /* ── 3트랙(A 신축부지 / B 리모델링·증축 / D 운용사 보유) 후보 ─────────
@@ -3307,6 +3352,74 @@
     if (ms.src) html += '<p class="vnote">출처: ' + esc(ms.src) + '</p>';
     return html + '</section>';
   }
+  /* ── 베스타스 후보 → 매칭된 소개 물건(TR 자동 매칭 결과) ────────────────
+     새 매칭 규칙을 만들지 않고 기존 trMatches() 결과(점수 40점 이상, 상위 12건)를 그대로 씁니다.
+     이 후보를 직접 매칭한 TR·매입 수요가 있으면 그 수요의 결과를, 없으면 베스타스자산운용
+     매입 수요의 결과를 보여 줍니다. */
+  var VMHITS = {};
+  var TR_AXN = null;
+  function trAxN(k) {
+    if (!TR_AXN) { TR_AXN = {}; TR_AXES.forEach(function (a) { TR_AXN[a.k] = a; }); }
+    return TR_AXN[k] || { n: k, w: 0 };
+  }
+  function vMatchHits(it) {
+    var key = String(it.no || '');
+    if (VMHITS[key]) return VMHITS[key];
+    var demands = M.all('tr').concat(M.all('buys'));
+    var hits = [];
+    function rowsOf(d) {
+      try { return trMatches(d).filter(function (r) { return r.score >= 40; }); } catch (e) { return []; }
+    }
+    demands.forEach(function (d) {
+      var rows = rowsOf(d);
+      var mine = rows.filter(function (r) { return r.c.t === 'vestas' && String(r.c.id) === String(it.no); })[0];
+      if (mine) hits.push({ d: d, mine: mine, rows: rows.slice(0, 12) });
+    });
+    if (!hits.length) {
+      var vb = demands.filter(function (d) { return /베스타스자산운용/.test(String(d.company || '')); })[0];
+      if (vb) {
+        var rr = rowsOf(vb);
+        if (rr.length) hits.push({ d: vb, mine: null, rows: rr.slice(0, 12) });
+      }
+    }
+    VMHITS[key] = hits;
+    return hits;
+  }
+  function vMatchRowsHTML(rows, selfNo) {
+    return '<div class="dmd">' + rows.map(function (r) {
+      var sz = r.c.gfa ? n(Math.round(r.c.gfa)) + '평' : (r.c.land ? '대지 ' + n(Math.round(r.c.land)) + '평' : '면적 미확인');
+      var self = (r.c.t === 'vestas' && String(r.c.id) === String(selfNo));
+      return '<div class="dmd-row"><span class="tag ' + (r.c.kind === '후보 부지' ? '' : 'tr') + '">' + esc(r.c.kind) + '</span>' +
+        '<button type="button" class="linkish" data-gomap="' + esc(r.c.key) + '">' + esc(r.c.name) + '</button>' + (self ? ' <span class="tag warn">이 건</span>' : '') +
+        '<div class="dmd-main"><div class="mini">' + esc(r.c.region || '권역 미확인') + ' · ' + sz + '</div>' +
+        '<div class="dmd-why">' + r.axes.map(function (a) {
+          var ax = trAxN(a.k);
+          return '<span class="ax ' + (ax.w && a.got >= ax.w ? 'ok' : (a.got > 0 ? 'part' : 'no')) + '">' + esc(ax.n) + ' ' + a.got + '/' + ax.w + '</span>' + esc(a.note);
+        }).join(' · ') + '</div></div>' +
+        '<span class="dmd-score">' + r.score + '점 ' + esc(r.verdict || '') + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function vMatchedHTML(it) {
+    var hits = vMatchHits(it);
+    if (!hits.length) return '';
+    var h = '<section class="vsec vs-match"><h4>소개 물건 · TR 자동 매칭</h4>';
+    hits.forEach(function (hit) {
+      var d = hit.d;
+      h += '<p class="vnote" style="margin:0 0 6px"><b>' + esc((d.no || '') + ' · ' + (d.company || '')) + '</b>' +
+        (hit.mine ? ' — 이 후보 ' + hit.mine.score + '점 · ' + esc(hit.mine.verdict || '') : ' — 베스타스자산운용 매입 수요 자동 매칭') +
+        ' <span class="mini">후보 ' + n(hit.rows.length) + '건</span></p>';
+      h += vMatchRowsHTML(hit.rows, it.no);
+      h += '<p style="margin:6px 0 0"><button type="button" class="btn sm line" data-trmatch="' + esc(d.id) + '">🤖 자동 매칭 전체 보기</button></p>';
+    });
+    h += '<p class="vnote">TR·매입 수요 조건(권역·면적·온도·거래형태·가격)으로 계산한 기존 자동 매칭 결과(40점 이상)입니다. 후보 추천이며 계약 가능성 판단이 아닙니다.</p>';
+    return h + '</section>';
+  }
+  function vSetSel(it) {
+    VSEL = String(it.no);
+    var ex = {}; ex['vestas:' + it.no] = 1;
+    vMatchHits(it).forEach(function (h) { h.rows.forEach(function (r) { ex[r.c.key] = 1; }); });
+    VEX = ex;
+  }
   function vSlideHTML(it) {
     var z = it.zone || {}, co = it.code || {}, m = it.mass || {};
     var full = vFull(it);
@@ -3318,6 +3431,7 @@
     html += '<div class="vs-loc">' + esc(it.address || '') + (it.jibun ? ' · ' + esc(it.jibun) : '') + '</div>';
     html += '<div class="vs-loc mini">핀 ' + (vValid(it) ? esc(it.prec || '좌표 확인') : '위치 미확인(좌표 없음)') + ' · 기준일 ' + esc(it.asof || VX.meta && VX.meta.built || '') + '</div>';
     html += '<div class="mp-scroll">';
+    html += vMatchedHTML(it);
     html += vMassHTML(it);
     html += vJudgeHTML(it);
     var cand = candOf('vestas', it.no);
@@ -3363,12 +3477,12 @@
   function vDim(no) {
     Object.keys(KMAP.index).forEach(function (k) {
       var mk = KMAP.index[k]; if (!mk || !mk.__items) return;
-      var on = mk.__items.some(function (a) { return a.t === 'vestas' && String(a.x.no) === String(no); });
+      var on = mk.__items.some(function (a) { return (a.t === 'vestas' && String(a.x.no) === String(no)) || mapExtraOn(a.t, a.x); });
       try { mk.setOpacity(!no || on ? 1 : 0.26); } catch (e) {}
     });
     (VIEW.pins || []).forEach(function (c) {
       var dm = c.getAttribute('data-map') || '';
-      var on = dm === 'vestas:' + no;
+      var on = dm === 'vestas:' + no || !!(VEX && VEX[dm]);
       c.setAttribute('fill-opacity', !no ? '0.85' : (on ? '1' : '0.2'));
     });
   }
@@ -3401,9 +3515,14 @@
     var it = VBY[String(no)];
     if (!it) return;
     KMAP.selected = 'vestas:' + it.no;
+    vSetSel(it);            /* 이 건 + 매칭된 소개 물건만 지도에 표시(레이어는 기본 off 그대로) */
     var panel = $('#mapDetail');
-    if (panel) { panel.innerHTML = vSlideHTML(it); panel.classList.add('on'); }
+    if (panel) panel.classList.add('on');
     var mv = $('.mapview'); if (mv && window.innerWidth > 1080) mv.classList.add('vdetail');
+    if (panel) {
+      kmapUpdate();         /* 마커·목록·범례·대체 지도와 패널(vSlideHTML)을 다시 그립니다 */
+      if (!panel.innerHTML) panel.innerHTML = vSlideHTML(it);
+    }
     $$('[data-vrow]').forEach(function (b) { b.classList.toggle('sel', b.getAttribute('data-vrow') === String(it.no)); });
     var row = $('[data-vrow].sel'); if (row && row.scrollIntoView) { try { row.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
     vDim(it.no);
@@ -3969,6 +4088,16 @@
       return h;
     }
     if (type === 'tr' || type === 'buys') {
+      /* 소개 물건 — 기존 TR 자동 매칭 결과(40점 이상, 상위 12건)를 상세에서도 그대로 보여 줍니다. */
+      var trRows = [];
+      try { trRows = trMatches(it).filter(function (r) { return r.score >= 40; }); } catch (e) { trRows = []; }
+      h += '<div class="sectitle">소개 물건 · TR 자동 매칭 ' + (trRows.length ? '<span class="mini">후보 ' + trRows.length + '건</span>' : '') + '</div>';
+      if (!trRows.length) h += '<p class="empty-inline">조건에 맞는 후보가 NBL 데이터에 없습니다.</p>';
+      else {
+        h += vMatchRowsHTML(trRows.slice(0, 12), '');
+        h += '<p style="margin:6px 0 0"><button type="button" class="btn sm line" data-trmatch="' + esc(it.id) + '">🤖 자동 매칭 전체 보기</button></p>';
+        h += '<p class="mini" style="margin:6px 0 0">점수는 NBL 데이터(권역·면적·온도·거래형태·가격)만으로 계산한 후보 추천이며 계약 가능성 판단이 아닙니다.</p>';
+      }
       var co = String(it.company || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
       var cs = M.contactsByCompany(co);
       if (!cs.length) {
@@ -4308,7 +4437,8 @@
     var h = normHash(location.hash);
     /* 칩으로 바꾼 상태는 해시가 그대로면 유지하고, 탭을 직접 눌러 들어오면 기본값으로 돌립니다. */
     var raw = String(location.hash || '').replace('#', '');
-    if (raw !== render._h) {
+    var hchanged = raw !== render._h;
+    if (hchanged) {
       render._h = raw;
       F.vtarget = (raw === 'vestas' || raw === 'target');
       if (raw === 'props') F.tab = 'props';
@@ -4316,6 +4446,8 @@
       else if (raw === 'mpl' || raw === 'assets') F.tab = 'mpl';
     }
     current = NAV.filter(function (t) { return t.id === h; })[0] ? h : 'home';
+    /* 베스타스 레이어는 지도 기본값 off — 다른 탭으로 나가거나 지도를 새로 열면 다시 끕니다(2026-12-16). */
+    if (current !== 'map' || (hchanged && !F.mapOpen)) vestasMapReset();
     renderTabs(current);
     var stp = $('#syncStamp'); if (stp) stp.textContent = '기준 ' + syncStamp();
     var y = window.scrollY;
@@ -4333,7 +4465,11 @@
     wire();
     document.body.classList.toggle('mapmode', current === 'map');
     var kk = $('#nblKMap');
-    if (kk) { VIEW.svg = null; VIEW.g = null; VIEW.pins = []; VIEW.labels = null; kmapInit(kk); }
+    if (kk) {
+      VIEW.svg = null; VIEW.g = null; VIEW.pins = []; VIEW.labels = null;
+      KMAP.items = kmapItems(); kmapRenderList(); kmapChipStates();
+      kmapInit(kk);
+    }
     else {
       var mp = $('#nblMap');
       if (mp) initSVGMap(mp);
@@ -4532,6 +4668,7 @@
     if (t.hasAttribute('data-vstage')) {
       F.vstage = Math.max(0, Math.min(2, +t.getAttribute('data-vstage') || 0));
       vApplyFilter();
+      if (VSEL && VBY[VSEL]) vSetSel(VBY[VSEL]); else { VSEL = ''; VEX = null; }
       $$('[data-vstage]').forEach(function (b) { b.classList.toggle('on', +b.getAttribute('data-vstage') === F.vstage); });
       var vt0 = $('.vsec-vestas'); if (vt0) vt0.innerHTML = vTableHTML();
       var lb0 = $('[data-vmode="vestas"]'); if (lb0) lb0.innerHTML = '임차 후보' + (VITEMS.length ? ' ' + VITEMS.length : '');
@@ -4592,7 +4729,8 @@
       F.vmode = t.getAttribute('data-vmode') === 'vestas' ? 'vestas' : '';
       var sd0 = $('#mapSide');
       if (sd0) sd0.classList.toggle('vmode', F.vmode === 'vestas');
-      var mv0 = $('.mapview'); if (mv0) mv0.classList.toggle('vlist', F.vmode === 'vestas');
+      var mv0 = $('.mapview'); if (mv0) { mv0.classList.toggle('vlist', F.vmode === 'vestas'); mv0.classList.toggle('vctx', vestasUiOn()); }
+      var vs0 = $('#vSum'); if (vs0) vs0.innerHTML = vSumHTML();
       $$('[data-vmode]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-vmode') === (F.vmode === 'vestas' ? 'vestas' : 'all')); });
       try { KMAP.map && KMAP.map.relayout(); } catch (e2) {}
       return;
@@ -4625,12 +4763,14 @@
       var ml = t.getAttribute('data-mlayer');
       if (ml === 'sites') { var on = !(MAP_LAYERS.dev || MAP_LAYERS.mpl); MAP_LAYERS.dev = on; MAP_LAYERS.mpl = on; }
       else MAP_LAYERS[ml] = !MAP_LAYERS[ml];
+      if (!MAP_LAYERS.vestas) { VSEL = ''; VEX = null; }
       kmapUpdate();
       return;
     }
     if (t.hasAttribute('data-mlayerall')) {
       var every = KLAYER.every(function (L) { return MAP_LAYERS[L.k]; });
       KLAYER.forEach(function (L) { MAP_LAYERS[L.k] = !every; });
+      if (!MAP_LAYERS.vestas) { VSEL = ''; VEX = null; }
       kmapUpdate(); return;
     }
     if (t.hasAttribute('data-mtype')) { kmapSetType(t.getAttribute('data-mtype'), true); return; }
@@ -4676,6 +4816,7 @@
     if (t.hasAttribute('data-vtf')) { F.vtarget = t.getAttribute('data-vtf') === '1'; F.stage = ''; F.region = ''; render(true); return; }
     if (t.hasAttribute('data-layer')) {
       var k = t.getAttribute('data-layer'); MAP_LAYERS[k] = !MAP_LAYERS[k];
+      if (k === 'vestas' && !MAP_LAYERS.vestas) { VSEL = ''; VEX = null; }
       if (current === 'map') { kmapUpdate(); } else { render(true); }
       return;
     }
@@ -4824,7 +4965,7 @@
     VALL = (VX.items || []).slice();
     VITEMS = VALL.filter(function (x) { return vTier(x) <= (+F.vstage || 0); });
     VBY = {}; VITEMS.forEach(function (x) { VBY[String(x.no)] = x; vEnrich(x); });
-    VCOUNT = null; RVIDX = null; RVIDN = 0;
+    VCOUNT = null; RVIDX = null; RVIDN = 0; VMHITS = {};
   }
   function syncNotice(msg, autoHide) {
     var el = $('#syncNot'); if (!el) { if (msg) toast(msg); return; }

@@ -383,6 +383,8 @@ body.mapmode main{padding:0;max-width:none}
 .vempty{padding:26px 18px;color:#41556b;font-size:12.5px;line-height:1.7}
 .vempty code{background:#f2f5f9;padding:1px 4px;border-radius:4px;font-size:11px}
 
+/* 베스타스 레이어는 지도 기본값 off(2026-12-16) — 베스타스 요약·전용 칩은 탭/레이어/건을 열었을 때만 보입니다 */
+.mapview:not(.vctx) .vestas-only,.mapview:not(.vctx) .vsum{display:none!important}
 /* 요약 패널 — 우측 상단 */
 .vsum{position:absolute;top:12px;right:14px;width:284px;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 22px rgba(15,35,60,.14);z-index:7;overflow:hidden;transition:right .18s ease}
 .mapview.vdetail .vsum{right:10px}
