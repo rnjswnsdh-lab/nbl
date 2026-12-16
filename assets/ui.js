@@ -1095,11 +1095,33 @@
     });
     return c;
   }
+  /* 검색어·검색 대상 정규화 — 띄어쓰기·하이픈·괄호·가운뎃점 차이를 무시하고, 여러 단어는 모두 들어 있으면 맞춥니다.
+     주소(address)·지번(jibun·zone_jibun)·도로명(road)은 DB의 기존 필드만 그대로 읽습니다. */
+  function kmapNorm(s) {
+    return String(s == null ? '' : s).toLowerCase().replace(/[\s\u00a0·・,，.()\[\]{}_\/\\\-]+/g, '');
+  }
+  function kmapHay(x) {
+    var z = (x.zone && typeof x.zone === 'object') ? (x.zone.zone || x.zone.name || '') : x.zone;
+    return kmapNorm([
+      x.name, x.company, x.title, x.address, x.jibun, x.zone_jibun, x.road,
+      x.region, x.sector, x.sub, x.no, x.temp, x.co, x.use, z, x.zone_jigu, x.zone_jimok
+    ].filter(Boolean).join(' '));
+  }
+  function kmapQMatch(hay, q, toks) {
+    if (!q) return true;
+    if (hay.indexOf(q) >= 0) return true;
+    for (var i = 0; i < toks.length; i++) if (hay.indexOf(toks[i]) < 0) return false;
+    return true;
+  }
   function kmapItems() {
-    var out = [], q = String(F.mq || '').trim().toLowerCase();
+    var out = [];
+    var qRaw = String(F.mq || '').trim();
+    var q = kmapNorm(qRaw);
+    var toks = qRaw.toLowerCase().split(/\s+/).map(kmapNorm).filter(Boolean);
     KLAYER.forEach(function (L) {
       var layerOn = !!MAP_LAYERS[L.k];
-      var arr = (M.all(L.k) || []);
+      /* 베스타스는 현재 단계(핵심/1차/2차)의 후보(VITEMS)를 씁니다 — 기본 핵심 권역 14건. */
+      var arr = (L.k === 'vestas' ? VITEMS : (M.all(L.k) || []));
       if (L.k === 'sites' && F.ship) arr = arr.filter(function (x) { return compOf(x.co) === F.ship.company; });
       if (L.k === 'props') arr = arr.filter(function (x) { return !isExcluded(x) && !isKBItem(x); });
       if (L.k === 'kb') arr = arr.filter(function (x) { return !isExcluded(x); });
@@ -1107,16 +1129,16 @@
       arr.forEach(function (x) {
         if (L.k === 'vestas' && !VBY[String(x.id)]) return;
         /* 레이어가 꺼져 있어도 선택한 베스타스 건과 매칭된 소개 물건(VEX)은 지도에 표시합니다. */
-        if (!layerOn && !mapExtraOn(L.k, x) && !(L.k === 'kb' && mapExtraOn('props', x))) return;
+        var extra = mapExtraOn(L.k, x) || (L.k === 'kb' && mapExtraOn('props', x));
+        if (q) {
+          /* 검색 중에는 꺼 둔 레이어(베스타스·개발·후보 부지 포함)에서도 검색어에 맞는 건만 지도에 올립니다. */
+          if (!extra && !kmapQMatch(kmapHay(x), q, toks)) return;
+        } else if (!layerOn && !extra) return;
         var xy = (x.lat != null && x.lng != null && isFinite(+x.lat) && isFinite(+x.lng));
         if (!xy && L.k !== 'vestas') return;
         var lat = +x.lat, lng = +x.lng;
         if (!isFinite(lat) || !isFinite(lng)) return;
         if (lat < 33 || lat > 38.9 || lng < 124.2 || lng > 132.2) return;
-        if (q) {
-          var hay = [x.name, x.company, x.title, x.address, x.region, x.sector, x.sub, x.no, x.temp, (x.zone && x.zone.zone)].filter(Boolean).join(' ').toLowerCase();
-          if (hay.indexOf(q) < 0) return;
-        }
         out.push({ t: L.k, c: L.c, x: x });
       });
     });
@@ -3064,6 +3086,7 @@
   function massOf(x) { return (x && (x.mass_study || x.mass)) || {}; }
   /* 화면이 쓰는 필드만 맞춥니다(데이터 파일은 그대로). 새로 고침·단계 전환 뒤 다시 적용합니다. */
   function vEnrich(x) {
+    if (x.id == null) x.id = x.no;   /* 지도 목록·선택 키는 id를 씁니다(베스타스 원본은 no만 있음) */
     var ms = massOf(x);
     if (!x.mass) {
       x.mass = {
@@ -4523,7 +4546,14 @@
         clearTimeout(mq._t);
         mq._t = setTimeout(function () {
           if (!F.mq || F.mq.trim().length < 2) return;
-          if (KMAP.ready && KMAP.items.length) kmapFit();
+          if (KMAP.ready && KMAP.items.length) {
+            kmapFit();
+            /* 결과가 한 건이면 그 핀을 바로 선택·강조하고 카드를 엽니다(주소 검색 1순위 흐름). */
+            if (KMAP.items.length === 1) {
+              var one = KMAP.items[0];
+              kmapSelect(one.t, one.x.id, { pan: true, level: 5 });
+            }
+          }
         }, 550);
       });
     }
