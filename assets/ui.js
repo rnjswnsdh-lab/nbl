@@ -5017,13 +5017,15 @@
     var d = (D && D.meta && D.meta.as_of) || '';
     return [d ? '데이터 ' + d : '', a ? '아티클 ' + a : ''].filter(Boolean).join(' · ') || '미확인';
   }
-  function loadScript(url) {
+  function loadScript(url, timeoutMs) {
+    /* 한 파일이 응답 없이 멈춰도 새로 고침 버튼이 영원히 잠기지 않도록 시간 제한을 둡니다(2026-12-17). */
     return new Promise(function (resolve, reject) {
-      var sc = document.createElement('script');
+      var done = false, sc = document.createElement('script');
+      var tm = setTimeout(function () { if (!done) { done = true; reject(new Error('시간 초과 — ' + url)); } }, timeoutMs || 30000);
       sc.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now();
       sc.async = false;
-      sc.onload = function () { resolve(); };
-      sc.onerror = function () { reject(new Error(url)); };
+      sc.onload = function () { if (done) return; done = true; clearTimeout(tm); resolve(); };
+      sc.onerror = function () { if (done) return; done = true; clearTimeout(tm); reject(new Error(url)); };
       document.head.appendChild(sc);
     });
   }
@@ -5113,26 +5115,31 @@
   (function loadExtraData() {
     var VER = '20261217i';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
-    var left = EXTRA.length, got = false;
-    function finish() {
-      if (--left > 0) return;
-      if (!got) return;
+    var waiting = EXTRA.length, got = false;
+    function apply() {
       refreshSources();
       var mo = document.getElementById('modal');
       if (!mo || !mo.classList.contains('open')) render(true);
     }
-    function loadExtra(u) {
-      return new Promise(function (resolve, reject) {
-        var sc = document.createElement('script');
-        sc.src = u + '?v=' + VER;
-        sc.onload = function () { resolve(); };
-        sc.onerror = function () { reject(new Error(u)); };
-        document.head.appendChild(sc);
-      });
+    function loadExtra(u, onSettled) {
+      var sc = document.createElement('script'), fired = false;
+      var tm = setTimeout(function () { if (!fired) { fired = true; onSettled(false); } }, 25000);
+      sc.src = u + '?v=' + VER;
+      sc.onload = function () {
+        clearTimeout(tm);
+        if (fired) { apply(); return; }      /* 시간 초과 뒤 늦게 도착해도 화면에 반영 */
+        fired = true; onSettled(true);
+      };
+      sc.onerror = function () { clearTimeout(tm); if (!fired) { fired = true; onSettled(false); } };
+      document.head.appendChild(sc);
     }
     setTimeout(function () {
       EXTRA.forEach(function (u) {
-        loadExtra(u).then(function () { got = true; finish(); }, function () { finish(); });
+        loadExtra(u, function (ok) {
+          if (ok) got = true;
+          waiting--;
+          if (waiting === 0 ? got : ok) apply();
+        });
       });
     }, 30);
   })();
