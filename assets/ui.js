@@ -5061,7 +5061,7 @@
     if (btn) { btn.disabled = true; btn.textContent = '새로 고침 중…'; }
     var before = dataCounts();
     syncNotice('업데이트된 물건·아티클을 다시 받아옵니다 (보던 화면·필터는 그대로)');
-    Promise.all(DATA_FILES.map(loadScript)).then(function () {
+    Promise.all(DATA_FILES.map(function (u) { return loadScript(u); })).then(function () {
       refreshSources();
       render(true);
       if (M.serverSync) M.serverSync({ force: true });
