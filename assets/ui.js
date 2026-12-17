@@ -5106,4 +5106,34 @@
   $('#who').innerHTML = '<b>' + esc(M.me().name) + '</b> ' + esc(M.me().title || '') + ' · ' + esc(M.me().role === 'admin' ? '관리자' : '멤버');
   $('#topTag').textContent = CFG.tagline;
   render();
+
+  /* ── 지연 데이터 (2026-12-17) — 첫 화면을 먼저 그린 뒤, 무거운 데이터 파일은 이어서 받아 채웁니다.
+     · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
+     · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
+  (function loadExtraData() {
+    var VER = '20261217i';
+    var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
+    var left = EXTRA.length, got = false;
+    function finish() {
+      if (--left > 0) return;
+      if (!got) return;
+      refreshSources();
+      var mo = document.getElementById('modal');
+      if (!mo || !mo.classList.contains('open')) render(true);
+    }
+    function loadExtra(u) {
+      return new Promise(function (resolve, reject) {
+        var sc = document.createElement('script');
+        sc.src = u + '?v=' + VER;
+        sc.onload = function () { resolve(); };
+        sc.onerror = function () { reject(new Error(u)); };
+        document.head.appendChild(sc);
+      });
+    }
+    setTimeout(function () {
+      EXTRA.forEach(function (u) {
+        loadExtra(u).then(function () { got = true; finish(); }, function () { finish(); });
+      });
+    }, 30);
+  })();
 })();

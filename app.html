@@ -16,7 +16,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NBL</title>
-<link rel="stylesheet" href="assets/nbl.css?v=20261217g">
+<link rel="stylesheet" href="assets/nbl.css?v=20261217i">
 </head>
 <body>
 <header class="top">
@@ -32,7 +32,7 @@
 <nav class="tabs" id="tabs"></nav>
 <div class="syncnot hide" id="syncNot" role="status" aria-live="polite"></div>
 
-<main id="view"></main>
+<main id="view"><div class="bootmsg" style="padding:56px 20px;text-align:center;color:#5b6b7d;font-size:14px;line-height:1.7">화면을 불러오는 중입니다…<br><span style="font-size:12px;color:#93a1b1">데이터가 많아 처음 한 번만 시간이 조금 걸립니다.</span></div></main>
 
 <div class="drawer" id="drawer">
   <header><h3 id="drawerTitle"></h3><button class="x" data-close-drawer>×</button></header>
@@ -51,17 +51,25 @@
 <div class="mtip hide" id="mtip"></div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/config.js?v=20261217g"></script>
-<script src="data/nbl_data.js?v=20261217g"></script>
-<script src="data/korea_paths.js?v=20261217g"></script>
-<script src="data/nbl_vestas.js?v=20261217g"></script>
-<script src="data/nbl_review.js?v=20261217g"></script>
-<script src="data/nbl_market.js?v=20261217g"></script>
-<script src="data/nbl_articles.js?v=20261217g"></script>
-<script src="assets/nbl_fixes.js?v=20261217g"></script>
-<script src="assets/store.js?v=20261217g"></script>
-<script>NBL.load();</script>
-<script src="assets/ui.js?v=20261217g"></script>
-<script src="assets/nbl_fixes.js?v=20261217g"></script>
+<!-- 2026-12-17 로딩 개편: 전부 defer 로 받아 화면(헤더·불러오는 중 안내)을 먼저 띄운 뒤 실행합니다.
+     · nbl_fixes.js 2중 로드 → 데이터 보정(nbl_fixes.js) / 화면 양식(nbl_fixes_ui.js) 두 파일로 분리
+     · 아티클(nbl_articles)·개략설계(nbl_review)·지도 경계(korea_paths)는 첫 화면을 그린 뒤 ui.js 가 이어서 받아 채웁니다 -->
+<script src="assets/config.js?v=20261217i" defer></script>
+<script src="data/nbl_data.js?v=20261217i" defer></script>
+<script src="data/nbl_vestas.js?v=20261217i" defer></script>
+<script src="data/nbl_market.js?v=20261217i" defer></script>
+<script src="assets/nbl_fixes.js?v=20261217i" defer></script>
+<script src="assets/store.js?v=20261217i" defer></script>
+<script src="assets/boot.js?v=20261217i" defer></script>
+<script src="assets/ui.js?v=20261217i" defer></script>
+<script src="assets/nbl_fixes_ui.js?v=20261217i" defer></script>
+<script>
+/* 첫 화면이 12초 안에 그려지지 않으면 안내 문구를 바꿉니다(스크립트 지연·실패 시 빈 화면 방지) */
+setTimeout(function () {
+  var v = document.getElementById('view');
+  var b = v && v.querySelector('.bootmsg');
+  if (b) b.innerHTML = '화면을 불러오는 중입니다…<br><span style="font-size:12px;color:#93a1b1">네트워크가 느리면 조금 더 걸릴 수 있습니다. 계속 이 화면이면 <a href="app.html">다시 시도</a>해 주세요.</span>';
+}, 12000);
+</script>
 </body>
 </html>

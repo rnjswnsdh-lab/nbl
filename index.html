@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>NBL — 접속</title>
-<link rel="stylesheet" href="assets/nbl.css?v=20261217h">
+<link rel="stylesheet" href="assets/nbl.css?v=20261217i">
 <style>
   /* ── 접속 게이트 (2026-12-15) — 통과 전에는 아래 본인 인증 화면도 데이터도 열리지 않습니다 ── */
   .nblgate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;
@@ -197,6 +197,7 @@
 
   function errorText(j) {
     var e = reasonOf(j);
+    if (j && (j.name === 'AbortError' || /abort/i.test(String(e)))) return '서버 응답이 없습니다. 잠시 후 다시 시도해 주세요.';
     if (e === 'unauthorized') return '접속코드가 올바르지 않습니다. 다시 확인해 주세요.';
     if (e === 'rate_limited') return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
     if (e === 'not_whitelisted') return '등록된 메일이 아닙니다. 관리자에게 명단 등록을 요청해 주세요.';
@@ -283,11 +284,6 @@
   }
 
   /* ── 게이트 통과 후: 기존 본인 인증 화면 ─────────────── */
-  function showLogin() {
-    screen.className = 'nblgate hide';
-    $('loginScreen').className = 'login-wrap';
-    loadScripts(['assets/config.js?v=20261217h', 'assets/store.js?v=20261217h'], initLogin);
-  }
   function loadScripts(list, done) {
     var i = 0;
     (function next() {
@@ -298,6 +294,11 @@
       s.onerror = function () { say('화면을 불러오지 못했습니다. 새로 고침해 주세요.'); };
       document.body.appendChild(s);
     })();
+  }
+  function showLogin() {
+    screen.className = 'nblgate hide';
+    $('loginScreen').className = 'login-wrap';
+    loadScripts(['assets/config.js?v=20261217i', 'assets/store.js?v=20261217i'], initLogin);
   }
   function initLogin() {
     NBL.load();
@@ -339,7 +340,13 @@
     (function (b) { b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); }); })(tabBtns[i]);
   }
 
-  if (unlocked()) { showLogin(); return; }
+  if (unlocked()) {
+    /* 게이트를 이미 통과했고 저장된 로그인 세션도 있으면, 스크립트를 더 받기 전에 앱으로 바로 보냅니다(2026-12-17). */
+    var hasSess = false;
+    try { hasSess = !!(JSON.parse(localStorage.getItem('mbl:v1') || 'null') || {}).session; } catch (e) { /* 저장소 차단 */ }
+    if (hasSess) { location.replace('app.html' + (location.search || '') + (location.hash || '')); return; }
+    showLogin(); return;
+  }
   try { $('nblCode').focus({ preventScroll: true }); } catch (e) { /* noop */ }
   probe();
 })();
