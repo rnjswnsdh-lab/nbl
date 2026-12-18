@@ -121,7 +121,11 @@
     save();
     return { ok: true, member: m };
   }
-  function logout() { S.session = null; save(); }
+  function logout() {
+    S.session = null; save();
+    /* 접속 게이트 인증 기록까지 비웁니다 — 나가면 게이트 인증 화면부터 다시 시작합니다. */
+    try { localStorage.removeItem(GATE_KEY); } catch (e) { /* noop */ }
+  }
   function me() { return S.session; }
   function isAdmin() { return !!(S.session && S.session.role === 'admin'); }
   function members() { return S.members; }
