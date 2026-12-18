@@ -1929,6 +1929,7 @@
   /* ── 시장·동향 · 개략 설계 데이터 ─────────────────── */
   var MK = window.NBL_MARKET || { meta: {}, regions: [], latest: { rows: [] }, prev: null, reference: null, cap_assets: [] };
   var ARTS = window.NBL_ARTICLES || { meta: {}, items: [] };
+  var ADV = window.NBL_ADVISORS || { meta: {}, deals: [] };
   var ART_INIT = 20, ART_STEP = 30;   /* 오늘 아티클 — 첫 20건, 더 보기 +30건 (사내 표준과 같은 규칙) */
   function artSorted() {
     /* 최신 발행일 먼저 — 같은 날짜면 수집시각 늦은 것, 그다음은 원래 순서(새 기사가 앞).
@@ -1955,6 +1956,7 @@
       (pub ? '<span class="ai-pub">' + esc(pub) + '</span>' : '') + '</span>' +
       '<span class="ai-title">' + esc(a.title || '(제목 없음)') +
       (ps.length ? '<span class="ai-body" title="발췌 ' + ps.length + '문단">본문 ' + ps.length + '문단</span>' : '') + '</span>' +
+      ((a.updates || []).length ? '<span class="ai-body" title="갱신 주석 ' + (a.updates || []).length + '건">갱신 ' + (a.updates || []).length + '</span>' : '') +
       (String(a.summary || '').trim() ? '<span class="ai-sum">' + esc(String(a.summary).slice(0, 120)) + '</span>' : '') +
       '</button>';
   }
@@ -1988,6 +1990,12 @@
       (ex.length ? ' · <span class="read-ok">본문 발췌 ' + n(ex.length) + '문단</span>' : '') + '</div>' +
       '<h2 class="read-title">' + esc(a.title || '(제목 없음)') + '</h2>' +
       (bsm || sm ? '<p class="read-sum">' + esc(bsm || sm).replace(/\n/g, '<br>') + '</p>' : '') +
+      ((a.updates || []).length ? '<div class="read-upd" style="margin:0 0 14px;padding:10px 12px;border:1px solid #d9e1eb;border-radius:8px;background:#fbfcfe">' +
+        '<div class="mini" style="font-weight:700;color:#1f3b5c;margin-bottom:4px">갱신 주석 <span style="font-weight:400">— 뒤에 확인된 딜 진행 변경</span></div>' +
+        (a.updates || []).map(function (u) {
+          return '<p class="mini" style="margin:0 0 5px;line-height:1.65"><b>' + esc(u.at || '') + '</b> · ' + esc(u.text || '') +
+            ((u.src || u.url) ? ' <span style="color:#5b6b7d">— ' + (u.url ? '<a href="' + esc(u.url) + '" target="_blank" rel="noopener noreferrer">' + esc(u.src || u.url) + ' ↗</a>' : esc(u.src || '')) + '</span>' : '') + '</p>';
+        }).join('') + '</div>' : '') +
       '<div class="read-body">' + exHTML + '</div>' +
       (tags.length ? '<div class="rd-tags">' + tags.map(function (t) { return '<span class="rd-tag">#' + esc(t) + '</span>'; }).join('') + '</div>' : '');
     var link = a.final_url || a.url_final || a.url;
@@ -3826,10 +3834,44 @@
       '<button class="btn line" data-close-modal>닫기</button>' + (rows.length ? '<button class="btn primary" data-trpickall="' + esc(trId) + '">상위 5건 요청서에 담기</button>' : ''));
   }
 
+  /* ── 자문사 진행 현황 — 물류 딜별 매각 자문사·단계 (data/nbl_advisors.js) ── */
+  function advisorPanelHTML() {
+    var A = ADV || { meta: {}, deals: [] };
+    var ds = A.deals || [], meta = A.meta || {}, cf = meta.counts || {};
+    var h = '<div class="panel" id="advPanel"><header><h2>자문사 진행 현황 <span class="mini">딜별 매각 자문</span></h2><span class="sp"></span>' +
+      '<span class="muted">공개 보도·공시 기준 · ' + n(ds.length) + '건 · 확인 ' + n(cf['확인'] || 0) + ' · 미확인 ' + n(cf['미확인'] || 0) + (meta.asof ? ' · 기준 ' + esc(meta.asof) : '') + '</span></header><div class="body">';
+    h += '<p class="mini" style="margin:0 0 8px">' + esc(meta.rule || '공개 보도·공시로 확인된 물류 딜의 자문사·진행 단계만 수록합니다.') + '</p>';
+    if (!ds.length) { return h + '<p class="empty-inline">자문사 진행 현황 데이터가 없습니다.</p></div></div>'; }
+    h += '<div class="case-scroll"><table class="pf-mat"><thead><tr><th>물건</th><th>소재지 · 규모</th><th>거래유형</th><th>자문사</th><th>단계</th><th>근거 (매체·일자·링크)</th><th>신뢰도</th></tr></thead><tbody>';
+    ds.forEach(function (d) {
+      var srcs = (d.sources || []).slice(0, 2);
+      var ev = srcs.length ? srcs.map(function (s) {
+        var lab = esc(s.label || '');
+        return s.url ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + lab + ' ↗</a>' : lab;
+      }).join('<br>') : '<span class="mini">—</span>';
+      var stTxt = d.stage || '미확인';
+      var stCls = /종결/.test(stTxt) ? 'done' : (/계약|우선협상/.test(stTxt) ? 'tr' : '');
+      var cfTxt = d.confidence || '미확인';
+      var cfCls = cfTxt === '확인' ? 'done' : 'warn';
+      h += '<tr>' +
+        '<td class="c-name"><b>' + esc(d.name || '') + '</b>' + (d.seller ? '<span class="sub">매도·주체: ' + esc(d.seller) + '</span>' : '') + (d.note ? '<span class="sub" style="white-space:normal;line-height:1.55">' + esc(d.note) + '</span>' : '') + '</td>' +
+        '<td class="mini" style="white-space:normal;line-height:1.55">' + esc(d.location || '미확인') + (d.size ? '<br>' + esc(d.size) : '') + (d.value ? '<br><b>' + esc(d.value) + '</b>' : '') + '</td>' +
+        '<td>' + esc(d.type || '—') + '</td>' +
+        '<td style="white-space:normal;line-height:1.55">' + esc(d.advisor || '미확인') + '</td>' +
+        '<td><span class="tag ' + stCls + '">' + esc(stTxt) + '</span></td>' +
+        '<td class="mini" style="white-space:normal;line-height:1.55">' + ev + '</td>' +
+        '<td><span class="tag ' + cfCls + '">' + esc(cfTxt) + '</span></td></tr>';
+    });
+    h += '</tbody></table></div>';
+    h += '<p class="mini" style="margin-top:8px">단계: ' + esc((meta.stages || []).join(' → ')) + '. 신뢰도: 확인 = 자문사·단계가 공개 보도·공시·공식자료에 명시 / 미확인 = 공개 근거 없음. 같은 딜의 최신 보도·공시가 나오면 갱신합니다.</p>';
+    return h + '</div></div>';
+  }
+
   /* ── 운영 ───────────────────────────────────────── */
   function viewOps() {
     var admin = M.isAdmin();
     var html = head('운영', '멤버·파트너·메일 접수·활동 이력. 계정과 이름은 이 화면에서만 바꿉니다.');
+    html += advisorPanelHTML();
     html += '<div class="grid2"><div>';
     html += '<div class="panel"><header><h2>멤버</h2><span class="sp"></span><span class="muted">관리자: ' + esc(CFG.adminEmail) + '</span></header><div class="body">';
     html += '<div class="case-scroll"><table><thead><tr><th>이름</th><th>직함</th><th>메일</th><th>역할</th><th>초대</th></tr></thead><tbody>';
@@ -5010,7 +5052,7 @@
   });
 
   /* ── 새로 고침 — 데이터 파일을 캐시 무시하고 다시 받아 화면만 다시 그립니다 ── */
-  var DATA_FILES = ['data/nbl_data.js', 'data/nbl_vestas.js', 'data/nbl_articles.js', 'data/nbl_market.js', 'data/nbl_review.js'];
+  var DATA_FILES = ['data/nbl_data.js', 'data/nbl_vestas.js', 'data/nbl_articles.js', 'data/nbl_market.js', 'data/nbl_review.js', 'data/nbl_advisors.js'];
   var RELOAD = { busy: false };
   function syncStamp() {
     var a = (ARTS && ARTS.meta && ARTS.meta.updated_at) || '';
@@ -5032,7 +5074,7 @@
   function dataCounts() {
     return { vestas: VITEMS.length, articles: (ARTS.items || []).length, props: M.all('props').length,
       dev: M.all('dev').length, mpl: M.all('mpl').length, shippers: M.all('shippers').length,
-      tr: M.all('tr').length + M.all('buys').length };
+      tr: M.all('tr').length + M.all('buys').length, advisors: ((ADV || {}).deals || []).length };
   }
   function refreshSources() {
     if (window.NBL_DATA) D = window.NBL_DATA;
@@ -5040,6 +5082,7 @@
     if (window.NBL_ARTICLES) ARTS = window.NBL_ARTICLES;
     if (window.NBL_MARKET) MK = window.NBL_MARKET;
     if (window.NBL_REVIEW) RV = window.NBL_REVIEW;
+    if (window.NBL_ADVISORS) ADV = window.NBL_ADVISORS;
     if (window.NBL_VESTAS) VX = window.NBL_VESTAS;
     VDEMAND = (VX.demand && VX.demand.regions) || VDEMAND;
     VALL = (VX.items || []).slice();
@@ -5065,7 +5108,7 @@
       refreshSources();
       render(true);
       if (M.serverSync) M.serverSync({ force: true });
-      var after = dataCounts(), names = { vestas: '베스타스 후보', articles: '아티클', props: '물류 물건', dev: '개발·인허가', mpl: '물류 자산', shippers: '화주', tr: 'TR' }, diffs = [];
+      var after = dataCounts(), names = { vestas: '베스타스 후보', articles: '아티클', props: '물류 물건', dev: '개발·인허가', mpl: '물류 자산', shippers: '화주', tr: 'TR', advisors: '자문사 현황' }, diffs = [];
       Object.keys(after).forEach(function (k) { var dd = after[k] - (before[k] || 0); if (dd) diffs.push(names[k] + ' ' + (dd > 0 ? '+' : '') + n(dd) + '건'); });
       syncNotice((diffs.length ? '새 항목 ' + diffs.join(' · ') : '변경 없음') + ' · 기준 ' + syncStamp(), true);
     }).catch(function (e) {
