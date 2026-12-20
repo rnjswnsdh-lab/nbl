@@ -1,0 +1,69 @@
+name: 📰 NBL 일일 수집 (물류 시장지표·아티클)
+
+# 기존 픽클 스케줄 액션(📰-nbl-물류-시장지표·아티클-누적-수집, 매일 06:25 KST)이 하던 일을
+# 그대로 GitHub Actions 에서 돌린다. 픽클이 아침 06:25 에 결과를 읽을 수 있게 05:35 KST 에 시작한다.
+#   05:35 KST = 20:35 UTC (전날)
+on:
+  schedule:
+    - cron: '35 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nbl-daily
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 체크아웃 (main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 일일 수집 (기존 스크립트 그대로)
+        id: sync
+        env:
+          COMMIT_MSG_FILE: ${{ runner.temp }}/commit_msg.txt
+        run: python3 tools/nbl_sync/daily_sync.py
+
+      - name: 커밋·푸시 (파일 지정 add만 · git add -A 금지)
+        if: steps.sync.outputs.changed == '1'
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/nbl_market.js data/nbl_market_history.js data/nbl_articles.js app.html assets/ui.js
+          echo "--- staged:"; git diff --cached --name-only
+          if git diff --cached --quiet; then
+            echo "커밋할 변경 없음"; exit 0
+          fi
+          git commit -F "${{ runner.temp }}/commit_msg.txt"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "pushed: $(git rev-parse --short HEAD)"
+
+      - name: 라이브 확인 (HTTP 200 · 오늘 스냅샷)
+        run: |
+          set -euo pipefail
+          TODAY=$(TZ=Asia/Seoul date +%F)
+          for i in $(seq 1 18); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://rnjswnsdh-lab.github.io/nbl/app.html")
+            asof=$(curl -s "https://rnjswnsdh-lab.github.io/nbl/data/nbl_market.js" | grep -o '"asof":"[0-9-]*"' | head -1 || true)
+            echo "try $i: app.html=$code market.asof=$asof"
+            if [ "$code" = "200" ] && echo "$asof" | grep -q "$TODAY"; then
+              echo "OK: live $TODAY"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::라이브 확인 미완 — Pages 반영이 늦어지고 있음 (위 마지막 응답 참고)"
