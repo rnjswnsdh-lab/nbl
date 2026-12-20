@@ -853,3 +853,63 @@ table.mkt tr[data-mkrow]{cursor:pointer}
   .ai-sum{font-size:12px}
   .read-title{font-size:17px}
 }
+
+/* ── 🌐 지도 위치 검색(카카오 주소·장소) · 클릭 위치 핀 팝업 · 로드뷰 (2026-12-20) ── */
+.mgeo-results{margin:8px 12px 4px;border:1px solid #cfe0f5;border-radius:10px;background:#fff;box-shadow:0 6px 18px rgba(15,35,60,.08);overflow:hidden}
+.mgeo-results.hide{display:none!important}
+.mgeo-h{display:flex;align-items:center;justify-content:space-between;padding:7px 9px;background:#f3f8ff;border-bottom:1px solid #e1ecfa;font-size:11.5px;color:#18405f}
+.mgeo-h>span{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;color:#5b7a95}
+.mgeo-x{border:0;background:none;color:#6b8199;cursor:pointer;font-size:15px;line-height:1;padding:0 2px}
+.mgeo-item{display:flex;align-items:center;gap:7px;width:100%;border:0;border-bottom:1px solid #eef3f9;background:#fff;padding:7px 9px;text-align:left;cursor:pointer;font-family:inherit}
+.mgeo-item:hover{background:#f5faff}
+.mgeo-kind{flex:0 0 auto;font-size:9.5px;font-weight:700;padding:2px 5px;border-radius:5px;background:#e0edff;color:#1d4ed8}
+.mgeo-kind.place{background:#e8f7ef;color:#0f7a4a}
+.mgeo-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.mgeo-txt b{font-size:12px;color:#132b42;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mgeo-txt em{font-style:normal;font-size:10.5px;color:#6a8199;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mgeo-arrow{color:#9db3c8;font-size:12px}
+.mgeo-foot{padding:5px 9px;font-size:9.5px;color:#8a9cb1;background:#fbfdff}
+/* 지도 클릭 위치 팝업 (CustomOverlay) */
+.mpin-card{width:248px;max-width:78vw;background:rgba(255,255,255,.98);border:1px solid #cbd9e8;border-radius:11px;box-shadow:0 10px 26px rgba(15,35,60,.22);padding:9px 10px 8px;font-size:11.5px;color:#2f4459;box-sizing:border-box}
+.mpin-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;margin-bottom:4px}
+.mpin-head b{font-size:12.5px;color:#0f2a44;line-height:1.35;word-break:break-all}
+.mpin-x{border:0;background:none;color:#7c8fa5;font-size:16px;line-height:1;cursor:pointer;padding:0 2px}
+.mpin-rows{display:flex;flex-direction:column;gap:2px}
+.mpin-row{display:flex;gap:6px;line-height:1.45}
+.mpin-row span{flex:0 0 34px;color:#8397ab;font-size:10px;padding-top:1px}
+.mpin-row b{font-weight:600;color:#25405a;word-break:break-all}
+.mpin-acts{display:flex;gap:6px;margin-top:7px}
+.mpin-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:3px;height:28px;border:1px solid #cfe0f5;border-radius:7px;background:#f5faff;color:#1d4ed8;font-size:11px;font-weight:700;cursor:pointer;text-decoration:none;font-family:inherit;box-sizing:border-box}
+.mpin-btn:hover{background:#e7f2ff}
+.mpin-btn.rv{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.mpin-btn.rv:hover{background:#1a43bd}
+.mpin-btn[disabled]{opacity:.55;cursor:default}
+/* 📷 지도 내 로드뷰 버튼 */
+.mbtn.rv-btn{border-color:#c7d8f0;background:#f4f9ff;color:#1d4ed8}
+.mbtn.rv-btn:hover{background:#e5f1ff}
+.mbtn.rv-btn.on{background:#1d4ed8;border-color:#1a43bd;color:#fff}
+/* 📷 카카오 로드뷰 전체 화면 패널 */
+body.nrv-open{overflow:hidden}
+.nrv-overlay{position:fixed;inset:0;z-index:1500;background:rgba(9,22,38,.62);display:flex;align-items:center;justify-content:center;padding:18px}
+.nrv-overlay.hide{display:none!important}
+.nrv-shell{width:min(1180px,100%);height:min(86vh,820px);background:#fff;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 22px 60px rgba(9,27,48,.35)}
+.nrv-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid #dfe6ef;background:linear-gradient(180deg,#f6f9fe 0%,#fff 100%)}
+.nrv-title{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;color:#16202e}
+.nrv-title b{font-size:14px;letter-spacing:-.2px}
+.nrv-sub{font-size:11.5px;color:#6b7c91;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.nrv-x{border:none;background:transparent;font-size:24px;line-height:1;color:#6b7c91;cursor:pointer;padding:2px 8px;border-radius:8px;min-width:36px;min-height:36px}
+.nrv-x:hover{background:#f1f5fa;color:#16202e}
+.nrv-body{position:relative;flex:1 1 auto;min-height:0;background:#dfe7f0}
+.nrv-view{position:absolute;inset:0;width:100%;height:100%}
+.nrv-msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(11,42,74,.92);color:#fff;border-radius:10px;padding:12px 16px;font-size:12.5px;line-height:1.5;text-align:center;max-width:82%;z-index:2}
+.nrv-msg.hide{display:none!important}
+.nrv-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 14px;border-top:1px solid #dfe6ef;font-size:10.5px;color:#6b7c91;background:#f8fafc}
+.nrv-coord{font-variant-numeric:tabular-nums}
+@media (max-width:720px){
+  .nrv-overlay{padding:0}
+  .nrv-shell{width:100%;height:100vh;height:100dvh;max-height:none;border-radius:0}
+  .nrv-head{padding:8px 10px;min-height:48px}
+  .nrv-sub{max-width:52vw}
+  .nrv-x{min-width:44px;min-height:44px;font-size:26px}
+  .nrv-foot{font-size:9.5px;padding:5px 10px}
+}

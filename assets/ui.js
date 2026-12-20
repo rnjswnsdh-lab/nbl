@@ -1102,9 +1102,12 @@
   }
   function kmapHay(x) {
     var z = (x.zone && typeof x.zone === 'object') ? (x.zone.zone || x.zone.name || '') : x.zone;
+    /* 2026-12-20 — 내부 DB 전체 색인: 운용사·소유주·상태·메모·가격·허가 등 엔티티의 모든 필드 포함 */
     return kmapNorm([
-      x.name, x.company, x.title, x.address, x.jibun, x.zone_jibun, x.road,
-      x.region, x.sector, x.sub, x.no, x.temp, x.co, x.use, z, x.zone_jigu, x.zone_jimok
+      x.id, x.name, x.company, x.title, x.address, x.jibun, x.zone_jibun, x.road,
+      x.region, x.sector, x.sub, x.no, x.temp, x.co, x.use, z, x.zone_jigu, x.zone_jimok,
+      x.owner, x.amc, x.status, x.stage, x.notes, x.memo, x.price, x.rent, x.permit, x.grp,
+      x.area, x.gfa, x.land, x.scale, x.size_py
     ].filter(Boolean).join(' '));
   }
   function kmapQMatch(hay, q, toks) {
@@ -1354,6 +1357,7 @@
     html += '<div class="mp-badges">' + badges.join('') + '</div>';
     html += '<div class="mp-actions">' +
       '<button type="button" class="mp-btn primary" data-kopen="' + esc(t + ':' + x.id) + '">📋 상세 열기</button>' +
+      (hasCoord(x) ? '<button type="button" class="mp-btn" data-mroadview="' + esc(t + ':' + x.id) + '" title="이 위치의 카카오 로드뷰를 엽니다">📷 로드뷰</button>' : '') +
       (x.address ? '<button type="button" class="mp-btn" data-kcopy="' + esc(x.address) + '">📋 주소 복사</button>' : '') +
       '</div>';
     html += '<section class="mp-sec"><h4>기본 정보</h4><div class="mp-kv">';
@@ -1851,6 +1855,8 @@
   function kmapStart(el) {
     var ld = $('#mapLoading'); if (ld) ld.classList.add('hide');
     var fb = $('#kmapFall'); if (fb) fb.classList.add('hide');
+    var wasRv = !!KMAP.rvOn;
+    KMAP.rvOn = false;
     KMAP.ready = true; KMAP.state = 'ready'; KMAP.fail = '';
     KMAP.items = kmapItems();
     KMAP.map = new kakao.maps.Map(el, {
@@ -1897,9 +1903,326 @@
     });
     /* 컨테이너 크기가 늦게 잡히는 경우(모바일·탭 전환) 한 번 더 배치합니다. */
     [600, 1200].forEach(function (ms) { setTimeout(function () { try { KMAP.map && KMAP.map.relayout(); } catch (e) {} }, ms); });
-    kakao.maps.event.addListener(KMAP.map, 'click', function () {
+    kakao.maps.event.addListener(KMAP.map, 'click', function (e) {
       if (KMAP.selected) mapClose(); else if (VSEL || VEX) vClearSel(); else if (F.ship) { /* 화주 필터 유지 */ }
+      /* 지도 클릭 위치 — 지번·도로명·건물명 핀과 정보 팝업 (2026-12-20) */
+      if (e && e.latLng) showMapPoint(e.latLng.getLat(), e.latLng.getLng());
     });
+    /* 지도가 다시 만들어져도 로드뷰 도로(파란 선) 오버레이를 이어 켭니다 (2026-12-20) */
+    if (wasRv) setTimeout(function () { applyRoadviewOverlay(true); }, 80);
+  }
+  /* ────────────────────────── 🌐 지도 클릭 위치 안내 · 전체 지번/건물명 검색 · 로드뷰 (2026-12-20) ──────────────────────────
+     · 지도 클릭 → 클릭 좌표의 지번·도로명·건물명(카카오 역지오코딩) + 파란 핀 + 정보 팝업([📷 로드뷰])
+     · 검색창(#mapQ): 내부 DB 검색(kmapItems)과 함께 카카오 주소(지번·도로명)·장소/건물·사업지 키워드 검색을 병행
+       → "지도에서 찾은 위치" 후보 → 누르면 지도 이동 + 핀 + 정보 팝업
+     · 로드뷰: 지도 내 [📷 로드뷰] 버튼(로드뷰 도로 ROADVIEW 오버레이 + 카카오 로드뷰 패널) · 팝업 [📷 로드뷰] ·
+       물건 상세 카드 [📷 로드뷰] 모두 window.NBL_ROADVIEW 하나로 엽니다. */
+  var MGEO = { results: [], q: '', seq: 0, timer: 0, geocoder: null, places: null, pin: null, popup: null, pinData: null };
+  var NBRV = { open: false, rv: null, client: null, token: 0, timer: 0, onClose: null };
+  function mgeoNorm(s) { return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ''); }
+  function hasKakaoGeo() {
+    try { return !!(window.kakao && kakao.maps && kakao.maps.services && typeof kakao.maps.services.Geocoder === 'function'); } catch (e) { return false; }
+  }
+  function mgeoFields(r) {
+    var a = (r && r.address) || null;
+    var ra = (r && (r.road_address || r.roadAddress)) || null;
+    return {
+      jibun: (a && a.address_name) || (r && r.address_name) || '',
+      road: (ra && ra.address_name) || '',
+      building: (ra && ra.building_name) || (r && r.place_name) || ''
+    };
+  }
+  function mgeoMerge(places, addrs) {
+    var seen = {}, out = [];
+    function add(x) {
+      var k = mgeoNorm(x.title) + '|' + x.lat.toFixed(4) + ',' + x.lng.toFixed(4);
+      if (seen[k]) return;
+      if (x.kind === 'addr' && x.building && seen['b|' + mgeoNorm(x.building)]) return;
+      seen[k] = 1;
+      if (x.kind === 'place' && x.building) seen['b|' + mgeoNorm(x.building)] = 1;
+      out.push(x);
+    }
+    addrs.forEach(add);
+    places.forEach(add);
+    return out;
+  }
+  function mgeoSearchAll(q, cb) {
+    q = String(q == null ? '' : q).trim();
+    if (!q || !hasKakaoGeo()) { cb([]); return; }
+    if (!MGEO.geocoder) { try { MGEO.geocoder = new kakao.maps.services.Geocoder(); } catch (e0) { /* noop */ } }
+    if (!MGEO.places) { try { MGEO.places = new kakao.maps.services.Places(); } catch (e1) { /* noop */ } }
+    var outAddr = [], outPlace = [], done = 0, fired = false;
+    function finish() { if (fired) return; fired = true; cb(mgeoMerge(outPlace, outAddr).slice(0, 8)); }
+    function tick() { done++; if (done >= 2) finish(); }
+    try {
+      if (MGEO.geocoder) {
+        MGEO.geocoder.addressSearch(q, function (res, st) {
+          if (st === kakao.maps.services.Status.OK && res && res.length) {
+            outAddr = res.slice(0, 5).map(function (r) {
+              var f = mgeoFields(r);
+              return { kind: 'addr', title: r.address_name || f.jibun, sub: [f.road, f.building].filter(Boolean).join(' · '), lat: Number(r.y), lng: Number(r.x), addr: f.jibun || r.address_name || '', road: f.road, building: f.building };
+            }).filter(function (x) { return isFinite(x.lat) && isFinite(x.lng); });
+          }
+          tick();
+        });
+      } else tick();
+      if (MGEO.places) {
+        MGEO.places.keywordSearch(q, function (res, st) {
+          if (st === kakao.maps.services.Status.OK && res && res.length) {
+            outPlace = res.slice(0, 8).map(function (r) {
+              var cat = String(r.category_name || '').split(' > ').pop();
+              return { kind: 'place', title: r.place_name || r.address_name, sub: [cat, r.road_address_name || r.address_name].filter(Boolean).join(' · '), lat: Number(r.y), lng: Number(r.x), addr: r.address_name || '', road: r.road_address_name || '', building: r.place_name || '' };
+            }).filter(function (x) { return isFinite(x.lat) && isFinite(x.lng); });
+          }
+          tick();
+        });
+      } else tick();
+      setTimeout(function () { if (!fired) finish(); }, 8000);
+    } catch (e) { finish(); }
+  }
+  function renderMapGeoResults() {
+    var box = $('#mapGeoResults');
+    if (!box) return;
+    var q = MGEO.q, list = MGEO.results || [];
+    if (!q || !list.length) { box.innerHTML = ''; box.classList.add('hide'); return; }
+    box.innerHTML = '<div class="mgeo-h"><b>🌐 지도에서 찾은 위치</b><span>' + n(list.length) + '곳<button type="button" class="mgeo-x" data-mgeox aria-label="닫기">×</button></span></div>' +
+      list.map(function (x, i) {
+        return '<button type="button" class="mgeo-item" data-mgeo="' + i + '" role="option">' +
+          '<span class="mgeo-kind ' + x.kind + '">' + (x.kind === 'addr' ? '지번·도로명' : '건물·장소') + '</span>' +
+          '<span class="mgeo-txt"><b>' + esc(x.title) + '</b><em>' + esc(x.sub || '') + '</em></span>' +
+          '<span class="mgeo-arrow" aria-hidden="true">→</span></button>';
+      }).join('') +
+      '<div class="mgeo-foot">카카오맵 주소·장소 검색 · 선택하면 지도로 이동합니다</div>';
+    box.classList.remove('hide');
+  }
+  function clearMapGeoResults() {
+    MGEO.seq++;
+    MGEO.results = []; MGEO.q = '';
+    var box = $('#mapGeoResults');
+    if (box) { box.innerHTML = ''; box.classList.add('hide'); }
+  }
+  function runMapGeoSearch(q, onDone) {
+    q = String(q == null ? '' : q).trim();
+    if (q.length < 2 || !hasKakaoGeo()) { clearMapGeoResults(); if (onDone) onDone([]); return; }
+    var my = ++MGEO.seq;
+    MGEO.q = q;
+    mgeoSearchAll(q, function (list) {
+      if (my !== MGEO.seq) return;
+      MGEO.results = list;
+      renderMapGeoResults();
+      if (onDone) onDone(list);
+    });
+  }
+  function mgeoPinImage() {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="40" viewBox="0 0 30 40">' +
+      '<path d="M15 1C7.3 1 1 7.3 1 15c0 10.2 14 24 14 24s14-13.8 14-24C29 7.3 22.7 1 15 1z" fill="#2563eb" stroke="#ffffff" stroke-width="2"/>' +
+      '<circle cx="15" cy="15" r="5.2" fill="#ffffff"/></svg>';
+    return new kakao.maps.MarkerImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), new kakao.maps.Size(30, 40), { offset: new kakao.maps.Point(15, 40) });
+  }
+  function mgeoPopupHtml(p) {
+    var rows = [];
+    if (p.addr) rows.push('<div class="mpin-row"><span>지번</span><b>' + esc(p.addr) + '</b></div>');
+    if (p.road) rows.push('<div class="mpin-row"><span>도로명</span><b>' + esc(p.road) + '</b></div>');
+    if (p.building) rows.push('<div class="mpin-row"><span>건물명</span><b>' + esc(p.building) + '</b></div>');
+    if (!rows.length) rows.push('<div class="mpin-row"><span>주소</span><b>' + esc(p.loading ? '주소를 확인하는 중…' : '주소를 확인할 수 없습니다') + '</b></div>');
+    rows.push('<div class="mpin-row"><span>좌표</span><b>' + Number(p.lat).toFixed(5) + ', ' + Number(p.lng).toFixed(5) + '</b></div>');
+    return '<div class="mpin-card" role="dialog" aria-label="지도 위치 정보">' +
+      '<div class="mpin-head"><b>📍 ' + esc(p.title || p.building || p.addr || '지도 위치') + '</b><button type="button" class="mpin-x" data-mpin-close aria-label="위치 정보 닫기">×</button></div>' +
+      '<div class="mpin-rows">' + rows.join('') + '</div>' +
+      '<div class="mpin-acts">' +
+      '<button type="button" class="mpin-btn rv" data-mpin-rv' + (p.loading ? ' disabled' : '') + '>📷 로드뷰</button>' +
+      '<a class="mpin-btn" href="https://map.kakao.com/link/map/' + encodeURIComponent(p.title || p.addr || '위치') + ',' + p.lat + ',' + p.lng + '" target="_blank" rel="noopener noreferrer">카카오맵 ↗</a>' +
+      '</div></div>';
+  }
+  function clearMapGeoPin() {
+    try { if (MGEO.pin) MGEO.pin.setMap(null); } catch (e0) { /* noop */ }
+    try { if (MGEO.popup) MGEO.popup.setMap(null); } catch (e1) { /* noop */ }
+    MGEO.pin = null; MGEO.popup = null; MGEO.pinData = null;
+  }
+  function paintMapGeoPin(p) {
+    if (!kmapLive()) return;
+    clearMapGeoPin();
+    var pos = new kakao.maps.LatLng(p.lat, p.lng);
+    try {
+      MGEO.pin = new kakao.maps.Marker({ position: pos, image: mgeoPinImage(), title: p.title || p.addr || '지도 위치', zIndex: 30 });
+      MGEO.pin.setMap(KMAP.map);
+    } catch (e0) { /* noop */ }
+    try {
+      MGEO.popup = new kakao.maps.CustomOverlay({ position: pos, content: mgeoPopupHtml(p), xAnchor: 0.5, yAnchor: 1.55, zIndex: 31, clickable: true });
+      MGEO.popup.setMap(KMAP.map);
+    } catch (e1) { /* noop */ }
+    MGEO.pinData = { lat: p.lat, lng: p.lng, title: p.title || '', addr: p.addr || '', road: p.road || '', building: p.building || '' };
+    if (NBRV.open) {
+      try { nblRoadviewOpen({ lat: p.lat, lng: p.lng, name: p.title || p.addr || '' }); } catch (e2) { /* noop */ }
+    }
+  }
+  function showMapPoint(lat, lng, opts) {
+    opts = opts || {};
+    var p = { lat: Number(lat), lng: Number(lng), title: opts.title || opts.building || opts.addr || '', addr: opts.addr || '', road: opts.road || '', building: opts.building || '', loading: !opts.addr && !opts.road };
+    if (!isFinite(p.lat) || !isFinite(p.lng)) return;
+    paintMapGeoPin(p);
+    if (p.loading && hasKakaoGeo()) {
+      try {
+        if (!MGEO.geocoder) MGEO.geocoder = new kakao.maps.services.Geocoder();
+        MGEO.geocoder.coord2Address(p.lng, p.lat, function (result, status) {
+          if (!MGEO.pinData || Math.abs(MGEO.pinData.lat - p.lat) > 1e-7 || Math.abs(MGEO.pinData.lng - p.lng) > 1e-7) return;
+          var f = (status === kakao.maps.services.Status.OK && result && result[0]) ? mgeoFields(result[0]) : { jibun: '', road: '', building: '' };
+          paintMapGeoPin({ lat: p.lat, lng: p.lng, title: f.building || f.jibun || '', addr: f.jibun, road: f.road, building: f.building, loading: false });
+        });
+      } catch (e0) { /* noop */ }
+    }
+  }
+  function applyMapGeoPoint(p) {
+    if (!p || !isFinite(p.lat) || !isFinite(p.lng)) return;
+    if (KMAP.selected) kmapCloseDetail();
+    if (kmapLive()) {
+      try {
+        KFOCUS = { lat: p.lat, lng: p.lng, level: 5 };
+        KMAP.map.setLevel(5);
+        KMAP.map.setCenter(new kakao.maps.LatLng(p.lat, p.lng));
+      } catch (e0) { /* noop */ }
+    } else {
+      KFOCUS = { lat: p.lat, lng: p.lng, level: 5 };
+    }
+    try {
+      if (window.matchMedia && window.matchMedia('(max-width:1080px)').matches) {
+        var sd = $('#mapSide'); if (sd) sd.classList.remove('open');
+        var bd = $('#mapBackdrop'); if (bd) bd.classList.remove('on');
+      }
+    } catch (e1) { /* noop */ }
+    showMapPoint(p.lat, p.lng, { title: p.title, addr: p.addr, road: p.road, building: p.building });
+    clearMapGeoResults();
+  }
+  /* ── 로드뷰 패널 + 로드뷰 도로(파란 선) 오버레이 ── */
+  function applyRoadviewOverlay(on) {
+    if (!kmapLive()) { KMAP.rvOn = false; return false; }
+    try {
+      var id = (window.kakao && kakao.maps.MapTypeId) ? kakao.maps.MapTypeId.ROADVIEW : null;
+      if (!id) return false;
+      if (on) { if (!KMAP.rvOn) { KMAP.map.addOverlayMapTypeId(id); } KMAP.rvOn = true; }
+      else { if (KMAP.rvOn) { try { KMAP.map.removeOverlayMapTypeId(id); } catch (e0) { /* noop */ } } KMAP.rvOn = false; }
+      $$('.mbtn.rv-btn').forEach(function (b) { b.classList.toggle('on', !!KMAP.rvOn); b.setAttribute('aria-pressed', String(!!KMAP.rvOn)); });
+      return true;
+    } catch (e) { return false; }
+  }
+  function rvEnsureModal() {
+    var el = document.getElementById('nrvModal');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'nrvModal';
+    el.className = 'nrv-overlay hide';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', '카카오 로드뷰');
+    el.innerHTML = '<div class="nrv-shell">' +
+      '<div class="nrv-head"><div class="nrv-title"><span>📷</span><b>로드뷰</b><span class="nrv-sub" id="nrvSub"></span></div>' +
+      '<button type="button" class="nrv-x" id="nrvClose" aria-label="로드뷰 닫기" title="닫기">×</button></div>' +
+      '<div class="nrv-body"><div id="nrvView" class="nrv-view"></div><div id="nrvMsg" class="nrv-msg hide" role="alert"></div></div>' +
+      '<div class="nrv-foot"><span>카카오 로드뷰 · 파노라마는 촬영 시점의 모습입니다.</span><span id="nrvCoord" class="nrv-coord"></span></div>' +
+      '</div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function (e) { if (e.target === el) nblRoadviewClose(); });
+    $('#nrvClose', el).addEventListener('click', nblRoadviewClose);
+    window.addEventListener('keydown', function (e) {
+      if (!NBRV.open || e.key !== 'Escape') return;
+      try { e.stopPropagation(); e.preventDefault(); } catch (e2) { /* noop */ }
+      nblRoadviewClose();
+    }, true);
+    return el;
+  }
+  function nrvMsgShow(text) { var m = $('#nrvMsg'); if (!m) return; m.textContent = text; m.classList.remove('hide'); }
+  function nrvMsgHide() { var m = $('#nrvMsg'); if (m) { m.classList.add('hide'); m.textContent = ''; } }
+  function nrvRelayout() {
+    if (!NBRV.rv) return;
+    var run = function () { try { NBRV.rv.relayout(); } catch (e) { /* noop */ } };
+    run(); if (window.requestAnimationFrame) window.requestAnimationFrame(run);
+    setTimeout(run, 150); setTimeout(run, 450);
+  }
+  function nrvApplyPano(panoId, pos) {
+    try {
+      NBRV.rv.setPanoId(panoId, pos);
+      try { NBRV.rv.setViewpoint({ pan: 0, tilt: 0, zoom: 0 }); } catch (e0) { /* noop */ }
+      nrvMsgHide(); nrvRelayout();
+    } catch (e) { nrvMsgShow('로드뷰를 표시하지 못했습니다.'); toast('로드뷰를 표시하지 못했습니다.'); }
+  }
+  function nblRoadviewOpen(opts) {
+    opts = opts || {};
+    var lat = Number(opts.lat), lng = Number(opts.lng);
+    if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) < 0.01 || Math.abs(lng) < 0.01) { toast('좌표가 없어 로드뷰를 열 수 없습니다.'); return false; }
+    try {
+      if (!(window.kakao && kakao.maps && typeof kakao.maps.Roadview === 'function' && typeof kakao.maps.RoadviewClient === 'function')) {
+        toast('카카오 로드뷰를 불러오지 못했습니다 — 잠시 후 다시 시도해 주세요.'); return false;
+      }
+    } catch (e0) { toast('카카오 로드뷰를 불러오지 못했습니다.'); return false; }
+    var el = rvEnsureModal();
+    var view = $('#nrvView', el);
+    $('#nrvSub', el).textContent = opts.name ? String(opts.name) : '';
+    $('#nrvCoord', el).textContent = lat.toFixed(5) + ', ' + lng.toFixed(5);
+    el.classList.remove('hide');
+    document.body.classList.add('nrv-open');
+    NBRV.open = true; nrvMsgHide();
+    try {
+      if (!NBRV.rv) NBRV.rv = new kakao.maps.Roadview(view);
+      if (!NBRV.client) NBRV.client = new kakao.maps.RoadviewClient();
+    } catch (e1) {
+      NBRV.open = false; el.classList.add('hide'); document.body.classList.remove('nrv-open');
+      toast('로드뷰를 초기화하지 못했습니다 — 잠시 후 다시 시도해 주세요.'); return false;
+    }
+    nrvRelayout();
+    var pos = new kakao.maps.LatLng(lat, lng);
+    var my = ++NBRV.token;
+    nrvMsgShow('로드뷰를 찾는 중…');
+    clearTimeout(NBRV.timer);
+    NBRV.timer = setTimeout(function () { if (my === NBRV.token && NBRV.open) nrvMsgShow('로드뷰 응답이 없습니다 — 잠시 후 다시 시도해 주세요.'); }, 9000);
+    try {
+      NBRV.client.getNearestPanoId(pos, 60, function (pid) {
+        if (my !== NBRV.token || !NBRV.open) return;
+        if (pid !== null && pid !== undefined) { clearTimeout(NBRV.timer); nrvApplyPano(pid, pos); return; }
+        NBRV.client.getNearestPanoId(pos, 300, function (pid2) {
+          if (my !== NBRV.token || !NBRV.open) return;
+          if (pid2 !== null && pid2 !== undefined) { clearTimeout(NBRV.timer); nrvApplyPano(pid2, pos); return; }
+          NBRV.client.getNearestPanoId(pos, 1000, function (pid3) {
+            if (my !== NBRV.token || !NBRV.open) return;
+            clearTimeout(NBRV.timer);
+            if (pid3 !== null && pid3 !== undefined) { nrvApplyPano(pid3, pos); return; }
+            nrvMsgShow('주변에 카카오 로드뷰 촬영 지점이 없습니다');
+            toast('주변에 카카오 로드뷰 촬영 지점이 없습니다');
+          });
+        });
+      });
+    } catch (e2) { clearTimeout(NBRV.timer); nrvMsgShow('로드뷰를 불러오지 못했습니다.'); toast('로드뷰를 불러오지 못했습니다.'); }
+    return true;
+  }
+  function nblRoadviewClose() {
+    if (!NBRV.open) return;
+    NBRV.open = false; NBRV.token++;
+    clearTimeout(NBRV.timer);
+    var el = document.getElementById('nrvModal');
+    if (el) el.classList.add('hide');
+    document.body.classList.remove('nrv-open');
+    if (typeof NBRV.onClose === 'function') { try { NBRV.onClose(); } catch (e) { /* noop */ } }
+  }
+  window.NBL_ROADVIEW = {
+    open: nblRoadviewOpen, close: nblRoadviewClose, isOpen: function () { return !!NBRV.open; },
+    setOnClose: function (fn) { NBRV.onClose = (typeof fn === 'function') ? fn : null; }
+  };
+  NBRV.onClose = function () { applyRoadviewOverlay(false); };
+  function currentRoadviewPoint() {
+    if (MGEO.pinData) return { lat: MGEO.pinData.lat, lng: MGEO.pinData.lng, name: MGEO.pinData.title || MGEO.pinData.addr || '' };
+    if (KMAP.selected) {
+      var sel = null;
+      KMAP.items.forEach(function (a) { if (a.t + ':' + a.x.id === KMAP.selected) sel = a; });
+      if (sel && hasCoord(sel.x)) return { lat: +sel.x.lat, lng: +sel.x.lng, name: kmapName(sel.x) };
+    }
+    try { var c = KMAP.map.getCenter(); return { lat: c.getLat(), lng: c.getLng(), name: '지도 중심' }; } catch (e) { return null; }
+  }
+  function toggleMapRoadview() {
+    if (!kmapLive()) { toast('카카오 지도를 불러온 뒤에 쓸 수 있습니다.'); return; }
+    if (NBRV.open) { nblRoadviewClose(); return; }
+    var p = currentRoadviewPoint();
+    if (!p) { toast('로드뷰를 열 위치를 확인하지 못했습니다.'); return; }
+    applyRoadviewOverlay(true);
+    nblRoadviewOpen(p);
   }
   function kmapSize() {
     var w = $('.mapview'); if (!w) return;
@@ -2978,9 +3301,10 @@
     var html = '<div class="mapview' + (F.vmode === 'vestas' ? ' vlist' : '') + (mapFolded() ? ' mfold' : '') + (vestasUiOn() ? ' vctx' : '') + '">';
     html += '<aside class="mside' + (F.vmode === 'vestas' ? ' vmode' : '') + '" id="mapSide" aria-label="검색·레이어·물건 목록">' +
       '<div class="mside-head"><div class="msearch"><span aria-hidden="true">⌕</span>' +
-      '<input id="mapQ" type="search" autocomplete="off" placeholder="물건명 · 주소 · 권역 · 회사 검색" value="' + esc(F.mq || '') + '"></div>' +
+      '<input id="mapQ" type="search" autocomplete="off" placeholder="물건명 · 주소 · 지번 · 건물명 · 권역 · 회사 검색" value="' + esc(F.mq || '') + '"></div>' +
       '<button type="button" class="mside-fold" data-mapfold="1" title="검색·필터 접기" aria-label="검색·필터 접기">⟨</button>' +
       '<button type="button" class="mside-x" data-mside aria-label="목록 접기">×</button></div>' +
+      '<div id="mapGeoResults" class="mgeo-results hide" role="listbox" aria-label="지도에서 찾은 위치(카카오 주소·장소 검색)"></div>' +
       '<div class="vmode-tabs" role="tablist">' +
       '<button type="button" data-vmode="all" class="' + (F.vmode === 'vestas' ? '' : 'on') + '">지도 목록</button>' +
       '<button type="button" data-vmode="vestas" class="' + (F.vmode === 'vestas' ? 'on' : '') + '">임차 후보' + (VITEMS.length ? ' ' + VITEMS.length : '') + '</button>' +
@@ -3022,6 +3346,7 @@
       '<button type="button" class="mbtn" data-mact="cluster" aria-pressed="true" title="마커 클러스터링 켜기/끄기">◍ 클러스터</button>' +
       '<button type="button" class="mbtn" data-mact="fit" title="현재 목록이 모두 보이도록 이동">전체 보기</button>' +
       '<button type="button" class="mbtn" data-mact="seoul" title="서울시청으로 이동">서울</button>' +
+      '<button type="button" class="mbtn rv-btn" data-mact="roadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>' +
       '<div class="mzoom"><button type="button" class="mbtn" data-mact="zin" aria-label="확대">＋</button>' +
       '<button type="button" class="mbtn" data-mact="zout" aria-label="축소">－</button></div>' +
       '</div>' +
@@ -4606,6 +4931,27 @@
 
   function wire() {
     bindSearch(render);
+    /* 🌐 지도 위치 검색 후보 · 클릭 위치 팝업 · 상세 카드 로드뷰 버튼 (2026-12-20) */
+    if (!window.__nblMaps3Click) {
+      window.__nblMaps3Click = true;
+      document.addEventListener('click', function (e) {
+        var t = e.target && e.target.closest ? e.target.closest('[data-mgeo],[data-mgeox],[data-mpin-rv],[data-mpin-close],[data-mroadview]') : null;
+        if (!t) return;
+        if (t.hasAttribute('data-mgeo')) { var gi = +t.getAttribute('data-mgeo'); var gp = (MGEO.results || [])[gi]; if (gp) applyMapGeoPoint(gp); return; }
+        if (t.hasAttribute('data-mgeox')) { clearMapGeoResults(); return; }
+        if (t.hasAttribute('data-mpin-rv')) { if (MGEO.pinData) nblRoadviewOpen({ lat: MGEO.pinData.lat, lng: MGEO.pinData.lng, name: MGEO.pinData.title || MGEO.pinData.addr || '' }); return; }
+        if (t.hasAttribute('data-mpin-close')) { clearMapGeoPin(); return; }
+        if (t.hasAttribute('data-mroadview')) {
+          var pr = String(t.getAttribute('data-mroadview')).split(':');
+          var id = pr.slice(1).join(':');
+          var it = null; KMAP.items.forEach(function (a) { if (a.t === pr[0] && String(a.x.id) === id) it = a; });
+          if (!it) { var itx = findItem(pr[0], id); if (itx) it = { t: pr[0], x: itx }; }
+          if (it && hasCoord(it.x)) nblRoadviewOpen({ lat: +it.x.lat, lng: +it.x.lng, name: kmapName(it.x) });
+          else toast('좌표가 없어 로드뷰를 열 수 없습니다.');
+          return;
+        }
+      });
+    }
     var rq = $('#rvq'); if (rq) rq.addEventListener('input', function () { RVT.q = rq.value; render(true); });
     var rs = $('#rvsort'); if (rs) rs.onchange = function () { RVT.sort = rs.value; render(true); };
     var rt = $('#rvtarget'); if (rt) rt.addEventListener('change', function () { var v = +rt.value || 30000; RVT.target = Math.max(1000, v); render(true); });
@@ -4643,7 +4989,21 @@
             }
           }
         }, 550);
+        /* 🌐 입력 중에도 카카오 주소·장소(모든 지번·건물명·사업지) 검색 후보를 함께 보여 줍니다 (2026-12-20) */
+        clearTimeout(MGEO.timer);
+        if (String(mq.value || '').trim().length >= 2) MGEO.timer = setTimeout(function () { runMapGeoSearch(mq.value); }, 280);
+        else clearMapGeoResults();
       });
+      mq.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        clearTimeout(MGEO.timer); clearTimeout(mq._t);
+        if (String(mq.value || '').trim().length >= 2) runMapGeoSearch(mq.value, function (list) {
+          if (!KMAP.items.length && (!list || !list.length)) toast('검색 결과가 없습니다. 다른 키워드로 찾아보세요.');
+        });
+      });
+      /* 화면을 다시 그려도 직전 지도 위치 검색 결과를 이어 보여 줍니다 */
+      if (MGEO.results && MGEO.results.length && F.mq === MGEO.q) renderMapGeoResults();
     }
     var mine = $('#mineBtn'); if (mine) mine.onclick = function () { F.mine = !F.mine; render(true); };
     var card = $('#cardBtn'); if (card) card.onclick = function () { F.card = !F.card; render(true); };
@@ -4901,6 +5261,7 @@
       else if (ma === 'zin') { if (KMAP.ready) KMAP.map.setLevel(Math.max(1, KMAP.map.getLevel() - 1)); }
       else if (ma === 'zout') { if (KMAP.ready) KMAP.map.setLevel(Math.min(14, KMAP.map.getLevel() + 1)); }
       else if (ma === 'cluster') kmapSetCluster(!KMAP.cluster);
+      else if (ma === 'roadview') toggleMapRoadview();
       return;
     }
     if (t.hasAttribute('data-mrow')) { var mr = t.getAttribute('data-mrow').split(':'); kmapSelect(mr[0], mr.slice(1).join(':'), { pan: true }); return; }
