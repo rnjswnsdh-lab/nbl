@@ -218,7 +218,7 @@
   }
   function patchEntity(ent, id, patch) {
     if (!S.session) return { ok: false, error: '로그인이 필요합니다.' };
-    if (!canEditEntity(ent, id)) return { ok: false, error: '배정된 담당자 또는 관리자만 수정할 수 있습니다.' };
+    if (!canEditEntity(ent, id)) return { ok: false, error: ent === 'shippers' ? '로그인이 필요합니다.' : '배정된 담당자 또는 관리자만 수정할 수 있습니다.' };
     var k = ent + ':' + id;
     S.override[k] = S.override[k] || {};
     Object.keys(patch).forEach(function (f) { S.override[k][f] = patch[f]; });
@@ -411,7 +411,12 @@
     var a = assignees(ent, id);
     return (!!w.name && a.indexOf(w.name) >= 0) || (!!w.email && a.indexOf(w.email) >= 0);
   }
-  function canEditEntity(ent, id) { return isAdmin() || isAssigned(ent, id); }
+  /* 화주(shippers)는 배정 여부와 별개로 로그인한 멤버 누구나 팔로업(메모·수요·컨택·활동)을 작성·수정합니다(2026-12-23). */
+  function canEditEntity(ent, id) {
+    if (!S.session) return false;
+    if (isAdmin() || isAssigned(ent, id)) return true;
+    return ent === 'shippers';
+  }
   function setAssignees(ent, id, names) {
     if (!isAdmin()) return { ok: false, error: '담당 배정은 관리자만 할 수 있습니다.' };
     var list = (names || []).filter(Boolean);
@@ -422,10 +427,29 @@
   }
 
   /* ── 컨택 포인트 ────────────────────────────────────────── */
+  /* 관리자(role==='admin')가 등록한 컨택인지 — owner 이름·메일을 관리자 명단과 대조합니다.
+     owner 가 비어 있는 가져온 번들 컨택은 관리자 것도 일반 모드에서 보입니다(2026-12-23). */
+  function isAdminOwner(c) {
+    if (!c) return false;
+    var on = String(c.owner || '').replace(/\s/g, '').toLowerCase();
+    var oe = String(c.ownerEmail || '').trim().toLowerCase();
+    if (!on && !oe) return false;
+    var ms = S.members || [];
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i]; if (!m || m.role !== 'admin') continue;
+      var mn = String(m.name || '').replace(/\s/g, '').toLowerCase();
+      var me = String(m.email || '').trim().toLowerCase();
+      if ((on && mn && on === mn) || (oe && me && oe === me)) return true;
+    }
+    return false;
+  }
   function contactVisible(c) {
     if (!c || c.deleted) return false;
     if (!S.session) return false;
     if (isAdmin()) return true;
+    /* 화주 컨택은 로그인한 멤버 누구나 — 다만 비공개 묶음(priv)에서 온 컨택과
+       관리자가 등록한 컨택은 일반 모드(미리보기 포함)에서 숨깁니다(2026-12-23). */
+    if (c.ent === 'shippers') return !(c.priv === true || isAdminOwner(c));
     var w = eff(); if (!w) return false;
     if (c.ownerEmail && w.email && c.ownerEmail === w.email) return true;
     if (c.owner && w.name && c.owner === w.name) return true;
@@ -455,7 +479,7 @@
     if (!S.session) return { ok: false, error: '로그인이 필요합니다.' };
     var ent = String(rec.ent || ''), id = String(rec.entId || '');
     if (!ent || !id) return { ok: false, error: '대상 업체가 지정되지 않았습니다.' };
-    if (!canEditEntity(ent, id)) return { ok: false, error: '배정된 담당자만 이 업체의 컨택을 등록할 수 있습니다.' };
+    if (!canEditEntity(ent, id)) return { ok: false, error: ent === 'shippers' ? '로그인이 필요합니다.' : '배정된 담당자만 이 업체의 컨택을 등록할 수 있습니다.' };
     if (!rec.name) return { ok: false, error: '담당자 이름을 입력해 주세요.' };
     var c = {
       id: uid('ct'), ent: ent, entId: id, company: rec.company || '',
@@ -501,7 +525,7 @@
   function addActivity(rec) {
     if (!S.session) return { ok: false, error: '로그인이 필요합니다.' };
     var ent = String(rec.ent || ''), id = String(rec.entId || '');
-    if (!canEditEntity(ent, id)) return { ok: false, error: '배정된 담당자만 활동을 기록할 수 있습니다.' };
+    if (!canEditEntity(ent, id)) return { ok: false, error: ent === 'shippers' ? '로그인이 필요합니다.' : '배정된 담당자만 활동을 기록할 수 있습니다.' };
     if (!rec.date) return { ok: false, error: '날짜를 입력해 주세요.' };
     var a = {
       id: uid('act2'), ent: ent, entId: id, kind: rec.kind || '미팅', date: rec.date,
@@ -515,7 +539,7 @@
   }
   function activitiesOf(ent, id) {
     if (!S.session) return [];
-    if (!isAdmin() && !isAssigned(ent, id)) {
+    if (ent !== 'shippers' && !isAdmin() && !isAssigned(ent, id)) {
       /* 배정 전 본인이 남긴 기록은 남겨 둡니다(자기 기록 열람). */
       return S.acts.filter(function (a) { return a.ent === ent && String(a.entId) === String(id) && a.byEmail === myEmail(); })
         .sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
@@ -760,13 +784,15 @@
       if (idx[k]) {
         var c = idx[k];
         ['dept', 'title', 'email', 'phone', 'note', 'source', 'asOf', 'org'].forEach(function (f) { if (r[f]) c[f] = r[f]; });
+        c.priv = true;   /* 비공개 묶음에서 온 행 — 일반 모드(미리보기 포함)에서는 숨김 */
         c.updated = today(); upd++;
       } else {
         var c2 = {
           id: uid('ct'), ent: r.ent, entId: String(r.entId), company: r.company || '', name: r.name,
           org: r.org || r.company || '', dept: r.dept || '', title: r.title || '', email: r.email || '', phone: r.phone || '',
           note: r.note || '', source: r.source || '비공개 묶음', asOf: r.asOf || '',
-          owner: (S.session && S.session.name) || '', ownerEmail: (S.session && S.session.email) || '', created: today(), updated: today()
+          owner: (S.session && S.session.name) || '', ownerEmail: (S.session && S.session.email) || '', created: today(), updated: today(),
+          priv: true
         };
         S.contacts.push(c2); idx[k] = c2; added++;
       }

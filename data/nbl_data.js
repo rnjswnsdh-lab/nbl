@@ -4,7 +4,7 @@ window.NBL_DATA = {
   "built": "2026-12-15 13:19",
   "source": "NAI Korea 통합 물건 DB — assets·investors·lois (라이브 2026-12-15 04:08) + 물류 리스팅 수집분",
   "counts": {
-   "shippers": 279,
+   "shippers": 274,
    "sites": 355,
    "tr": 7,
    "buys": 4,
@@ -14,7 +14,7 @@ window.NBL_DATA = {
    "lm": 4,
    "mpl": 107,
    "lease": 685,
-   "shippers_curated": 210,
+   "shippers_curated": 205,
    "buys_vestas": 1
   },
   "as_of_assets": "2026-12-15 (통합 DB 라이브 대조)",
@@ -37,6 +37,26 @@ window.NBL_DATA = {
    ],
    "buys_kept": 4,
    "shippers_rule": "물류 화주(3PL·풀필먼트·유통·이커머스·제조 물류·물류센터 매입)만 — 오피스·사옥 화주 0건"
+  },
+  "shippers_excluded": {
+   "applied": "2026-12-23",
+   "rule": "화주 목록에서 자문사·시행사 성격 업체 제외(준오님 지시 — S1·에이커트리 자문사, 연교 시행사)",
+   "reason": "자문사/시행사 — 물류 화주가 아니라 매각 자문·시행개발 주체",
+   "ids": [
+    "inv-shp-n04",
+    "inv-shp-130",
+    "inv-logi-0074",
+    "inv-logi-0073",
+    "inv-logi-0085"
+   ],
+   "names": [
+    "에스원(S1)",
+    "에이커트리",
+    "연교",
+    "에이치엠지",
+    "이스턴투자개발"
+   ],
+   "candidate_not_removed": "inv-logi-0049 마스턴디아이(업종: 부동산 중개 및 대리업) — 중개법인 후보, 보고만"
   },
   "zones": {
    "applied": "2026-12-13",
@@ -1623,18 +1643,6 @@ window.NBL_DATA = {
    "owner": ""
   },
   {
-   "id": "inv-shp-130",
-   "company": "에이커트리",
-   "industry": "이커머스",
-   "role": "핵심화주",
-   "region": "전국·미확인",
-   "centers": "",
-   "temp": "",
-   "expansion": "미확인(전 권역 추가 조사)",
-   "updated": "2026-11-22",
-   "owner": ""
-  },
-  {
    "id": "inv-shp-131",
    "company": "예스이십사",
    "industry": "도서 유통",
@@ -1931,18 +1939,6 @@ window.NBL_DATA = {
    "centers": "",
    "temp": "상온 중심(새벽배송 거점 일부 저온)",
    "expansion": "동서남북 전 권역 — 100곳 이상 실사, 숏리스트 10개 안팎(양주 옥정 등 일부 직접 컨택)",
-   "updated": "2026-11-22",
-   "owner": ""
-  },
-  {
-   "id": "inv-shp-n04",
-   "company": "에스원",
-   "industry": "신규 임차수요(공개)",
-   "role": "신규 수요",
-   "region": "지방·전국",
-   "centers": "",
-   "temp": "상온(신규 음성은 전용 상온)",
-   "expansion": "경기 용인 양지·이천 호법·이천 마장·이천 덕평(기존 4개 거점) + 신규 음성 전용 거점",
    "updated": "2026-11-22",
    "owner": ""
   },
@@ -2343,30 +2339,6 @@ window.NBL_DATA = {
    "owner": ""
   },
   {
-   "id": "inv-logi-0073",
-   "company": "에이치엠지",
-   "industry": "기타 부동산 개발 및 공급업",
-   "role": "물류센터 매입(SI)",
-   "region": "전국",
-   "centers": "",
-   "temp": "",
-   "expansion": "",
-   "updated": "2026-11-24",
-   "owner": ""
-  },
-  {
-   "id": "inv-logi-0074",
-   "company": "연교",
-   "industry": "기타 부동산 개발 및 공급업",
-   "role": "물류센터 매입(SI)",
-   "region": "전국",
-   "centers": "",
-   "temp": "",
-   "expansion": "",
-   "updated": "2026-11-24",
-   "owner": ""
-  },
-  {
    "id": "inv-logi-0076",
    "company": "오카도솔루션즈코리아",
    "industry": "컴퓨터 시스템 통합 자문 및 구축 서비스업",
@@ -2394,18 +2366,6 @@ window.NBL_DATA = {
    "id": "inv-logi-0084",
    "company": "이랜드리테일",
    "industry": "백화점",
-   "role": "물류센터 매입(SI)",
-   "region": "전국",
-   "centers": "",
-   "temp": "",
-   "expansion": "",
-   "updated": "2026-11-24",
-   "owner": ""
-  },
-  {
-   "id": "inv-logi-0085",
-   "company": "이스턴투자개발",
-   "industry": "비주거용 건물 개발 및 공급업",
    "role": "물류센터 매입(SI)",
    "region": "전국",
    "centers": "",
