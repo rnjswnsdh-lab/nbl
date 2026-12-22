@@ -3051,7 +3051,7 @@
     as.push(['운영비율', cD1(inp.opexPct) + '%', '출처 없음 — 사내 물류 사업수지 기본값', '', '미확인']);
     as.push(['보유·개발기간 / NOI 상승 / 안정화', m.H + '년 / ' + m.Td + '년 / ' + cD1(inp.growthPct) + '% / ' + inp.stabMonths + '개월', '출처 없음 — 사내 사업수지 기본값', '', '미확인']);
     as.push(['조달 (LTV / 금리 / 개발기)', cN(inp.ltv) + '% / ' + cD1(inp.finRate) + '% / ' + m.Td + '년', '출처 없음 — 조달 조건 입력 필요(레버리지 IRR·CoC·DSCR에만 반영)', '', '미확인']);
-    as.push(['목표 수익률', cD1(target) + '%', 'valuation.js VA_PROFILE(코어 5.5 · 코어플러스 8.0 · 밸류애드 12.0 · 오퍼튜닉 17.0)', '2026-12', '확정(사내 기준)']);
+    as.push(['목표 수익률', cD1(target) + '%', '사내 기준 VA_PROFILE(코어 앤 코어플러스 7.0 · 밸류애드 12.0 · 오퍼튜닉 18.0)', '2026-12', '확정(사내 기준)']);
     h += '<div class="case-sub">⑤ 가정치 · 출처 · 등급</div><div class="case-scroll"><table class="case-tbl"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>기준시점</th><th>등급</th></tr></thead><tbody>';
     as.forEach(function (r) {
       if (/미확인/.test(String(r[4]))) unk++;
