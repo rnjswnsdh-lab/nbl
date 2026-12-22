@@ -90,7 +90,12 @@
   }
   function renderTabs(active) {
     var c = counts();
-    $('#tabs').innerHTML = NAV.map(function (t) {
+    var adm = !!(M.isAdmin && M.isAdmin());
+    $('#tabs').innerHTML = NAV.filter(function (t) {
+      /* 🔐 개략 설계 탭은 관리자 전용 — 일반 멤버·관리자 미리보기에서는 탭 자체를 그리지 않습니다 (2026-12-23) */
+      if (t.id === 'review' && !adm) return false;
+      return true;
+    }).map(function (t) {
       return '<a href="' + t.hash + '" class="' + (t.id === active ? 'on' : '') + (t.util ? ' util' : '') + '">' + t.label +
         (t.cnt && c[t.cnt] != null ? ' <span class="cnt">' + n(c[t.cnt]) + '</span>' : '') + '</a>';
     }).join('');
@@ -2520,7 +2525,7 @@
       '상온': { v: 525, src: '물류센터 상온 450~600만원/평 중앙값 — Newmark 1H26(valuation.js 단가 주석)', grade: '추정(근거)' },
       '저온': { v: 850, src: '물류센터 저온 700~1,000만원/평 중앙값 — Newmark 1H26(valuation.js 단가 주석)', grade: '추정(근거)' }
     },
-    profiles: [{ k: '코어', irr: 5.5 }, { k: '코어플러스', irr: 8.0 }, { k: '밸류애드', irr: 12.0 }, { k: '오퍼튜닉', irr: 17.0 }],
+    profiles: [{ k: '코어 앤 코어플러스', irr: 7.0 }, { k: '밸류애드', irr: 12.0 }, { k: '오퍼튜닉', irr: 18.0 }],
     acqPct: 4.6, designPct: 6, reservePct: 5, opexPct: 8, effPct: 92,
     devYears: 2, holdYears: 5, growthPct: 2, stabMonths: 12,
     ltv: 60, finRate: 5.2, exitCostPct: 0.5, basement: 0, fh: 10
@@ -4605,6 +4610,135 @@
       '<button class="btn line sm" data-goship="' + esc(sh.id) + '">지도로 보기</button><button class="btn primary sm" data-close-modal>닫기</button>', true);
   }
 
+  /* ═════════════════════════════════════════════════════════════════════
+     🔐 개략설계·용적률 + 밸류에이션 — 물류 물건 상세(관리자 전용) — 2026-12-23
+     -------------------------------------------------------------------------
+     대표 지시: CM·딜브릿지의 개략설계·밸류에이션 장치를 NBL 물건 상세에 붙이고,
+     NBL에서는 그 두 부분(개략설계·밸류에이션)을 관리자만 보게 한다.
+     (M.isAdmin() 은 일반 모드 미리보기에서도 false — 미리보기에서도 보이지 않습니다.)
+       · 용적률 4행 카드 — window.NBL_FAR (토지이음 전수 확인 2026-12-13 19건 + CM 이천 단천리 2026-12-23)
+       · 매스·사업수지 — 이 화면의 개략 설계(rvMass·caseInp·caseModel·caseSolve) 엔진을 그대로 씀
+       · 밸류에이션 — 요구수익률 코어 앤 코어플러스 7 · 밸류애드 12 · 오퍼튜닉 18% 3프로필,
+         entry cap · 레버리지 IRR · 역산 매수가
+       · 값이 없으면 추정하지 않고 사유(미조회·표본 부족 등)를 그대로 보입니다.
+     ═════════════════════════════════════════════════════════════════════ */
+  function nblFarItem(it) { var F = window.NBL_FAR || { items: {} }; return (F.items || {})[it && it.id] || null; }
+  function nblFarCardHTML(it) {
+    var fd = nblFarItem(it);
+    var h = '<div class="va-sub">📐 용적률 — 전환·증축 검토 <span class="mini">물류(창고) 기준 · 토지이음·조례</span></div>';
+    if (!fd) {
+      return h + '<p class="mini va-na">용적률 미조회 — NBL 용도지역 조사본에 이 물건이 없습니다(물류 물건 중 19건 확인, 추정하지 않음).</p>';
+    }
+    var cur = fd.curFar, ord = fd.ordFar, allow = fd.allowFar;
+    h += '<div class="va-scroll"><table class="va-tbl"><thead><tr><th>구분</th><th class="num">용적률</th><th>근거</th><th>등급</th></tr></thead><tbody>';
+    h += '<tr><th>현재(현황)</th><td class="num">' + (cur > 0 ? cD1(cur) + '%' : '—') + '</td><td class="src">' + esc(cur > 0 ? ((fd.curSrc || '적용 용적률') + ' · ' + (fd.curTxt || '')) : '적용 용적률 미확인') + '</td><td>' + gradeTag(cur > 0 ? '확인(공부)' : '미확인') + '</td></tr>';
+    h += '<tr><th>기준(법정 상한)</th><td class="num">' + (ord > 0 ? cD1(ord) + '%' : '—') + '</td><td class="src">' + esc((fd.zone || '') + (fd.ordTxt ? ' · ' + fd.ordTxt : '')) + '</td><td>' + gradeTag(ord > 0 ? '확정' : '미확인') + '</td></tr>';
+    h += '<tr><th>물류(창고) 기준 허용(조례·지구단위)</th><td class="num">' + (allow > 0 ? cD1(allow) + '%' : '미조회') + '</td><td class="src">' + esc(allow > 0 ? (fd.allowBasis || '') : '지자체 조례·지구단위계획 허용 용적률 확인 전') + '</td><td>' + gradeTag(allow > 0 ? (fd.allowGrade || '확정') : '미확인') + '</td></tr>';
+    h += '<tr><th>호텔 전환 시 (관광숙박)</th><td class="num">—</td><td class="src">' + esc(fd.hotelNote || '물류(창고) 물건 — 호텔 전환 대상 아님') + '</td><td>' + gradeTag('확정') + '</td></tr>';
+    h += '</tbody></table></div>';
+    var bits = [];
+    if (cur > 0 && ord > 0) bits.push('법정 상한 대비 ' + cD1(ord - cur) + '%p');
+    if (cur > 0 && allow > 0) bits.push('허용(조례·지구단위) 대비 ' + cD1(allow - cur) + '%p');
+    if (bits.length) h += '<p class="mini va-note">' + bits.join(' · ') + '.</p>';
+    if (fd.districts && fd.districts.length) h += '<p class="mini va-note"><b>용도지역·지구</b> ' + esc(fd.districts.join(' · ')) + (fd.note ? ' — ' + esc(fd.note) : '') + '</p>';
+    h += '<p class="mini va-note">출처: ' + esc(fd.src || '') + ' · 기준 2026-12-23</p>';
+    return h;
+  }
+  function nblPropCand(it) {
+    var c = candOf('props', it.id);
+    var fd = nblFarItem(it);
+    if (!c) {
+      var gfaM2 = 0, m = String(it.gfa || it.scale || '').match(/([\d,]+(?:\.\d+)?)\s*㎡/);
+      if (m) gfaM2 = parseFloat(m[1].replace(/,/g, ''));
+      if (!gfaM2 && fd && fd.gfaM2) gfaM2 = +fd.gfaM2;
+      var landPy = landOfRec(it);
+      if (!(landPy > 0) && fd && fd.siteM2) landPy = +fd.siteM2 / PY;
+      c = { key: 'props:' + it.id, t: 'props', id: it.id, x: it, name: it.name, region: it.region, address: it.address, kind: '물류 물건',
+        land: landPy, gfa: gfaM2 > 0 ? Math.round(gfaM2 / PY * 10) / 10 : 0, existing: gfaM2 > 0 ? Math.round(gfaM2 / PY * 10) / 10 : 0,
+        bcr: pctOf(it.zone_bcr) || pctOf(it.bcr), far: pctOf(it.zone_far_applied),
+        msBasis: it.zone_far_applied ? '적용 용적률 ' + it.zone_far_applied : '', msGrade: it.zone_far_applied ? '확인(공부)' : '',
+        zone: it.zone || '', zoneCls: it.zone_cls || '', zoneGrade: '확인', temp: (/저온/.test(String(it.scale)) ? '저온' : ''), ms: null, grade: '확인', verdict: it.status || '' };
+    } else {
+      c = Object.assign({}, c);
+    }
+    /* NBL_FAR(토지이음·조례 조사본)에 있는 값으로 빈 칸을 슈쌉니다 — 추정이 아니라 조사값입니다. */
+    if (fd) {
+      if (!(c.far > 0)) {
+        var farUse = (fd.allowFar > 0) ? fd.allowFar : (fd.ordFar > 0 ? fd.ordFar : null);
+        if (farUse) { c.far = farUse; c.msBasis = '물류(창고) 기준 허용 ' + farUse + '% — ' + (fd.allowBasis || fd.src || '토지이음'); c.msGrade = fd.allowGrade || '확인(조사본)'; }
+      }
+      if (!(c.bcr > 0)) {
+        var pre = zonePresetOf(zoneKeyText(fd.zone || ''));
+        var bcrUse = fd.bcr || (pre ? pre.bcr : null);
+        if (bcrUse) c.bcr = bcrUse;
+      }
+      if (!c.zone) c.zone = fd.zone || '';
+      if (!(c.land > 0) && fd.siteM2) c.land = Math.round(fd.siteM2 / PY * 10) / 10;
+      if (!(c.existing > 0) && fd.gfaM2) { c.existing = Math.round(fd.gfaM2 / PY * 10) / 10; c.gfa = c.gfa || c.existing; }
+    }
+    return c;
+  }
+  function propMassAndCaseHTML(it) {
+    var c = nblPropCand(it);
+    var m = rvMass(c, 30000);
+    var h = '<div class="va-sub">🏗️ 개략설계 — 매스 <span class="mini">대지 × 건폐율·용적률 (표준 개략 가설계와 같은 규칙)</span></div>';
+    if (m.gates && m.gates.length) {
+      h += '<p class="mini va-na">매스 산출 불가 — ' + esc(m.gates.join(' · ')) + '</p>';
+    } else {
+      h += '<div class="va-kv">' +
+        '<div><span>대지면적</span><b>' + cN(m.land) + '평</b><i>' + cN(m.land * PY) + '㎡</i></div>' +
+        '<div><span>건폐·용적</span><b>' + cD1(m.bcr) + '% / ' + cD1(m.far) + '%</b><i>' + esc(m.zoneName || (m.zoneKey ? '법정 상한' : '적용값')) + '</i></div>' +
+        '<div><span>건축면적(1층)</span><b>' + cN(m.buildPy) + '평</b><i>' + cN(m.buildPy * PY) + '㎡</i></div>' +
+        '<div><span>지상 연면적</span><b>' + cN(m.gfaPy) + '평</b><i>지상 ' + cN(m.floors) + '층 · 층고 ' + cD1(m.fh) + 'm</i></div>' +
+        '<div><span>전용(임대)면적</span><b>' + cN(m.effPy) + '평</b><i>전용률 ' + cD1(m.effPct) + '%</i></div>' +
+        '<div><span>물류 지표</span><b>도크 ' + cN(m.logi.docks) + '대</b><i>' + esc(m.logi.rampNeeded ? m.logi.rampType : '램프 불필요(1층)') + ' · 접안장 ' + cN(m.logi.apronPy) + '평</i></div>' +
+        '</div>';
+      h += '<p class="mini va-note">건폐·용적 근거: ' + esc(m.basis || '미확인') + ' ' + gradeTag(m.grade) + '. 기존 연면적 ' + cN(m.existing) + '평.</p>';
+    }
+    var inp = caseInp(c);
+    var pr = candPrice(c);
+    var landInfo = (pr && pr.v > 0) ? pr : { v: 0, label: '매입가 미확인 — DB 가격 표기 없음', grade: '미확인' };
+    var h2 = '<div class="va-sub">📊 밸류에이션 — 요구수익률 7 / 12 / 18% <span class="mini">수익환원·레버리지 IRR·역산 매수가</span></div>';
+    if (inp.gates && inp.gates.length) {
+      h2 += '<p class="mini va-na">산출 불가 — ' + esc(inp.gates.join(' · ')) + '</p>';
+      return h + h2;
+    }
+    var land = landInfo.v;
+    var mod = isFinite(land) && land > 0 ? caseModel(inp, land) : null;
+    var svs = [7, 12, 18].map(function (t) { return { t: t, s: caseSolve(inp, t) }; });
+    h2 += '<div class="va-kv">' +
+      '<div><span>기준가</span><b>' + (land > 0 ? cN(land) + '억' : '미확인') + '</b><i>' + esc(landInfo.label || '') + '</i></div>' +
+      '<div><span>Entry Cap</span><b>' + (mod ? cD2(mod.goiCap) + '%' : '—') + '</b><i>Y1 NOI ÷ 취득원가</i></div>' +
+      '<div><span>사업 IRR</span><b>' + (mod && isFinite(mod.irr) ? cD1(mod.irr) + '%' : '—') + '</b><i>무차입</i></div>' +
+      '<div><span>레버리지 IRR</span><b class="' + (mod && mod.eqIrr >= 12 ? 'good' : (mod && mod.eqIrr >= 7 ? 'ok' : 'bad')) + '">' + (mod && isFinite(mod.eqIrr) ? cD1(mod.eqIrr) + '%' : '—') + '</b><i>LTV ' + cN(inp.ltv) + '% · 금리 ' + cD1(inp.finRate) + '%</i></div>' +
+      '<div><span>요구수익률 판정</span><b>' + (mod ? (mod.eqIrr >= 18 ? '오퍼튜닉 충족' : (mod.eqIrr >= 12 ? '밸류애드 충족' : (mod.eqIrr >= 7 ? '코어 앤 코어플러스 충족' : '코어 미달'))) : '—') + '</b><i>7 / 12 / 18% (사내 기준)</i></div>' +
+      '<div><span>Y1 NOI</span><b>' + (mod ? cD1(mod.noi) + '억' : '—') + '</b><i>임대수입 ' + (mod ? cD1(mod.gross) + '억' : '—') + ' · 공실 ' + cD1(inp.vacPct) + '% · 운영비 ' + cD1(inp.opexPct) + '%</i></div>' +
+      '</div>';
+    h2 += '<div class="va-scroll"><table class="va-tbl"><thead><tr><th>요구수익률 프로필</th><th class="num">목표 IRR</th><th class="num">역산 매수가</th><th>성립 여부</th></tr></thead><tbody>';
+    svs.forEach(function (x) {
+      var ok = x.s && isFinite(x.s.v);
+      var hit = ok && land > 0 && x.s.v >= land;
+      h2 += '<tr><th>' + (x.t === 7 ? '코어 앤 코어플러스' : (x.t === 12 ? '밸류애드' : '오퍼튜닉')) + '</th><td class="num">' + x.t + '%</td>' +
+        '<td class="num"><b>' + (ok ? cN(x.s.v) + '억' : '없음') + '</b></td>' +
+        '<td>' + (ok ? (hit ? '<span class="gr ok">기준가 이하 — 성립</span>' : '기준가 상회 — 미달') : esc((x.s && x.s.why) || '계산 불가')) + '</td></tr>';
+    });
+    h2 += '</tbody></table></div>';
+    h2 += '<p class="mini va-note">임대료 = NBL 시장지표 ' + esc(inp.region || '권역 미확인') + ' ' + esc(inp.temp) + (inp.rentRow ? ' ' + cD1(inp.rentRow.rent_avg) + '만원/평·월 (표본 ' + inp.rentRow.n + '건)' : '') +
+      ' · 공실 ' + (inp.vacPct != null ? cD1(inp.vacPct) + '%' : '—') + ' · Exit Cap ' + (inp.capPct != null ? cD2(inp.capPct) + '%' : '—') + ' (Rsquare 물류 DB 25.4Q)' +
+      ' · 운영비 ' + cD1(inp.opexPct) + '% · 보유 ' + inp.holdYears + '년 · 임대료 상승 ' + cD1(inp.growthPct) + '%/년 · 취득 부대 ' + cD1(inp.acqPct) + '% · 매각 부대 ' + cD1(inp.exitCostPct) + '%' +
+      ' · 연면적 ' + cN(inp.gfaPy) + '평(' + (inp.mode === '기존' ? '기보유 자산 — 기존 연면적' : '대지 × 용적률') + ') · 전용률 ' + cD1(inp.effPct) + '%</p>';
+    h2 += '<p class="mini va-note">가정에 기반한 참고치입니다. 매입가·임대료·OPEX 실사로 보정하십시오.</p>';
+    return h + h2;
+  }
+  function propAdminValHTML(it) {
+    var h = '<div class="va-admin">' +
+      '<div class="va-head">🔐 관리자 전용 — 개략설계 · 밸류에이션 <span class="mini">일반 모드(미리보기)에는 보이지 않습니다</span></div>';
+    h += nblFarCardHTML(it);
+    h += propMassAndCaseHTML(it);
+    h += '</div>';
+    return h;
+  }
+
   function openDrawer(type, id) {
     if (type === 'vestas') { vOpen(id, { pan: true }); return; }
     var kbOpen = (type === 'kb');          /* KB 물건은 레코드가 props 그대로 — 상세·수정도 props로 */
@@ -4643,6 +4777,11 @@
     }
 
     html += entitySections(type, it);
+
+    /* 🔐 개략설계(용적률 4행 카드·매스·사업수지) + 📊 밸류에이션 — 관리자 전용 (일반 모드 미리보기에서도 숨김) */
+    if ((type === 'props' || type === 'lm' || type === 'mpl') && M.isAdmin && M.isAdmin()) {
+      try { html += propAdminValHTML(it); } catch (eVA) { /* noop */ }
+    }
 
     if (type === 'tr' || type === 'buys') {
       var reqs = M.requests().filter(function (r) { return r.trId === it.id; });
@@ -4935,7 +5074,7 @@
     else if (current === 'dev') view.innerHTML = viewDev();
     else if (current === 'auction') view.innerHTML = viewAuction();
     else if (current === 'tr') view.innerHTML = viewTR();
-    else if (current === 'review') view.innerHTML = viewReview();
+    else if (current === 'review') view.innerHTML = (M.isAdmin && M.isAdmin()) ? viewReview() : '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
     else if (current === 'requests') view.innerHTML = viewRequests();
     else if (current === 'advisors') view.innerHTML = viewAdvisors();
     else view.innerHTML = viewOps();
