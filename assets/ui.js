@@ -4392,8 +4392,7 @@
       if (F.editCt === c.id) h += ctForm(ent, it, c);
     });
     if (can) h += '<details class="ctf-wrap"><summary>＋ 컨택 포인트 추가</summary>' + ctForm(ent, it, null) + '</details>';
-    htmlAssign(h, ent, it);
-    return h;
+    return htmlAssign(h, ent, it);
   }
   function htmlAssign(h, ent, it) {
     var asg = M.assignees(ent, it.id);
@@ -4405,6 +4404,7 @@
     } else {
       h += '<p class="mini">' + (asg.length ? '배정: ' + esc(asg.join(', ')) : '배정 없음 — 관리자가 배정합니다.') + '</p>';
     }
+    return h;
   }
   function demandsHTML(list, opts) {
     opts = opts || {};
@@ -5509,8 +5509,46 @@
     if (!mo || !mo.classList.contains('open')) render(true);
   });
   if (M.serverSync) M.serverSync();
-  $('#who').innerHTML = '<b>' + esc(M.me().name) + '</b> ' + esc(M.me().title || '') + ' · ' + esc(M.me().role === 'admin' ? '관리자' : '멤버');
-  $('#topTag').textContent = CFG.tagline;
+  /* ── 상단 계정 표시 · 관리자 「일반 모드 미리보기」 토글 (2026-12-22) ─────────
+     · 실제 로그인 계정이 관리자일 때만 토글 버튼을 보여 줍니다(멤버 계정에는 숨김).
+     · 미리보기 중에는 상단 배지와 버튼 색으로 구분하고, 실제 세션·토큰은 그대로 둡니다. */
+  function renderChrome() {
+    var real = (M.realMe ? M.realMe() : M.me()) || {};
+    var prev = !!(M.isPreview && M.isPreview());
+    var isAdm = real.role === 'admin';
+    var pv = $('#previewBtn');
+    if (pv) {
+      pv.style.display = isAdm ? '' : 'none';
+      pv.innerHTML = prev ? '<span class="pv-t-lg">← 관리자 복귀</span><span class="pv-t-sm">← 관리자</span>'
+        : '<span class="pv-t-lg">👁 일반 모드 미리보기</span><span class="pv-t-sm">👁 미리보기</span>';
+      pv.className = 'btn sm ' + (prev ? 'gold pv-on' : 'line');
+      pv.title = prev ? '눌러서 관리자 화면으로 돌아갑니다' : '관리자 세션은 그대로 두고 일반 멤버 화면을 미리 봅니다';
+    }
+    var bd = $('#pvBadge'); if (bd) bd.classList.toggle('hide', !prev);
+    document.documentElement.classList.toggle('pv-mode', prev);
+    var who = $('#who');
+    if (who) {
+      if (prev) {
+        var e = M.me() || {};
+        who.innerHTML = '<b>' + esc(e.name || '') + '</b> ' + esc(e.title || '') + ' · 멤버 <span class="pv-opt">미리보기</span>';
+      } else {
+        who.innerHTML = '<b>' + esc(real.name || '') + '</b> ' + esc(real.title || '') + ' · ' + esc(real.role === 'admin' ? '관리자' : '멤버');
+      }
+    }
+    var tag = $('#topTag');
+    if (tag) tag.textContent = prev ? '일반 모드 미리보기 — 실제 로그인: ' + (real.name || '관리자') + ' (관리자)' : CFG.tagline;
+  }
+  var pvBtn = $('#previewBtn');
+  if (pvBtn) pvBtn.onclick = function () {
+    if (!M.setPreview) return;
+    var toOn = !M.isPreview();
+    M.setPreview(toOn);
+    closeModal(); closeDrawer();
+    renderChrome();
+    render(true);
+    toast(toOn ? '일반 모드 미리보기 — 멤버 권한 화면입니다. 실제 세션은 관리자 그대로입니다.' : '관리자 화면으로 복귀했습니다.');
+  };
+  renderChrome();
   render();
 
   /* ── 지연 데이터 (2026-12-17) — 첫 화면을 먼저 그린 뒤, 무거운 데이터 파일은 이어서 받아 채웁니다.

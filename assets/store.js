@@ -117,17 +117,55 @@
       return { ok: false, error: '이 메일은 ' + m.name + ' 님 계정입니다. 이름을 확인해 주세요.' };
     }
     S.session = { name: m.name, title: m.title || '', email: m.email, role: m.role, at: nowIso() };
+    setPreview(false);
     log('login', '-', m.name, '접속');
     save();
     return { ok: true, member: m };
   }
   function logout() {
+    setPreview(false);
     S.session = null; save();
     /* 접속 게이트 인증 기록까지 비웁니다 — 나가면 게이트 인증 화면부터 다시 시작합니다. */
     try { localStorage.removeItem(GATE_KEY); } catch (e) { /* noop */ }
   }
-  function me() { return S.session; }
-  function isAdmin() { return !!(S.session && S.session.role === 'admin'); }
+  /* ── 관리자 「일반 모드 미리보기」 (2026-12-22) ─────────────────────
+     · 실제 로그인 세션(S.session · localStorage)과 게이트 토큰은 절대 바꾸지 않고,
+       미리보기 중에만 권한 판정(isAdmin)과 표시 주체(me)를 일반 멤버 기준으로 바꿉니다.
+     · 상태는 sessionStorage 'nbl_preview_member' 에만 둡니다 — 탭을 닫으면 사라지고,
+       새로 고침해도 실제 관리자 세션(localStorage)은 그대로라 언제든 관리자로 복귀합니다.
+     · 실제 세션이 관리자가 아니면 미리보기는 항상 꺼진 것으로 봅니다(멤버 계정에는 노출 안 됨). */
+  var PREVIEW_KEY = 'nbl_preview_member';
+  var previewFlag = false;
+  try { previewFlag = sessionStorage.getItem(PREVIEW_KEY) === '1'; } catch (e) { previewFlag = false; }
+  function realAdmin() { return !!(S.session && S.session.role === 'admin'); }
+  function isPreview() { return previewFlag && realAdmin(); }
+  function setPreview(on) {
+    previewFlag = realAdmin() && !!on;
+    try {
+      if (previewFlag) sessionStorage.setItem(PREVIEW_KEY, '1');
+      else sessionStorage.removeItem(PREVIEW_KEY);
+    } catch (e) { /* 저장소 차단 시 메모리 상태만 */ }
+    return previewFlag;
+  }
+  function previewMember() {
+    for (var i = 0; i < S.members.length; i++) if (S.members[i] && S.members[i].role !== 'admin') return S.members[i];
+    return null;
+  }
+  /* 미리보기 중 지금의 주체 — 실제로는 관리자지만 일반 멤버(첫 멤버)의 자격으로 봅니다. */
+  function eff() {
+    if (!isPreview()) return S.session;
+    var m = previewMember();
+    return m ? { name: m.name, title: m.title || '', email: m.email || '', role: 'member' } : { name: '', title: '', email: '', role: 'member' };
+  }
+  function myName() { var w = eff(); return (w && w.name) || ''; }
+  function myEmail() { var w = eff(); return (w && w.email) || ''; }
+  function realMe() { return S.session; }
+  function me() {
+    if (!isPreview()) return S.session;
+    var e = eff();
+    return { name: e.name || '일반 멤버', title: e.title || '', email: e.email || '', role: 'member', preview: true };
+  }
+  function isAdmin() { return realAdmin() && !isPreview(); }
   function members() { return S.members; }
   function addMember(email, name, title) {
     email = String(email || '').trim().toLowerCase();
@@ -147,7 +185,7 @@
 
   /* ── 활동 기록 ───────────────────────────────────────── */
   function log(kind, target, label, note) {
-    var who = S.session || { name: '시스템', email: '' };
+    var who = eff() || { name: '시스템', email: '' };
     S.activity.unshift({ id: uid('act'), ts: nowIso(), by: who.name, byEmail: who.email, kind: kind, target: target || '-', label: label || '', note: note || '' });
     if (S.activity.length > 800) S.activity.length = 800;
   }
@@ -184,7 +222,7 @@
     var k = ent + ':' + id;
     S.override[k] = S.override[k] || {};
     Object.keys(patch).forEach(function (f) { S.override[k][f] = patch[f]; });
-    S.override[k]._by = S.session.name; S.override[k]._at = today();
+    S.override[k]._by = myName(); S.override[k]._at = today();
     log('entity:update', id, String(id), Object.keys(patch).join(', ') + ' 수정');
     save();
     return { ok: true };
@@ -242,8 +280,8 @@
     var rec = obj || {};
     rec.id = rec.id || uid('loc');
     rec._local = true;
-    rec.owner = S.session.name;
-    rec.ownerEmail = S.session.email;
+    rec.owner = myName();
+    rec.ownerEmail = myEmail();
     rec.updated = today();
     rec.created = rec.created || today();
     S.records[type] = S.records[type] || [];
@@ -274,7 +312,7 @@
     var r = {
       id: uid('req'), trId: o.trId || '', title: o.title || '', body: o.body || '',
       partners: o.partners || [], due: o.due || '', status: '초안',
-      owner: S.session.name, ownerEmail: S.session.email, created: today(), updated: today(), replies: []
+      owner: myName(), ownerEmail: myEmail(), created: today(), updated: today(), replies: []
     };
     S.records.requests.unshift(r);
     log('create:request', r.id, r.title, '요청서 초안 작성(발송 안 함)');
@@ -285,7 +323,7 @@
     var r = (S.records.requests || []).filter(function (x) { return x.id === reqId; })[0];
     if (!r) return { ok: false, error: '요청을 찾지 못했습니다.' };
     reply.id = uid('rep');
-    reply.by = (S.session && S.session.name) || '';
+    reply.by = myName();
     reply.at = nowIso();
     r.replies = r.replies || [];
     r.replies.push(reply);
@@ -316,7 +354,7 @@
     var kind = /매입|매수/.test(t) ? '매입' : (/임대|공실|리스/.test(t) ? 'LM' : 'TR');
     return {
       id: uid('inb'), company: company, region: String(region).trim(), area: area, rent: rent, timeline: when,
-      kind: kind, raw: t.slice(0, 900), status: '검토 대기', created: today(), by: (S.session && S.session.name) || '',
+      kind: kind, raw: t.slice(0, 900), status: '검토 대기', created: today(), by: myName(),
       subject: (t.match(/^(?:제목|Subject)\s*[:：]\s*(.+)$/m) || [])[1] || ''
     };
   }
@@ -369,8 +407,9 @@
   function assignees(ent, id) { return (S.assign[akey(ent, id)] || []).slice(); }
   function isAssigned(ent, id) {
     if (!S.session) return false;
+    var w = eff(); if (!w) return false;
     var a = assignees(ent, id);
-    return a.indexOf(S.session.name) >= 0 || (!!S.session.email && a.indexOf(S.session.email) >= 0);
+    return (!!w.name && a.indexOf(w.name) >= 0) || (!!w.email && a.indexOf(w.email) >= 0);
   }
   function canEditEntity(ent, id) { return isAdmin() || isAssigned(ent, id); }
   function setAssignees(ent, id, names) {
@@ -387,8 +426,9 @@
     if (!c || c.deleted) return false;
     if (!S.session) return false;
     if (isAdmin()) return true;
-    if (c.ownerEmail && S.session.email && c.ownerEmail === S.session.email) return true;
-    if (c.owner && S.session.name && c.owner === S.session.name) return true;
+    var w = eff(); if (!w) return false;
+    if (c.ownerEmail && w.email && c.ownerEmail === w.email) return true;
+    if (c.owner && w.name && c.owner === w.name) return true;
     return isAssigned(c.ent, c.entId);
   }
   function contactsOf(ent, id) {
@@ -422,7 +462,7 @@
       name: rec.name || '', org: rec.org || rec.company || '', dept: rec.dept || '', title: rec.title || '',
       email: rec.email || '', phone: rec.phone || '', note: rec.note || '',
       source: rec.source || '직접 등록', asOf: rec.asOf || today(),
-      owner: S.session.name, ownerEmail: S.session.email, created: today(), updated: today()
+      owner: myName(), ownerEmail: myEmail(), created: today(), updated: today()
     };
     S.contacts.unshift(c);
     log('contact:create', id, labelCt(c), '컨택 등록');
@@ -447,7 +487,7 @@
       var c = S.contacts[i];
       if (c.id !== cid || c.deleted) continue;
       if (!contactVisible(c)) return { ok: false, error: '이 컨택을 삭제할 권한이 없습니다.' };
-      c.deleted = today(); c.deletedBy = (S.session && S.session.name) || ''; c.updated = today();
+      c.deleted = today(); c.deletedBy = myName(); c.updated = today();
       log('contact:delete', c.entId, labelCt(c), '컨택 삭제(이력 보존)');
       save();
       return { ok: true };
@@ -466,7 +506,7 @@
     var a = {
       id: uid('act2'), ent: ent, entId: id, kind: rec.kind || '미팅', date: rec.date,
       who: rec.who || '', result: rec.result || '', nextAction: rec.nextAction || '', nextDate: rec.nextDate || '',
-      by: S.session.name, byEmail: S.session.email, at: nowIso()
+      by: myName(), byEmail: myEmail(), at: nowIso()
     };
     S.acts.unshift(a);
     log('activity:' + a.kind, id, a.who || '', a.result || a.kind);
@@ -477,7 +517,7 @@
     if (!S.session) return [];
     if (!isAdmin() && !isAssigned(ent, id)) {
       /* 배정 전 본인이 남긴 기록은 남겨 둡니다(자기 기록 열람). */
-      return S.acts.filter(function (a) { return a.ent === ent && String(a.entId) === String(id) && a.byEmail === S.session.email; })
+      return S.acts.filter(function (a) { return a.ent === ent && String(a.entId) === String(id) && a.byEmail === myEmail(); })
         .sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); });
     }
     return S.acts.filter(function (a) { return a.ent === ent && String(a.entId) === String(id); })
@@ -859,7 +899,8 @@
   }
   window.NBL = {
     cfg: CFG, snap: SNAP, state: S, refresh: refresh,
-    load: load, save: save, me: me, isAdmin: isAdmin, members: members, addMember: addMember,
+    load: load, save: save, me: me, realMe: realMe, isAdmin: isAdmin, members: members, addMember: addMember,
+    isPreview: isPreview, setPreview: setPreview, previewMember: previewMember,
     login: login, logout: logout, inviteLink: inviteLink,
     all: all, kbOwnerOf: kbOwnerOf, requests: requests, inbound: inbound, repliesOf: repliesOf,
     imported: imported,

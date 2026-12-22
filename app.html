@@ -23,15 +23,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NBL</title>
-<link rel="stylesheet" href="assets/nbl.css?v=20261220b">
+<link rel="stylesheet" href="assets/nbl.css?v=20261222c">
 </head>
 <body>
 <header class="top">
   <div class="brand"><span>NBL</span></div>
   <span class="mini" style="color:#9db4cd" id="topTag"></span>
+  <span class="pvbadge hide" id="pvBadge" title="관리자 세션이지만 화면은 일반 멤버 권한으로 표시됩니다">👁 멤버 미리보기</span>
   <span class="sp"></span>
   <span class="mini" id="syncStamp" style="color:#9db4cd"></span>
   <span class="who" id="who"></span>
+  <button class="btn sm line" id="previewBtn" style="display:none" title="관리자 세션은 그대로 두고 일반 멤버 화면을 미리 봅니다">👁 일반 모드 미리보기</button>
   <button class="btn sm line" id="reloadBtn" title="데이터 파일을 캐시 무시하고 다시 받아 옵니다 (보던 화면·필터는 그대로)">새로 고침</button>
   <button class="btn sm line" id="logoutBtn" title="접속 인증을 해제하고 인증 화면으로 돌아갑니다">로그아웃</button>
 </header>
@@ -67,9 +69,9 @@
 <script src="data/nbl_market.js?v=20261222a" defer></script>
 <script src="data/nbl_advisors.js?v=20261222b" defer></script>
 <script src="assets/nbl_fixes.js?v=20261220a" defer></script>
-<script src="assets/store.js?v=20261220a" defer></script>
+<script src="assets/store.js?v=20261222c" defer></script>
 <script src="assets/boot.js?v=20261220a" defer></script>
-<script src="assets/ui.js?v=20261222b" defer></script>
+<script src="assets/ui.js?v=20261222c" defer></script>
 <script src="assets/nbl_fixes_ui.js?v=20261220a" defer></script>
 <script>
 /* 첫 화면이 12초 안에 그려지지 않으면 안내 문구를 바꿉니다(스크립트 지연·실패 시 빈 화면 방지) */
