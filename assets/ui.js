@@ -3346,6 +3346,7 @@
       '<button type="button" class="mbtn" data-mact="cluster" aria-pressed="true" title="마커 클러스터링 켜기/끄기">◍ 클러스터</button>' +
       '<button type="button" class="mbtn" data-mact="fit" title="현재 목록이 모두 보이도록 이동">전체 보기</button>' +
       '<button type="button" class="mbtn" data-mact="seoul" title="서울시청으로 이동">서울</button>' +
+      '<button type="button" class="mbtn" data-mact="3d" title="딜브릿지와 같은 3D 지도(입체 건물·레이어 색 핀)로 봅니다">🧊 3D</button>' +
       '<button type="button" class="mbtn rv-btn" data-mact="roadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>' +
       '<div class="mzoom"><button type="button" class="mbtn" data-mact="zin" aria-label="확대">＋</button>' +
       '<button type="button" class="mbtn" data-mact="zout" aria-label="축소">－</button></div>' +
@@ -5262,6 +5263,11 @@
       else if (ma === 'zout') { if (KMAP.ready) KMAP.map.setLevel(Math.min(14, KMAP.map.getLevel() + 1)); }
       else if (ma === 'cluster') kmapSetCluster(!KMAP.cluster);
       else if (ma === 'roadview') toggleMapRoadview();
+      else if (ma === '3d') {
+        if (!window.NBL_3D) { toast('3D 지도 모듈을 불러오지 못했습니다 — 새로 고침해 주세요.'); return; }
+        var items3 = (KMAP.items || []).map(function (it) { return { id: it.t + ':' + it.x.id, name: kmapName(it.x), lat: it.x.lat, lng: it.x.lng, color: it.c || kmapStatusColor(it.x.status || it.x.sub || ''), sub: [it.x.region, it.x.address || it.x.scale || it.x.area].filter(Boolean).join(' · ') }; });
+        window.NBL_3D.open(items3, function (key) { var pr = String(key).split(':'); kmapSelect(pr[0], pr.slice(1).join(':'), { pan: true }); });
+      }
       return;
     }
     if (t.hasAttribute('data-mrow')) { var mr = t.getAttribute('data-mrow').split(':'); kmapSelect(mr[0], mr.slice(1).join(':'), { pan: true }); return; }
