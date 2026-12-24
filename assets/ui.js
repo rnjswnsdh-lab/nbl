@@ -4770,6 +4770,31 @@
     return h;
   }
 
+  /* 🏭 등록 창고업체 현황 — 국가물류통합정보센터(NLIC) 물류창고업 등록현황 주소 매칭 (기준일 2026-12-25) */
+  function nlicTenantsHTML(it) {
+    var T = window.NBL_NLIC || {};
+    var rec = (T.items || {})[it.id];
+    if (!rec || !rec.t || !rec.t.length) return '';
+    function mf(v) { var n = Number(v) || 0; return n > 0 ? n.toLocaleString('ko-KR', { maximumFractionDigits: 1 }) : ''; }
+    var self = false;
+    rec.t.forEach(function (t) { if (t.rel === '소유·자가운영') self = true; });
+    var h = '<div class="sectitle">🏭 등록 창고업체 현황 <span class="mini">국가물류통합정보센터 · 기준일 ' + esc(T.meta.as_of) + '</span></div>';
+    h += '<p class="mini" style="margin:0 0 6px">' + esc(T.meta.source) + ' 물류창고업 등록현황 · 주소 ' + esc(rec.basis) + ' · 등록 ' + rec.t.length + '건 · ' +
+      (self ? '소유·자가운영 / ' : '') + '입주·임차(등록 기준, 실제 계약과 차이 가능)</p>';
+    h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>업체명</th><th>상온·저온·기타 면적(㎡)</th><th>법률</th><th>등록일</th></tr></thead><tbody>';
+    rec.t.forEach(function (t) {
+      var area = [];
+      if (+t.gen > 0) area.push('상온 ' + mf(t.gen) + '㎡');
+      if (+t.cold > 0) area.push('저온 ' + mf(t.cold) + '㎡');
+      if (+t.other > 0) area.push((/관세/.test(t.law) ? '보세 ' : '타법률 ') + mf(t.other) + '㎡');
+      if (+t.store > 0) area.push('보관장소 ' + mf(t.store) + '㎡');
+      h += '<tr><td><b>' + esc(t.name) + '</b>' + (t.rel === '소유·자가운영' ? ' <span class="tag done">소유·자가운영</span>' : '') + '</td>' +
+        '<td>' + esc(area.join(' · ') || '면적 미기재') + '</td><td>' + esc(t.law || '-') + '</td><td>' + esc(t.reg || '-') + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    return h;
+  }
+
   function openDrawer(type, id) {
     if (type === 'vestas') { vOpen(id, { pan: true }); return; }
     var kbOpen = (type === 'kb');          /* KB 물건은 레코드가 props 그대로 — 상세·수정도 props로 */
@@ -4803,6 +4828,7 @@
     row('갱신', it.updated || it.created);
     row('담당', it.owner || '미지정');
     html += '</dl>';
+    if (window.NBL_NLIC) { try { html += nlicTenantsHTML(it); } catch (eNlic) { /* noop */ } }
     if ((type === 'props' || type === 'lm') && it.zone_src) {
       html += '<p class="mini" style="margin:6px 0 0">용도지역 출처: ' + esc(it.zone_src) + (it.zone_note ? ' · ' + esc(it.zone_note) : '') + '</p>';
     }
@@ -5788,7 +5814,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20261225c';
+    var VER = '20261225d';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {
