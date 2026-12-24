@@ -238,7 +238,9 @@
     /* 기준·표본 규칙 */
     h += '<div class="mini hmk-note">임대료는 NBL 임대 리스팅 중 임대료가 적힌 건만 집계합니다(온도 미상은 전체에만 포함, 단위 불명·300평 미만 제외). ' +
       '권역×온도 표본 2건 미만은 숫자를 만들지 않고 <span class="tag warn">표본 부족</span>으로 표시합니다. ' +
-      '수도권은 권역 단위 집계라 통합 평균을 만들지 않았습니다. 참고 지표(Rsquare 물류 DB 25.4Q · 기준 2025-12-31 · 확정 원본)와 캡레이트는 <a href="#market">시장·동향</a> 탭에 있습니다.</div>';
+      '수도권은 권역 단위 집계라 통합 평균을 만들지 않았습니다. 참고 지표(Rsquare 물류 DB 25.4Q · 기준 2025-12-31 · 확정 원본)와 캡레이트는 <a href="#market">시장·동향</a> 탭에 있습니다.' +
+      (window.NBL_RTMS_DEALS && (window.NBL_RTMS_DEALS.items || []).length ? ' 국토교통부 물류 실거래(창고시설) ' + n(window.NBL_RTMS_DEALS.items.length) + '건도 같은 탭에 있습니다.' : '') +
+      '</div>';
     h += '</div></div>';
     return h;
   }
@@ -2447,6 +2449,35 @@
           '<td class="mini">' + esc(a.asof || '') + '</td><td class="mini">' + esc(a.grade || '') + '</td><td class="mini">' + esc(a.src || '') + '</td></tr>';
       });
       h += '</tbody></table></div>';
+    }
+    h += '</div></div>';
+
+    /* 3-1) 물류 실거래 — 국토교통부 공장·창고 매매 신고 중 용도 '창고시설'만 (매일 자동 반영) */
+    var RTD = window.NBL_RTMS_DEALS || { meta: {}, items: [] };
+    var rtItems = (RTD.items || []).slice().sort(function (a, b) {
+      return String(b.date || '').localeCompare(String(a.date || '')) || ((b.amount_eok || 0) - (a.amount_eok || 0));
+    });
+    h += '<div class="panel" id="rtmsPanel"><header><h2>물류 실거래 <span class="mini">국토교통부 공장·창고 매매 신고 · 용도 창고시설</span></h2><span class="sp"></span><span class="muted">기준 ' + esc((RTD.meta && RTD.meta.asOf) || '') + ' · 매일 06:10 자동 갱신</span></header><div class="body">';
+    if (!rtItems.length) {
+      h += '<p class="empty-inline">표시할 물류 실거래가 아직 없습니다.</p>';
+    } else {
+      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>신고일</th><th>소재지</th><th>건물명</th><th>건물면적</th><th>대지면적</th><th>거래금액</th><th>평당</th><th>거래유형</th><th>등급</th></tr></thead><tbody>';
+      rtItems.forEach(function (r) {
+        h += '<tr><td class="mini">' + esc(r.date || '') + '</td>' +
+          '<td class="c-name">' + esc(r.sgg || '') + (r.zone ? '<span class="sub">' + esc(r.zone) + '</span>' : '') + '</td>' +
+          '<td>' + (r.name ? esc(r.name) : '<span class="mini">물건명 미확인 (지번 ' + esc(r.jibun || '') + ')</span>') + '</td>' +
+          '<td>' + n(Math.round(r.area_sqm || 0)) + '㎡<span class="mini"> ' + n(Math.round(r.area_py || 0)) + '평</span></td>' +
+          '<td>' + (r.land_sqm ? n(Math.round(r.land_sqm)) + '㎡' : '<span class="mini">—</span>') + '</td>' +
+          '<td><b>' + (r.amount_eok != null ? cD1(r.amount_eok) : '—') + '억원</b></td>' +
+          '<td>' + (r.ppp_man != null ? n(Math.round(r.ppp_man)) + '<span class="mini">만원/평</span>' : '—') + '</td>' +
+          '<td class="mini">' + esc(r.deal_type || '') + '</td>' +
+          '<td class="mini">' + esc(r.grade || '') + (r.name ? ' · ' + esc(r.matchGrade || '') : ' · 지번 마스킹') + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+      h += '<div class="mini" style="line-height:1.8;border-top:1px solid var(--line)">' + esc((RTD.meta && RTD.meta.rule) || '') +
+        '<br>출처: ' + esc((RTD.meta && RTD.meta.source) || '') +
+        ((RTD.meta && RTD.meta.sourceUrl) ? ' (<a href="' + esc(RTD.meta.sourceUrl) + '" target="_blank" rel="noopener noreferrer">실거래가 공개시스템 ↗</a>)' : '') +
+        ' · 기준 ' + esc((RTD.meta && RTD.meta.asOf) || '') + '</div>';
     }
     h += '</div></div>';
 
@@ -5615,7 +5646,7 @@
   });
 
   /* ── 새로 고침 — 데이터 파일을 캐시 무시하고 다시 받아 화면만 다시 그립니다 ── */
-  var DATA_FILES = ['data/nbl_data.js', 'data/nbl_vestas.js', 'data/nbl_articles.js', 'data/nbl_market.js', 'data/nbl_review.js', 'data/nbl_advisors.js'];
+  var DATA_FILES = ['data/nbl_data.js', 'data/nbl_vestas.js', 'data/nbl_articles.js', 'data/nbl_market.js', 'data/nbl_rtms_deals.js', 'data/nbl_review.js', 'data/nbl_advisors.js'];
   var RELOAD = { busy: false };
   function syncStamp() {
     var a = (ARTS && ARTS.meta && ARTS.meta.updated_at) || '';
@@ -5757,7 +5788,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20261225a';
+    var VER = '20261225c';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {

@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, 'data')
 KST = datetime.timezone(datetime.timedelta(hours=9))
 
-DATA_FILES = ['data/nbl_market.js', 'data/nbl_market_history.js', 'data/nbl_articles.js']
+DATA_FILES = ['data/nbl_market.js', 'data/nbl_market_history.js', 'data/nbl_articles.js', 'data/nbl_rtms_deals.js']
 FORBIDDEN = re.compile('|'.join(['\ub51c\ube0c\ub9bf\uc9c0', 'deal' + 'bridge', 'OA' + 'AB', 'Acl' + r'\.gs']), re.I)
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 PHONE = re.compile(r'01[016789][-. ]?[0-9]{3,4}[-. ]?[0-9]{4}')

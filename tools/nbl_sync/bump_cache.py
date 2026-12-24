@@ -2,11 +2,12 @@
 # -*- coding: utf-8 -*-
 """NBL 캐시 버스터 갱신 (GitHub Actions 일일 수집용)
 
-  python3 tools/nbl_sync/bump_cache.py [--market] [--articles] [--dry-run]
+  python3 tools/nbl_sync/bump_cache.py [--market] [--articles] [--rtms] [--dry-run]
 
   --market    data/nbl_market.js 가 바뀌었을 때 → app.html 의 data/nbl_market.js?v=YYYYMMDDx
   --articles  data/nbl_articles.js 가 바뀌었을 때 → assets/ui.js 의 var VER = 'YYYYMMDDx'
               와 app.html 의 assets/ui.js?v=YYYYMMDDx (지연 로드 캐시 버스터)
+  --rtms      data/nbl_rtms_deals.js 가 바뀌었을 때 → app.html 의 data/nbl_rtms_deals.js?v=YYYYMMDDx
 
 버전은 오늘(KST) 날짜 + a,b,c… 이다. 지금 저장소에 있는 버전이 이미 오늘 날짜면 다음 문자로 올린다.
 (기존 mbl 저장소용 bump_cache.py 와 같은 규칙 — 파일 전체의 v= 를 한꺼번에 바꾸지 않고
@@ -35,8 +36,9 @@ def main():
     dry = '--dry-run' in sys.argv
     market = '--market' in sys.argv
     articles = '--articles' in sys.argv
-    if not market and not articles:
-        market = articles = True
+    rtms = '--rtms' in sys.argv
+    if not market and not articles and not rtms:
+        market = articles = rtms = True
 
     app_path = os.path.join(ROOT, 'app.html')
     idx_path = os.path.join(ROOT, 'index.html')
@@ -52,6 +54,12 @@ def main():
     if market:
         app2, n = re.subn(r'(data/nbl_market\.js\?v=)\d{8}[a-z]', r'\g<1>' + new, app)
         print('app.html data/nbl_market.js → %s (%d곳)' % (new, n))
+        app = app2
+    if rtms:
+        app2, n = re.subn(r'(data/nbl_rtms_deals\.js\?v=)\d{8}[a-z]', r'\g<1>' + new, app)
+        if n == 0:
+            raise SystemExit('app.html 에서 data/nbl_rtms_deals.js?v= 를 찾지 못했습니다 — 캐시 버스터를 갱신하지 못함')
+        print('app.html data/nbl_rtms_deals.js → %s (%d곳)' % (new, n))
         app = app2
     if articles:
         app2, n = re.subn(r'(assets/ui\.js\?v=)\d{8}[a-z]', r'\g<1>' + new, app)
