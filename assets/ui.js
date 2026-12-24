@@ -737,7 +737,10 @@
      아예 내보내지 않습니다 — 레이어·탭·전용 칩·범례·목록·검색·3D 전체 목록 모두(2026-12-23).
      관리자 모드에서는 지금과 같습니다. */
   function vestasAllowed() { return !!(M && M.isAdmin && M.isAdmin()); }
-  function kLayers() { return KLAYER.filter(function (L) { return vestasAllowed() || L.k !== 'vestas'; }); }
+  /* 2026-12-25 지시 — KB자산운용 소개 물건(KB 물건)도 일반 모드(M.isAdmin() === false — 멤버 세션·관리자 미리보기)에서는
+     지도 레이어·범례·목록·검색·상세까지 전부 숨깁니다(베스타스와 같은 방식). 관리자 모드에서는 그대로입니다. */
+  function kbAllowed() { return !!(M && M.isAdmin && M.isAdmin()); }
+  function kLayers() { return KLAYER.filter(function (L) { return (vestasAllowed() || L.k !== 'vestas') && (kbAllowed() || L.k !== 'kb'); }); }
   function vestasGeneralOff() {
     if (vestasAllowed()) return;
     if (MAP_LAYERS.vestas) MAP_LAYERS.vestas = false;
@@ -760,9 +763,18 @@
     F.vmode = ''; F.varea = false; F.vstage = 0; vApplyFilter();
     if (String(KMAP.selected || '').indexOf('vestas:') === 0) KMAP.selected = '';
   }
+  /* KB 물건 일반 모드 끄기 — 레이어·솔로·선택을 비웁니다(2026-12-25). */
+  function kbGeneralOff() {
+    if (kbAllowed()) return;
+    if (SOLO.on && SOLO.key === 'kb') { SOLO.on = false; SOLO.key = ''; SOLO.prev = null; }
+    if (MAP_LAYERS.kb) MAP_LAYERS.kb = false;
+    if (String(KMAP.selected || '').indexOf('kb:') === 0) KMAP.selected = '';
+  }
   /* 솔로(이것만 보기) — 끄기 전 상태를 기억해 두었다가 되돌립니다. */
   var SOLO = { on: false, key: '', prev: null };
   function soloLayer(k) {
+    if (k === 'vestas' && !vestasAllowed()) return;
+    if (k === 'kb' && !kbAllowed()) return;
     if (SOLO.on && SOLO.key === k) {
       if (SOLO.prev) { for (var p in MAP_LAYERS) MAP_LAYERS[p] = !!SOLO.prev[p]; }
       SOLO.on = false; SOLO.key = ''; SOLO.prev = null;
@@ -1028,7 +1040,7 @@
     var pts = [];
     function on(k, x) { return !!MAP_LAYERS[k] || mapExtraOn(k, x); }
     M.all('vestas').forEach(function (x) { if (on('vestas', x) && x.lat && x.lng) pts.push({ t: 'vestas', c: vColor(x), x: x, big: vFull(x) }); });
-    M.all('kb').forEach(function (x) { if ((on('kb', x) || mapExtraOn('props', x)) && x.lat && x.lng) pts.push({ t: 'kb', c: '#10b981', x: x }); });
+    if (kbAllowed()) M.all('kb').forEach(function (x) { if ((on('kb', x) || mapExtraOn('props', x)) && x.lat && x.lng) pts.push({ t: 'kb', c: '#10b981', x: x }); });
     M.all('props').forEach(function (x) { if (on('props', x) && x.lat && x.lng && !isKBItem(x)) pts.push({ t: 'props', c: '#2f6fed', x: x }); });
     M.all('dev').forEach(function (x) { if (on('dev', x) && x.lat && x.lng) pts.push({ t: 'dev', c: '#8b5cf6', x: x }); });
     M.all('mpl').forEach(function (x) { if (on('mpl', x) && x.lat && x.lng) pts.push({ t: 'mpl', c: '#65a30d', x: x }); });
@@ -1231,7 +1243,7 @@
     if (sub) {
       var counts = kmapCounts(), total = 0, KL = kLayers();
       KL.forEach(function (L) { if (MAP_LAYERS[L.k]) total += counts[L.k]; });
-      if (SOLO.on && KLAYER_OF[SOLO.key] && (vestasAllowed() || SOLO.key !== 'vestas')) {
+      if (SOLO.on && KLAYER_OF[SOLO.key] && (vestasAllowed() || SOLO.key !== 'vestas') && (kbAllowed() || SOLO.key !== 'kb')) {
         sub.textContent = KLAYER_OF[SOLO.key].n + ' ' + n(counts[SOLO.key] || 0) + '건만 표시 (다른 레이어 ' + n(KL.reduce(function (a, L) { return a + (L.k === SOLO.key ? 0 : counts[L.k]); }, 0)) + '건 꺼짐)';
       } else {
         sub.textContent = items.length < total ? '전체 ' + n(total) + '건 중 ' + n(items.length) + '건' : '지도 표시 · 중첩은 숫자';
@@ -4770,7 +4782,7 @@
     return h;
   }
 
-  /* 🏭 등록 창고업체 현황 — 물류창고 등록현황 주소 매칭 (기준일 2026-12-25, 출처 표기 제거·사용면적 비중 추가) */
+  /* 🏭 입주업체 현황 — 물류창고 등록현황 주소 매칭 (기준일 2026-12-25, 출처 표기 제거·사용면적 비중 추가) */
   function nlicTenantsHTML(it) {
     var T = window.NBL_NLIC || {};
     var rec = (T.items || {})[it.id];
@@ -4787,7 +4799,7 @@
     }
     var self = false;
     rec.t.forEach(function (t) { if (t.rel === '소유·자가운영') self = true; });
-    var h = '<div class="sectitle">🏭 등록 창고업체 현황 <span class="mini">기준일 ' + esc(T.meta.as_of) + '</span></div>';
+    var h = '<div class="sectitle">🏭 입주업체 현황 <span class="mini">기준일 ' + esc(T.meta.as_of) + '</span></div>';
 
     /* 사용면적 비중 — 연면적 대비 등록면적 합계 · 업체별 누적 막대 (2026-12-25) */
     var regM2 = 0, byCo = {};
@@ -4839,6 +4851,7 @@
 
   function openDrawer(type, id) {
     if (type === 'vestas') { vOpen(id, { pan: true }); return; }
+    if (type === 'kb' && !kbAllowed()) { toast('건을 찾지 못했습니다.'); return; }
     var kbOpen = (type === 'kb');          /* KB 물건은 레코드가 props 그대로 — 상세·수정도 props로 */
     if (kbOpen) type = 'props';
     var it = findItem(type, id);
@@ -5160,6 +5173,7 @@
     }
     current = NAV.filter(function (t) { return t.id === h; })[0] ? h : 'home';
     vestasGeneralOff();
+    kbGeneralOff();
     /* 베스타스 레이어는 지도 기본값 off — 다른 탭으로 나가거나 지도를 새로 열면 다시 끕니다(2026-12-16). */
     if (current !== 'map' || (hchanged && !F.mapOpen)) vestasMapReset();
     renderTabs(current);
@@ -5521,6 +5535,7 @@
     if (t.hasAttribute('data-mlayer')) {
       var ml = t.getAttribute('data-mlayer');
       if (ml === 'vestas' && !vestasAllowed()) return;
+      if (ml === 'kb' && !kbAllowed()) return;
       if (ml === 'sites') { var on = !(MAP_LAYERS.dev || MAP_LAYERS.mpl); MAP_LAYERS.dev = on; MAP_LAYERS.mpl = on; }
       else MAP_LAYERS[ml] = !MAP_LAYERS[ml];
       if (!MAP_LAYERS.vestas) { VSEL = ''; VEX = null; }
@@ -5597,7 +5612,7 @@
     if (t.hasAttribute('data-auctab')) { var at = t.getAttribute('data-auctab'); F.aucTab = (at && F.aucTab !== at) ? at : ''; render(true); return; }
     if (t.hasAttribute('data-vtf')) { F.vtarget = vestasAllowed() && t.getAttribute('data-vtf') === '1'; F.stage = ''; F.region = ''; render(true); return; }
     if (t.hasAttribute('data-layer')) {
-      var k = t.getAttribute('data-layer'); MAP_LAYERS[k] = !MAP_LAYERS[k];
+      var k = t.getAttribute('data-layer'); if ((k === 'kb' && !kbAllowed()) || (k === 'vestas' && !vestasAllowed())) return; MAP_LAYERS[k] = !MAP_LAYERS[k];
       if (k === 'vestas' && !MAP_LAYERS.vestas) { VSEL = ''; VEX = null; }
       if (current === 'map') { kmapUpdate(); } else { render(true); }
       return;

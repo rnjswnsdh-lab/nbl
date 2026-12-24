@@ -246,6 +246,10 @@
     /* 매도 주체만 KB인 건(신탁재산 정리 건)도 'KB 물건'으로 봅니다. */
     return /KB자산운용|KB부동산신탁|KB물류펀드/.test(String((x && x.notes) || ''));
   }
+  /* 2026-12-25 지시 — KB자산운용 소개 물건(KB 물건)은 일반 모드에서 보이지 않습니다.
+     관리자 모드(isAdmin() === true이고 미리보기 OFF)에서만 그대로 보입니다.
+     목록·검색·건수·지도·CSV·상세가 모두 all('props') 를 거치므로 여기 한 곳에서 빼면 누락이 없습니다. */
+  function kbAllowed() { return isAdmin(); }
   function all(type) {
     if (type === 'kb') return all('props').filter(kbOwnerOf);
     var base = [], imp = [];
@@ -268,7 +272,9 @@
     }), 'vestas');
     if (type === 'tr' || type === 'buys' || type === 'props' || type === 'mpl') imp = imported(type);
     var mine = (S.records[type] || []).map(function (x) { var y = {}; for (var k in x) y[k] = x[k]; y._type = type; y._local = true; return y; });
-    return mine.concat(imp, base);
+    var out = mine.concat(imp, base);
+    if (type === 'props' && !kbAllowed()) out = out.filter(function (x) { return !kbOwnerOf(x); });
+    return out;
   }
   function requests() { return S.records.requests || []; }
   function inbound() { return S.records.inbound || []; }
