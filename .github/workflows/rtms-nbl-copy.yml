@@ -1,0 +1,75 @@
+name: 📡 국토부 물류 실거래 자동 반영 (창고·물류센터)
+
+# Jk-asset--map 이 05:00 KST 에 갱신·푸시하는 공개 파일 data/rtms_deals_YYYY.json (국토교통부 실거래 신고분)에서
+# **물류(용도 창고시설) 거래만** 골라 NBL 의 data/nbl_rtms_deals.js 로 쓴다 (tools/nbl_sync/rtms_nbl_sync.py).
+#   06:10 KST = 21:10 UTC (전날) — RTMS 수집·매칭(05:00 KST 시작, 약 20~40분)이 끝난 뒤
+#   07:20 KST = 22:20 UTC (전날) — 06:10 회차에 RTMS 가 아직 안 끝났을 때를 위한 백업(같은 내용이면 커밋 없음)
+on:
+  schedule:
+    - cron: '10 21 * * *'
+    - cron: '20 22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rtms-nbl-copy
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 체크아웃 (main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 물류 실거래 추출 → data/nbl_rtms_deals.js
+        id: sync
+        env:
+          COMMIT_MSG_FILE: ${{ runner.temp }}/commit_msg.txt
+        run: python3 tools/nbl_sync/rtms_nbl_sync.py
+
+      - name: 캐시 버스터 갱신 (data/nbl_rtms_deals.js)
+        if: steps.sync.outputs.changed == '1'
+        run: python3 tools/nbl_sync/bump_cache.py --rtms
+
+      - name: 커밋·푸시 (파일 지정 add만 · git add -A 금지)
+        if: steps.sync.outputs.changed == '1'
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/nbl_rtms_deals.js app.html
+          echo "--- staged:"; git diff --cached --name-only
+          if git diff --cached --quiet; then
+            echo "커밋할 변경 없음"; exit 0
+          fi
+          git commit -F "${{ runner.temp }}/commit_msg.txt"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "pushed: $(git rev-parse --short HEAD)"
+
+      - name: 라이브 확인 (HTTP 200 · asOf 일치)
+        run: |
+          set -euo pipefail
+          ASOF='${{ steps.sync.outputs.asof }}'
+          for i in $(seq 1 18); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://rnjswnsdh-lab.github.io/nbl/data/nbl_rtms_deals.js")
+            live=$(curl -s "https://rnjswnsdh-lab.github.io/nbl/data/nbl_rtms_deals.js" | head -c 3000 | grep -o '"asOf":"[0-9-]*"' | head -1 || true)
+            echo "try $i: data/nbl_rtms_deals.js=$code $live"
+            if [ "$code" = "200" ] && echo "$live" | grep -q "$ASOF"; then
+              echo "OK: live asOf $ASOF"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::라이브 확인 미완 — Pages 반영이 늦어지거나 원본 asOf 가 아직 안 올라갔음 (위 마지막 응답 참고)"
