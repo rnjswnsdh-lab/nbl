@@ -13,6 +13,8 @@ NBL 물류 아티클 수집 — append only
   · 중복 판단: 원문 URL, 없으면 (매체 + 제목) 조합.
   · 저장 항목은 제목·매체·발행일·요약(2줄)·원문 링크·태그뿐 — 기사 전문은 저장하지 않는다(저작권).
   · 요약은 RSS에 실린 설명문이 있을 때만 채우고, 없으면 빈 문자열로 둔다(요약을 만들지 않는다).
+  · NBL은 물류만 — 물류 단서가 없는 순수 데이터센터·AIDC·GPU 기사는 넣지 않는다
+    (is_non_logistics_dc · 2026-12-25 준오님 지시. 물류센터·공장의 DC 전환·리모델링 기사는 유지).
 
 정기 갱신: 하루 1~2회 실행하면 된다(예: 06:15 일일 점검 뒤). 스케줄은 메인이 건다.
 """
@@ -35,6 +37,18 @@ QUERIES = [
 ]
 
 MUST = re.compile(r'물류센터|물류단지|물류창고|창고|풀필먼트|물류시설|배후단지')
+# ── NBL은 물류만 — 순수 데이터센터(비물류) 기사 제외 (준오님 지시 2026-12-25) ──────────────
+#   데이터센터·AIDC·GPU·하이퍼스케일 기사라도 '물류센터·공장 → 데이터센터 전환·리모델링'처럼
+#   물류가 맥락에 있는 기사(예: 옛 물류센터를 엣지 DC로 리모델링, 물류센터 공실률·아침 브리핑)는
+#   물류 보도로 보고 남깁니다. 물류 단서가 전혀 없는 순수 DC 기사만 거부합니다.
+DC_WORD = re.compile(r'데이터센터|데이터 센터|AIDC|IDC\b|하이퍼스케일|GPU|코로케이션|엣지 ?DC|AI ?DC', re.I)
+LOGI_CTX = re.compile(r'물류|창고|풀필먼트|터미널|화물|로지스|배후단지|상온|저온|냉동|냉장|공장|제조|배송|택배')
+
+def is_non_logistics_dc(title, summary=''):
+    """물류 단서가 없는 순수 데이터센터·AIDC 기사인가 — 맞으면 NBL에 넣지 않는다."""
+    text = (title or '') + ' ' + (summary or '')
+    return bool(DC_WORD.search(text)) and not LOGI_CTX.search(text)
+
 TOPIC = {
     '매각·매입': re.compile(r'매각|매입|인수|거래|엑시트|클로징|통매각|입찰|우협|우선협상|매물|공매|경매|매도|팔리|처분'),
     '임대차': re.compile(r'임대료|임차|임대차|책임임차|공실|렌트프리|전대'),
@@ -47,7 +61,8 @@ HEAD = ('/* NBL 물류 아티클 — append only. pull_articles.py 가 추가하
         '     id, title, publisher, published_at(YYYY-MM-DD), collected_at(YYYY-MM-DD HH:MM),\n'
         '     summary(2줄 이내, RSS 설명이 있을 때만), url(원문 링크), publisher_url, tags[], source_query\n'
         '   } — 기사 전문은 저장하지 않습니다(제목·매체·날짜·요약·링크만).\n'
-        '   화면은 최신순 목록 + 월별 아카이브로 보여줍니다. */\n')
+        '   화면은 물류 아티클을 테마별로 묶고 월별 아카이브로 보여줍니다. (2026-12-25: 순수 데이터센터·AIDC 기사 제외)\n'
+        '   ※ NBL은 물류만 다룹니다 — 순수 데이터센터 기사는 넣지 않습니다. */\n')
 
 
 def clean(t):
@@ -152,6 +167,8 @@ def main():
             }
             if key(it) in have or (it['publisher'], it['title']) in have_title:
                 continue
+            if is_non_logistics_dc(it['title'], it.get('summary', '')):
+                continue   # 순수 데이터센터(비물류) 기사 제외 — 2026-12-25
             it['id'] = 'art-' + re.sub(r'[^0-9]', '', it['published_at']) + '-' + str(len(items) + 1)
             items.append(it)
             have.add(key(it)); have_title.add((it['publisher'], it['title']))
@@ -163,6 +180,8 @@ def main():
             title = raw['title']
             if not title or not MUST.search(title):
                 continue
+            if is_non_logistics_dc(title, raw.get('summary', '')):
+                continue   # 순수 데이터센터(비물류) 기사 제외 — 2026-12-25
             if len(title) < 8:
                 continue
             pub_day = pubdate(raw['published_raw'])

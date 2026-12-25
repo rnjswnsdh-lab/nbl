@@ -10,7 +10,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var view = $('#view');
   var F = { q: '', region: '', pzone: '', sector: '', stage: '', temp: '', mine: false, sort: 'updated', tab: '', vmode: '', zlayer: false, varea: false,
-    lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mkregion: '', rv: '', hmkopen: true,
+    lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mktheme: '', mkregion: '', rv: '', hmkopen: true,
     vstage: 0, mapOpen: null, mapReturn: null, nocoord: '', ship: null, mapfold: null,
     vtarget: false, mplg: '',
     dcTgt: {}, dcLand: {}, msOv: {}, trPick: {}, trMatch: '', aucTab: '' };
@@ -2301,6 +2301,34 @@
   var ARTS = window.NBL_ARTICLES || { meta: {}, items: [] };
   var ADV = window.NBL_ADVISORS || { meta: {}, deals: [] };
   var ART_INIT = 20, ART_STEP = 30;   /* 오늘 아티클 — 첫 20건, 더 보기 +30건 (사내 표준과 같은 규칙) */
+  /* ── 아티클 테마 묶음 (2026-12-25 개편) — 태그 분포 기준 5개 핵심 테마.
+     모든 물류 기사는 주 테마 1곳에만 귀속합니다(합계 = 전체 아티클 수). 위에 있는 테마가 우선입니다. ── */
+  var ART_THEMES = [
+    { k: 'deal', n: '매각·매입', sub: '투자·거래', tags: ['매각·매입', '매각', '매입', '공시'] },
+    { k: 'dev', n: '개발·인허가', sub: '공급·전환', tags: ['개발·인허가', '개발·착공', '인허가', '물류센터 전환'] },
+    { k: 'lease', n: '임대차·공실', sub: '임대료·공실률', tags: ['임대차', '임대료', '공실률', '책임임차'] },
+    { k: 'invest', n: '운용·투자', sub: '리츠·펀드·자금', tags: ['운용·투자', '리츠', 'PF', '출자', '엑시트', '포트폴리오'] },
+    { k: 'market', n: '시장동향·정책', sub: '전망·브리핑·규제', tags: ['시장동향', '전망', '동향', '정책·규제'] }
+  ];
+  function artThemeDef(k) { for (var i = 0; i < ART_THEMES.length; i++) if (ART_THEMES[i].k === k) return ART_THEMES[i]; return null; }
+  function artTags(a) {
+    var t = a && a.tags;
+    if (Array.isArray(t)) return t.map(function (x) { return String(x).trim(); }).filter(Boolean);
+    return String(t || a.tags_text || '').replace(/[\[\]'\"]/g, ' ').split(/[,\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  function artThemeOf(a) {
+    var tags = artTags(a);
+    for (var i = 0; i < ART_THEMES.length; i++) {
+      for (var j = 0; j < tags.length; j++) if (ART_THEMES[i].tags.indexOf(tags[j]) >= 0) return ART_THEMES[i].k;
+    }
+    /* 태그가 모르는 값만 있으면 제목 키워드로 (지어내지 않고 기본 테마로 모읍니다) */
+    var ti = String((a && a.title) || '');
+    if (/매각|매입|인수|엑시트|우협|입찰|클로징|처분/.test(ti)) return 'deal';
+    if (/개발|인허가|착공|준공|허가|부지|전환/.test(ti)) return 'dev';
+    if (/임대|공실|임차/.test(ti)) return 'lease';
+    if (/리츠|펀드|투자|운용|자금|대출|PF/.test(ti)) return 'invest';
+    return 'market';
+  }
   function artSorted() {
     /* 최신 발행일 먼저 — 같은 날짜면 수집시각 늦은 것, 그다음은 원래 순서(새 기사가 앞).
        본문 확보 여부(body_state)는 정렬에 쓰지 않습니다. 목록·홈 아티클 모두 이 순서입니다. */
@@ -2321,9 +2349,11 @@
   }
   function artItemHTML(a, idx) {
     var ps = artBodyParas(a), pub = String(a.source || a.publisher || '').trim();
+    var th = artThemeDef(artThemeOf(a));
     return '<button type="button" class="art-item" data-art="' + idx + '" title="' + esc(a.title || '') + '">' +
       '<span class="ai-meta"><span class="ai-date">' + esc(a.date || a.published_at || '') + '</span>' +
-      (pub ? '<span class="ai-pub">' + esc(pub) + '</span>' : '') + '</span>' +
+      (pub ? '<span class="ai-pub">' + esc(pub) + '</span>' : '') +
+      (th ? '<span class="ai-theme">' + esc(th.n) + '</span>' : '') + '</span>' +
       '<span class="ai-title">' + esc(a.title || '(제목 없음)') +
       (ps.length ? '<span class="ai-body" title="발췌 ' + ps.length + '문단">본문 ' + ps.length + '문단</span>' : '') + '</span>' +
       ((a.updates || []).length ? '<span class="ai-body" title="갱신 주석 ' + (a.updates || []).length + '건">갱신 ' + (a.updates || []).length + '</span>' : '') +
@@ -2335,6 +2365,34 @@
     var h = '<div class="artlist" id="artList">' + list.slice(0, shown).map(function (r) { return artItemHTML(r.a, r.i); }).join('') + '</div>';
     h += '<div class="artfoot"><span class="mini">' + n(total) + '건 · 최신순' + (rest > 0 ? ' · ' + n(shown) + '건 표시' : '') + '</span>';
     if (rest > 0) h += '<button type="button" class="mini-btn" data-artmore="1">더 보기 (+' + n(Math.min(ART_STEP, rest)) + '건)</button>';
+    return h + '</div>';
+  }
+  /* 테마별 요약 — 건수·최신 날짜·최근 헤드라인 2줄. rows 는 최신순(artSorted 순서)으로 들어옵니다. */
+  function artThemeStats(rows) {
+    var st = {};
+    ART_THEMES.forEach(function (T) { st[T.k] = { k: T.k, n: T.n, sub: T.sub, cnt: 0, latest: '', tops: [] }; });
+    rows.forEach(function (r) {
+      var s = st[r.th];
+      if (!s) return;
+      s.cnt++;
+      var d = String(r.a.published_at || r.a.date || '');
+      if (d > s.latest) s.latest = d;
+      if (s.tops.length < 2) s.tops.push(r.a);
+    });
+    return st;
+  }
+  function artThemeCardsHTML(st) {
+    var h = '<div class="artthemes" id="artThemes">';
+    ART_THEMES.forEach(function (T) {
+      var s = st[T.k], on = F.mktheme === T.k;
+      h += '<button type="button" class="arttheme' + (on ? ' on' : '') + '" data-mktheme="' + T.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="at-top"><span class="at-nm">' + esc(T.n) + '</span><span class="at-ct">' + n(s.cnt) + '건</span></span>' +
+        '<span class="at-sub">' + esc(T.sub) + (s.latest ? ' · 최신 ' + esc(s.latest) : '') + '</span>' +
+        '<span class="at-news">' + (s.tops.length ? s.tops.map(function (a) {
+          return '<span class="at-li"><b>' + esc(String(a.published_at || a.date || '').slice(5)) + '</b>' + esc(String(a.title || '').slice(0, 60)) + '</span>';
+        }).join('') : '<span class="at-li">해당 기사 없음</span>') + '</span>' +
+        '</button>';
+    });
     return h + '</div>';
   }
   function artSummaryOK(a) {
@@ -2493,15 +2551,25 @@
     }
     h += '</div></div>';
 
-    /* 4) 아티클 — 최신순 + 월별 아카이브. 누르면 화면 안 팝업, 외부 이동은 팝업의 '원문 보기 ↗'만. */
+    /* 4) 아티클 — 물류만, 테마별 묶음 + 월별 아카이브(2026-12-25 개편).
+       · 상단: 테마별 요약 카드/칩(건수·최신 날짜·최근 헤드라인 1~2줄) + 테마·월별 필터
+       · 테마를 누르면 그 안의 물류 기사 목록이 펼쳐지고, 기사는 화면 안 팝업(원문 링크·갱신 주석)으로 엽니다. */
     var months = (ARTS.meta && ARTS.meta.months) || [];
-    var artAll1 = artSorted().map(function (a, i) { return { a: a, i: i }; });
-    var items = artAll1.filter(function (r) { return !F.mkmonth || (r.a.published_at || '').slice(0, 7) === F.mkmonth; });
-    h += '<div class="panel" id="artPanel"><header><h2>아티클</h2><span class="sp"></span><span class="muted">누적 ' + n((ARTS.items || []).length) + '건 · ' + esc((ARTS.meta && ARTS.meta.updated_at) || '') + ' 수집</span></header><div class="body">';
-    h += '<div class="tools" style="margin-bottom:10px"><button class="chip ' + (!F.mkmonth ? 'on' : '') + '" data-mkmonth="">전체</button>' +
+    var artAll1 = artSorted().map(function (a, i) { return { a: a, i: i, th: artThemeOf(a) }; });
+    var monthRows = artAll1.filter(function (r) { return !F.mkmonth || (r.a.published_at || '').slice(0, 7) === F.mkmonth; });
+    var tstat = artThemeStats(monthRows);
+    var items = monthRows.filter(function (r) { return !F.mktheme || r.th === F.mktheme; });
+    var tdef = artThemeDef(F.mktheme);
+    h += '<div class="panel" id="artPanel"><header><h2>아티클 <span class="mini">물류 보도 · 테마별 묶음</span></h2><span class="sp"></span><span class="muted">누적 ' + n((ARTS.items || []).length) + '건 · ' + esc((ARTS.meta && ARTS.meta.updated_at) || '') + ' 수집</span></header><div class="body">';
+    h += artThemeCardsHTML(tstat);
+    h += '<div class="tools art-filters" style="margin-bottom:8px"><span class="art-flabel">테마</span>' +
+      '<button class="chip ' + (!F.mktheme ? 'on' : '') + '" data-mktheme="">전체 ' + n(monthRows.length) + '</button>' +
+      ART_THEMES.map(function (T) { return '<button class="chip ' + (F.mktheme === T.k ? 'on' : '') + '" data-mktheme="' + T.k + '">' + esc(T.n) + ' ' + n(tstat[T.k].cnt) + '</button>'; }).join('') + '</div>';
+    h += '<div class="tools art-filters" style="margin-bottom:10px"><span class="art-flabel">월별</span><button class="chip ' + (!F.mkmonth ? 'on' : '') + '" data-mkmonth="">전체</button>' +
       months.map(function (m) { return '<button class="chip ' + (F.mkmonth === m ? 'on' : '') + '" data-mkmonth="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div>';
+    h += '<div class="art-scope mini">' + (tdef ? '<b>' + esc(tdef.n) + '</b> · ' + esc(tdef.sub) : '전체 테마') + ' — ' + n(items.length) + '건' + (F.mkmonth ? ' · ' + esc(F.mkmonth) : '') + '</div>';
     if (!items.length) {
-      h += '<p class="empty-inline">해당 월 수집분이 없습니다. 수집은 append 방식이라 과거 기사도 계속 남습니다.</p>';
+      h += '<p class="empty-inline">해당 조건의 수집분이 없습니다. 수집은 append 방식이라 과거 기사도 계속 남습니다.</p>';
     } else {
       h += artListHTML(items);
     }
@@ -5381,7 +5449,7 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-auctab],[data-vtf],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-3dopen],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist]')
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-auctab],[data-vtf],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-3dopen],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-mktheme],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist]')
     if (!t) return;
     if (t.hasAttribute('data-go')) { location.hash = t.getAttribute('data-go'); return; }
     if (t.hasAttribute('data-shipdetail')) { F.editCt = ''; openShipperDetail(t.getAttribute('data-shipdetail')); return; }
@@ -5452,6 +5520,12 @@
     if (t.hasAttribute('data-art')) { openArticle(+t.getAttribute('data-art')); return; }
     if (t.hasAttribute('data-artmore')) { F.artShown = artShownCount(artSorted().length) + ART_STEP; render(true); return; }
     if (t.hasAttribute('data-artlist')) { closeModal(); var al1 = document.getElementById('artList') || document.getElementById('artPanel'); if (al1 && al1.scrollIntoView) { try { al1.scrollIntoView({ block: 'start' }); } catch (e1) {} } return; }
+    if (t.hasAttribute('data-mktheme')) {
+      var thk = t.getAttribute('data-mktheme');
+      F.mktheme = (thk && F.mktheme === thk) ? '' : thk;
+      F.artShown = ART_INIT;
+      render(true); return;
+    }
     if (t.hasAttribute('data-solo')) { var sok = t.getAttribute('data-solo'); if (sok === 'vestas' && !vestasAllowed()) return; soloLayer(sok); return; }
     if (t.hasAttribute('data-mlayersolo')) { soloLayer(t.getAttribute('data-mlayersolo')); return; }
     if (t.hasAttribute('data-lmode')) { F.lmode = !F.lmode; F.lpage = 1; render(); return; }
@@ -5471,7 +5545,7 @@
       var rr = (MK.regions || []).filter(function (x) { return x.name === mrn; })[0];
       F.mapbox = rr ? rr.box : null; F.lmode = false; location.hash = '#map'; return;
     }
-    if (t.hasAttribute('data-mkmonth')) { F.mkmonth = t.getAttribute('data-mkmonth'); render(true); return; }
+    if (t.hasAttribute('data-mkmonth')) { F.mkmonth = t.getAttribute('data-mkmonth'); F.artShown = ART_INIT; render(true); return; }
     if (t.hasAttribute('data-hmkt')) {
       F.hmkopen = !F.hmkopen;
       var hb = $('#hmkBody');
@@ -5871,7 +5945,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20261225h';
+    var VER = '20261225i';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {
