@@ -13,7 +13,7 @@
     lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mktheme: '', mkregion: '', rv: '', hmkopen: true,
     vstage: 0, mapOpen: null, mapReturn: null, nocoord: '', ship: null, mapfold: null,
     vtarget: false, mplg: '',
-    dcTgt: {}, dcLand: {}, msOv: {}, trPick: {}, trMatch: '', aucTab: '' };
+    dcTgt: {}, dcLand: {}, msOv: {}, trPick: {}, trMatch: '', aucTab: '', brfarch: false };
 
   function n(v) { var x = Number(v); return isFinite(x) ? x.toLocaleString('ko-KR') : (v || ''); }
   function shortScale(x) {
@@ -229,9 +229,11 @@
     if (!any) h += '<tr><td colspan="4" class="empty">권역 집계가 아직 없습니다.</td></tr>';
     h += '</tbody></table></div>';
     h += '</div><div>';
-    h += '<div class="hmk-h">오늘 아티클 <span class="mini">누적 ' + n(arts0.length) + '건 · 누르면 화면 안에서 열립니다</span></div>';
+    var brfAll0 = brfSorted();
+    h += '<div class="hmk-h">오늘 아티클 <span class="mini">물류 브리핑 ' + n(brfAll0.length) + '편 · 누르면 화면 안에서 열립니다</span></div>';
     var artAll0 = artSorted().map(function (a, i) { return { a: a, i: i }; });
-    if (!artAll0.length) h += '<p class="empty-inline">수집된 아티클이 없습니다.</p>';
+    if (brfAll0.length) h += brfListHTML(brfAll0, { limit: 4, moreHref: '#market', moreLabel: '물류 브리핑 전체 보기 →' });
+    else if (!artAll0.length) h += '<p class="empty-inline">수집된 아티클이 없습니다.</p>';
     else h += artListHTML(artAll0);
     h += '</div></div>';
 
@@ -240,6 +242,7 @@
       '권역×온도 표본 2건 미만은 숫자를 만들지 않고 <span class="tag warn">표본 부족</span>으로 표시합니다. ' +
       '수도권은 권역 단위 집계라 통합 평균을 만들지 않았습니다. 참고 지표(Rsquare 물류 DB 25.4Q · 기준 2025-12-31 · 확정 원본)와 캡레이트는 <a href="#market">시장·동향</a> 탭에 있습니다.' +
       (window.NBL_RTMS_DEALS && (window.NBL_RTMS_DEALS.items || []).length ? ' 국토교통부 물류 실거래(창고시설) ' + n(window.NBL_RTMS_DEALS.items.length) + '건도 같은 탭에 있습니다.' : '') +
+      ' 물류 브리핑과 수집 원문 기사 ' + n(arts0.length) + '건(보도 아카이브)은 <a href="#market">시장·동향</a> 탭에서 모두 봅니다.' +
       '</div>';
     h += '</div></div>';
     return h;
@@ -2299,6 +2302,7 @@
   /* ── 시장·동향 · 개략 설계 데이터 ─────────────────── */
   var MK = window.NBL_MARKET || { meta: {}, regions: [], latest: { rows: [] }, prev: null, reference: null, cap_assets: [] };
   var ARTS = window.NBL_ARTICLES || { meta: {}, items: [] };
+  var BRF = window.NBL_BRIEFINGS || { meta: {}, items: [] };
   var ADV = window.NBL_ADVISORS || { meta: {}, deals: [] };
   var ART_INIT = 20, ART_STEP = 30;   /* 오늘 아티클 — 첫 20건, 더 보기 +30건 (사내 표준과 같은 규칙) */
   /* ── 아티클 테마 묶음 (2026-12-25 개편) — 태그 분포 기준 5개 핵심 테마.
@@ -2366,6 +2370,100 @@
     h += '<div class="artfoot"><span class="mini">' + n(total) + '건 · 최신순' + (rest > 0 ? ' · ' + n(shown) + '건 표시' : '') + '</span>';
     if (rest > 0) h += '<button type="button" class="mini-btn" data-artmore="1">더 보기 (+' + n(Math.min(ART_STEP, rest)) + '건)</button>';
     return h + '</div>';
+  }
+  /* ── 물류 브리핑 — 구조화된 리서치 브리핑 양식(제목·날짜·요약·태그 배지·읽기)
+     · 데이터: data/nbl_briefings.js (window.NBL_BRIEFINGS.items[])
+       { id, date, kind('daily'|'theme'), theme, title, summary, body(HTML), tags[], author,
+         source, source_links[{label,url}], source_urls[] }
+     · 목록은 날짜 내림차순, 같은 날짜면 daily → theme 순.
+     · 본문은 허용 태그만 남기는 안전 정제(brfSafeHTML) 뒤 .read-body 안에 렌더합니다. */
+  function brfSorted() {
+    return (BRF.items || []).map(function (b, i) { return { b: b, i: i }; }).sort(function (x, y) {
+      var A = String(x.b.date || ''), B = String(y.b.date || '');
+      if (A !== B) return A < B ? 1 : -1;
+      var kd = (x.b.kind === 'daily' ? 0 : 1) - (y.b.kind === 'daily' ? 0 : 1);
+      if (kd) return kd;
+      return x.i - y.i;
+    }).map(function (r) { return r.b; });
+  }
+  function brfTags(b) {
+    var t = b && b.tags;
+    if (Array.isArray(t)) return t.map(function (x) { return String(x).trim(); }).filter(Boolean);
+    return String(t || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  function brfThemeLabel(b) { var T = artThemeDef(b && b.theme); return T ? T.n : ''; }
+  function brfItemHTML(b, idx) {
+    var th = brfThemeLabel(b), isDaily = b.kind === 'daily';
+    var tags = brfTags(b).filter(function (t) { return t !== '데일리브리핑' && t !== '테마브리핑'; }).slice(0, 4);
+    return '<button type="button" class="art-item brf-item" data-brf="' + idx + '" title="' + esc(b.title || '') + '">' +
+      '<span class="ai-meta"><span class="ai-date">' + esc(b.date || '') + '</span>' +
+      '<span class="brf-kind ' + (isDaily ? 'daily' : 'theme') + '">' + (isDaily ? '데일리' : '테마') + '</span>' +
+      (th ? '<span class="ai-theme">' + esc(th) + '</span>' : '') +
+      '<span class="ai-pub">' + esc(b.author || '물류 리서치') + '</span></span>' +
+      '<span class="ai-title">' + esc(b.title || '(제목 없음)') + '</span>' +
+      (String(b.summary || '').trim() ? '<span class="ai-sum">' + esc(String(b.summary)) + '</span>' : '') +
+      (tags.length ? '<span class="brf-tags">' + tags.map(function (t) { return '<span class="brf-tag">#' + esc(t) + '</span>'; }).join('') + '</span>' : '') +
+      '<span class="brf-open">브리핑 읽기 →</span>' +
+      '</button>';
+  }
+  function brfListHTML(list, opt) {
+    opt = opt || {};
+    var total = list.length, shown = opt.limit ? Math.min(opt.limit, total) : total, rest = total - shown;
+    var h = '<div class="artlist brf-list">' + list.slice(0, shown).map(function (b, i) { return brfItemHTML(b, i); }).join('') + '</div>';
+    h += '<div class="artfoot"><span class="mini">물류 브리핑 ' + n(total) + '편 · 최신순' + (rest > 0 ? ' · ' + n(shown) + '편 표시' : '') + '</span>';
+    if (opt.moreHref) h += '<a class="mini-btn" href="' + esc(opt.moreHref) + '">' + esc(opt.moreLabel || '더 보기 →') + '</a>';
+    return h + '</div>';
+  }
+  /* 브리핑 HTML — 허용 태그(h2·h3·h4·p·ul·ol·li·strong·em·a·br·hr·blockquote)만 남기고
+     속성·스크립트는 모두 걷어냅니다(외부 링크는 https/http만). */
+  function brfSafeHTML(html) {
+    var tpl = document.createElement('template');
+    tpl.innerHTML = String(html || '');
+    var OK = { H2: 1, H3: 1, H4: 1, P: 1, UL: 1, OL: 1, LI: 1, STRONG: 1, B: 1, EM: 1, I: 1, U: 1, BR: 1, A: 1, HR: 1, BLOCKQUOTE: 1 };
+    var DROP = { SCRIPT: 1, STYLE: 1, IFRAME: 1, OBJECT: 1, EMBED: 1, LINK: 1, META: 1, IMG: 1, SVG: 1, FORM: 1, INPUT: 1, BUTTON: 1, TEXTAREA: 1, SELECT: 1 };
+    function walk(node) {
+      var kids = Array.prototype.slice.call(node.childNodes);
+      kids.forEach(function (ch) {
+        if (ch.nodeType === 1) {
+          var tg = ch.tagName;
+          if (DROP[tg]) { node.removeChild(ch); return; }
+          if (!OK[tg]) {
+            while (ch.firstChild) node.insertBefore(ch.firstChild, ch);
+            node.removeChild(ch); return;
+          }
+          var href = null;
+          if (tg === 'A') { href = ch.getAttribute('href') || ''; if (!/^https?:\/\//i.test(href)) href = null; }
+          Array.prototype.slice.call(ch.attributes).forEach(function (a) { ch.removeAttribute(a.name); });
+          if (tg === 'A' && href) { ch.setAttribute('href', href); ch.setAttribute('target', '_blank'); ch.setAttribute('rel', 'noopener noreferrer'); }
+          walk(ch);
+        } else if (ch.nodeType !== 3) {
+          node.removeChild(ch);
+        }
+      });
+    }
+    walk(tpl.content);
+    return tpl.innerHTML;
+  }
+  function openBriefing(idx) {
+    var b = brfSorted()[idx];
+    if (!b) return;
+    var tags = brfTags(b), th = brfThemeLabel(b);
+    var links = Array.isArray(b.source_links) ? b.source_links.slice() : [];
+    if (!links.length) {
+      var su = b.source_urls || b.source_url || [];
+      (Array.isArray(su) ? su : String(su).split(/[\s,]+/)).forEach(function (u) { if (u) links.push({ label: u, url: u }); });
+    }
+    links = links.filter(function (l) { return l && /^https?:\/\//i.test(String(l.url || '')); });
+    var srcHTML = links.length ? '<div class="brf-srcs"><div class="brf-src-h">출처 · 원문 링크</div><ul>' +
+      links.map(function (l) { return '<li><a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label || l.url) + ' ↗</a></li>'; }).join('') + '</ul></div>' : '';
+    var body = '<div class="read-meta">' + esc(b.date || '') + ' · ' + esc(b.author || '물류 리서치') +
+      (b.kind === 'daily' ? ' · 데일리 브리핑' : ' · 테마 브리핑') + (th ? ' · ' + esc(th) : '') + '</div>' +
+      '<h2 class="read-title">' + esc(b.title || '(제목 없음)') + '</h2>' +
+      (String(b.summary || '').trim() ? '<p class="read-sum">' + esc(String(b.summary)) + '</p>' : '') +
+      '<div class="read-body brf-body">' + brfSafeHTML(b.body || '') + '</div>' +
+      (tags.length ? '<div class="rd-tags">' + tags.map(function (t) { return '<span class="rd-tag">#' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+      srcHTML;
+    openModal('📰 물류 브리핑', body, '<button class="btn line" data-close-modal>닫기</button>', true);
   }
   /* 테마별 요약 — 건수·최신 날짜·최근 헤드라인 2줄. rows 는 최신순(artSorted 순서)으로 들어옵니다. */
   function artThemeStats(rows) {
@@ -2551,7 +2649,17 @@
     }
     h += '</div></div>';
 
+    /* 4-0) 물류 브리핑 — 구조화된 리서치 브리핑 목록(기본 화면).
+       누르면 화면 안 모달에서 제목·요약·HTML 본문·출처 목록이 열립니다. */
+    var brfs = brfSorted();
+    h += '<div class="panel" id="brfPanel"><header><h2>물류 브리핑 <span class="mini">데일리 · 테마별 종합</span></h2><span class="sp"></span><span class="muted">' +
+      esc((BRF.meta && BRF.meta.author) || '물류 리서치') + ' · ' + n(brfs.length) + '편 · ' + esc((BRF.meta && BRF.meta.updated_at) || '') + ' 기준</span></header><div class="body">';
+    if (!brfs.length) h += '<p class="empty-inline">등록된 물류 브리핑이 아직 없습니다.</p>';
+    else h += brfListHTML(brfs);
+    h += '<div class="mini" style="margin-top:8px">물류센터·물류 보도만 담습니다. 브리핑을 누르면 화면 안에서 본문이 열립니다.</div></div></div>';
+
     /* 4) 아티클 — 물류만, 테마별 묶음 + 월별 아카이브(2026-12-25 개편).
+       · 기본은 접힘 — 「수집 원문 기사 N건 · 보도 아카이브」를 펼치면 기존 테마·월별 필터가 그대로 동작합니다.
        · 상단: 테마별 요약 카드/칩(건수·최신 날짜·최근 헤드라인 1~2줄) + 테마·월별 필터
        · 테마를 누르면 그 안의 물류 기사 목록이 펼쳐지고, 기사는 화면 안 팝업(원문 링크·갱신 주석)으로 엽니다. */
     var months = (ARTS.meta && ARTS.meta.months) || [];
@@ -2560,7 +2668,10 @@
     var tstat = artThemeStats(monthRows);
     var items = monthRows.filter(function (r) { return !F.mktheme || r.th === F.mktheme; });
     var tdef = artThemeDef(F.mktheme);
-    h += '<div class="panel" id="artPanel"><header><h2>아티클 <span class="mini">물류 보도 · 테마별 묶음</span></h2><span class="sp"></span><span class="muted">누적 ' + n((ARTS.items || []).length) + '건 · ' + esc((ARTS.meta && ARTS.meta.updated_at) || '') + ' 수집</span></header><div class="body">';
+    h += '<div class="panel" id="artPanel"><header><h2>수집 원문 기사 <span class="mini">물류 보도 · 테마별 묶음 · 월별</span></h2><span class="sp"></span><span class="muted">누적 ' + n((ARTS.items || []).length) + '건 · ' + esc((ARTS.meta && ARTS.meta.updated_at) || '') + ' 수집</span></header><div class="body">';
+    h += '<button type="button" class="art-arch-tg' + (F.brfarch ? ' on' : '') + '" data-brfarch="1" aria-expanded="' + (F.brfarch ? 'true' : 'false') + '">' +
+      (F.brfarch ? '▾ ' : '▸ ') + '수집 원문 기사 ' + n((ARTS.items || []).length) + '건 · 보도 아카이브' + (F.brfarch ? ' (접기)' : ' (펼치기)') + '</button>';
+    h += '<div class="art-arch' + (F.brfarch ? '' : ' hide') + '">';
     h += artThemeCardsHTML(tstat);
     h += '<div class="tools art-filters" style="margin-bottom:8px"><span class="art-flabel">테마</span>' +
       '<button class="chip ' + (!F.mktheme ? 'on' : '') + '" data-mktheme="">전체 ' + n(monthRows.length) + '</button>' +
@@ -2573,7 +2684,7 @@
     } else {
       h += artListHTML(items);
     }
-    h += '</div></div>';
+    h += '</div></div></div>';
     return h;
   }
 
@@ -4991,6 +5102,13 @@
 
   /* ── 모달 · 등록 폼 ─────────────────────────────── */
   function openModal(title, body, foot, wide) {
+    /* 지도 물건 상세 패널(#mapDetail, .mpanel)이 열려 있으면 먼저 닫습니다 —
+       둘을 겹쳐 두면 상세 모달이 지도 패널 아래로 가려지는 문제가 있어(2026-12-27 수정) 열 때 정리합니다. */
+    var mp0 = document.getElementById('mapDetail');
+    if (mp0 && mp0.classList.contains('on')) {
+      if (typeof kmapCloseDetail === 'function') kmapCloseDetail();
+      else { mp0.classList.remove('on'); mp0.innerHTML = ''; }
+    }
     $('#modalTitle').textContent = title;
     $('#modalBody').innerHTML = body;
     $('#modalFoot').innerHTML = foot || '';
@@ -5449,7 +5567,7 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-auctab],[data-vtf],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-3dopen],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-mktheme],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist]')
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-auctab],[data-vtf],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-3dopen],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-mktheme],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist],[data-brf],[data-brfarch]')
     if (!t) return;
     if (t.hasAttribute('data-go')) { location.hash = t.getAttribute('data-go'); return; }
     if (t.hasAttribute('data-shipdetail')) { F.editCt = ''; openShipperDetail(t.getAttribute('data-shipdetail')); return; }
@@ -5519,7 +5637,15 @@
     }
     if (t.hasAttribute('data-art')) { openArticle(+t.getAttribute('data-art')); return; }
     if (t.hasAttribute('data-artmore')) { F.artShown = artShownCount(artSorted().length) + ART_STEP; render(true); return; }
-    if (t.hasAttribute('data-artlist')) { closeModal(); var al1 = document.getElementById('artList') || document.getElementById('artPanel'); if (al1 && al1.scrollIntoView) { try { al1.scrollIntoView({ block: 'start' }); } catch (e1) {} } return; }
+    if (t.hasAttribute('data-brf')) { openBriefing(+t.getAttribute('data-brf')); return; }
+    if (t.hasAttribute('data-brfarch')) { F.brfarch = !F.brfarch; render(true); return; }
+    if (t.hasAttribute('data-artlist')) {
+      closeModal();
+      if (!F.brfarch) { F.brfarch = true; render(true); }
+      var al1 = document.getElementById('artPanel') || document.getElementById('artList');
+      if (al1 && al1.scrollIntoView) { try { al1.scrollIntoView({ block: 'start' }); } catch (e1) {} }
+      return;
+    }
     if (t.hasAttribute('data-mktheme')) {
       var thk = t.getAttribute('data-mktheme');
       F.mktheme = (thk && F.mktheme === thk) ? '' : thk;
@@ -5803,7 +5929,7 @@
   });
 
   /* ── 새로 고침 — 데이터 파일을 캐시 무시하고 다시 받아 화면만 다시 그립니다 ── */
-  var DATA_FILES = ['data/nbl_data.js', 'data/nbl_vestas.js', 'data/nbl_articles.js', 'data/nbl_market.js', 'data/nbl_rtms_deals.js', 'data/nbl_review.js', 'data/nbl_advisors.js'];
+  var DATA_FILES = ['data/nbl_data.js', 'data/nbl_vestas.js', 'data/nbl_articles.js', 'data/nbl_briefings.js', 'data/nbl_market.js', 'data/nbl_rtms_deals.js', 'data/nbl_review.js', 'data/nbl_advisors.js'];
   var RELOAD = { busy: false };
   function syncStamp() {
     var a = (ARTS && ARTS.meta && ARTS.meta.updated_at) || '';
@@ -5831,6 +5957,7 @@
     if (window.NBL_DATA) D = window.NBL_DATA;
     if (M.refresh) M.refresh();
     if (window.NBL_ARTICLES) ARTS = window.NBL_ARTICLES;
+    if (window.NBL_BRIEFINGS) BRF = window.NBL_BRIEFINGS;
     if (window.NBL_MARKET) MK = window.NBL_MARKET;
     if (window.NBL_REVIEW) RV = window.NBL_REVIEW;
     if (window.NBL_ADVISORS) ADV = window.NBL_ADVISORS;
@@ -5945,7 +6072,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20261227b';
+    var VER = '20261227e';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {

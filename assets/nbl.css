@@ -175,7 +175,7 @@ tbody tr:last-child td{border-bottom:0}
 .empty-inline{color:var(--muted);font-size:14px;padding:8px 0}
 
 /* ── 모달 ─────────────────────────────── */
-.modal{position:fixed;inset:0;background:rgba(15,39,67,.42);display:none;align-items:center;justify-content:center;z-index:70;padding:24px}
+.modal{position:fixed;inset:0;background:rgba(15,39,67,.42);display:none;align-items:center;justify-content:center;z-index:85;padding:24px}
 .modal.open{display:flex}
 .modal .card{background:#fff;border-radius:12px;width:min(760px,100%);max-height:92vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.25)}
 .modal .card header{display:flex;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
@@ -297,7 +297,8 @@ body.mapmode main{padding:0;max-width:none}
 .lg-ring{width:11px;height:11px;border-radius:50%;background:#fff;border:3px solid #111827}
 .mloading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(233,238,245,.78);color:#41556b;font-size:13px;font-weight:700;z-index:9}
 /* 우측 상세 패널 */
-.mpanel{position:fixed;inset:0;width:auto;max-width:none;background:rgba(15,39,67,.42);border:0;box-shadow:none;z-index:82;display:none;align-items:center;justify-content:center;padding:24px;transform:none;transition:none}
+/* 팝업 레이어 순서(2026-12-27 정리): .drawer(60) < .mpanel(70) < .mtip(80) < .modal(85) < .toast(90) */
+.mpanel{position:fixed;inset:0;width:auto;max-width:none;background:rgba(15,39,67,.42);border:0;box-shadow:none;z-index:70;display:none;align-items:center;justify-content:center;padding:24px;transform:none;transition:none}
 .mpanel.on{display:flex}
 .mpanel .mpcard{background:#fff;border-radius:12px;width:min(900px,100%);max-height:92vh;overflow-y:auto;overflow-x:hidden;box-shadow:0 20px 50px rgba(0,0,0,.25);display:block;padding:6px 22px 20px}
 .mp-head{display:flex;align-items:flex-start;gap:8px;padding:14px 14px 10px;border-bottom:1px solid #eef1f5}
@@ -841,6 +842,39 @@ table.mkt tr[data-mkrow]{cursor:pointer}
   padding:10px 12px;border-radius:0 8px 8px 0;line-height:1.65}
 .read-body{font-size:14.5px;line-height:1.78;color:var(--ink)}
 .read-body p{margin:0 0 12px}
+.read-body h2{font-size:18px;margin:6px 0 10px;line-height:1.4;letter-spacing:-.01em;color:var(--ink)}
+.read-body h3{font-size:15px;margin:18px 0 8px;padding-top:12px;border-top:1px solid var(--line);line-height:1.45;color:var(--ink)}
+.read-body h4{font-size:14px;margin:14px 0 6px}
+.read-body ul,.read-body ol{margin:0 0 12px;padding-left:18px}
+.read-body li{margin:0 0 6px}
+.read-body li::marker{color:#8b97a4}
+.read-body strong{font-weight:800;color:#10233a}
+.read-body em{color:var(--muted)}
+.read-body hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.read-body blockquote{margin:0 0 12px;padding:8px 12px;border-left:3px solid var(--line);color:#3c4c5e}
+.read-body a{color:var(--blue);text-decoration:underline}
+
+/* ── 물류 브리핑 (구조화된 리서치 브리핑) — 목록·모달 (2026-12-27) ── */
+.brf-item{position:relative}
+.brf-kind{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:800;letter-spacing:-.01em;vertical-align:1px}
+.brf-kind.daily{background:#0f2743;color:#fff}
+.brf-kind.theme{background:#eef2f7;color:var(--navy);border:1px solid #d5deea}
+.brf-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.brf-tag{font-size:10.5px;color:#5b6a7a;background:#f1f4f8;border-radius:10px;padding:1px 7px}
+.brf-open{align-self:flex-start;margin-top:3px;border:1px solid #cfd9e5;background:#fff;border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:700;color:var(--navy)}
+.brf-item:hover .brf-open,.brf-item:focus-visible .brf-open{background:var(--navy);border-color:var(--navy);color:#fff}
+.brf-body h2{margin-top:2px}
+.brf-srcs{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.brf-src-h{font-size:11.5px;font-weight:800;color:#5b6a7a;margin-bottom:5px}
+.brf-srcs ul{margin:0;padding-left:16px}
+.brf-srcs li{margin:0 0 3px;font-size:12px;line-height:1.5;word-break:break-all}
+.brf-srcs a{color:var(--blue)}
+/* 수집 원문 기사 — 보도 아카이브(접힘) */
+.art-arch-tg{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:1px solid #d5deea;background:#fbfcfe;border-radius:9px;
+  padding:9px 12px;font-size:12.5px;font-weight:800;color:#33465b;cursor:pointer;font-family:inherit}
+.art-arch-tg:hover,.art-arch-tg:focus-visible{background:#f5f9ff;border-color:#b9c8da;outline:none}
+.art-arch-tg.on{background:#eef4fc;border-color:var(--navy);color:var(--navy)}
+.art-arch{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
 .read-note{color:var(--muted);font-size:12px;margin:2px 0 10px}
 .read-ex{font-size:14.5px;line-height:1.78;margin:0 0 12px;color:var(--ink)}
 .read-ok{color:#2e7d32;font-size:12px}
