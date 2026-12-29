@@ -2464,10 +2464,37 @@
     buys: ['no', 'title', 'company', 'region', 'area', 'rent', 'price', 'timeline', 'memo', 'sector']
   };
   var ENT_ADV_FIELDS = ['name', 'location', 'size', 'value', 'type', 'advisor', 'stage', 'seller', 'note'];
+  /* 브리핑 직접 언급 — related 로 연결할 레코드는 없지만 브리핑 본문에 등장하는 주체(시장 논평 등)를
+     브리핑 항목의 mentions[{q,label,note}] 에 적어 두고, 주체 검색에서 '브리핑 언급'으로 보여 줍니다. (2026-12-29) */
+  function entMentionRows(q) {
+    var nq = relNorm(q); if (!nq) return [];
+    var rows = [];
+    (BRF.items || []).forEach(function (b) {
+      (b.mentions || []).forEach(function (m) {
+        var mq = relNorm(m && (m.q || m.label)); if (!mq) return;
+        if (mq.indexOf(nq) >= 0 || nq.indexOf(mq) >= 0) rows.push({ b: b, m: m });
+      });
+    });
+    return rows;
+  }
+  function entMentionTable(list) {
+    if (!list.length) return '';
+    var arr = brfSorted();
+    var h = '<div class="panel"><header><h2>브리핑 언급 <span class="mini">' + n(list.length) + '건</span></h2></header>' +
+      '<div class="tbl-wrap"><table class="pf-mat"><thead><tr><th>브리핑</th><th>주체</th><th>언급 맥락</th></tr></thead><tbody>';
+    list.forEach(function (r) {
+      var idx = arr.indexOf(r.b);
+      h += '<tr class="ent-row" data-brf="' + idx + '" title="누르면 이 브리핑을 엽니다">' +
+        '<td class="c-name">' + esc(r.b.title || '') + '<span class="sub">' + esc(r.b.date || '') + '</span></td>' +
+        '<td>' + esc(r.m.label || r.m.q || '') + '</td>' +
+        '<td class="mini">' + esc(r.m.note || '') + '</td></tr>';
+    });
+    return h + '</tbody></table></div></div>';
+  }
   function entHitList(q) {
     var nq = relNorm(q);
     if (!nq) return null;
-    var out = { q: String(q), props: [], dev: [], lm: [], mpl: [], lease: [], shippers: [], tr: [], buys: [], adv: [], total: 0 };
+    var out = { q: String(q), props: [], dev: [], lm: [], mpl: [], lease: [], shippers: [], tr: [], buys: [], adv: [], mentions: [], total: 0 };
     ['props', 'dev', 'lm', 'mpl', 'lease', 'shippers', 'tr', 'buys'].forEach(function (t) {
       var fs = ENT_FIELDS[t];
       M.all(t).forEach(function (x) {
@@ -2481,8 +2508,9 @@
         if (relNorm(d[ENT_ADV_FIELDS[i]]).indexOf(nq) >= 0) { out.adv.push(d); return; }
       }
     });
+    out.mentions = entMentionRows(q);
     out.total = out.props.length + out.dev.length + out.lm.length + out.mpl.length + out.lease.length +
-      out.shippers.length + out.tr.length + out.buys.length + out.adv.length;
+      out.shippers.length + out.tr.length + out.buys.length + out.adv.length + out.mentions.length;
     return out;
   }
   function entMore(list, cap) {
@@ -2568,7 +2596,7 @@
     html += '<div class="panel"><div class="body"><div class="ent-head"><div><div class="mini">검색어</div><div class="ent-q">' + qq + '</div></div>' +
       '<span class="tag">' + n(total) + '건</span><span class="sp"></span>' +
       '<button type="button" class="mini-btn" data-entback="1">← 이전 화면</button></div>' +
-      '<p class="mini" style="margin:8px 0 0">NBL 데이터에서 이 검색어가 <b>amc·owner·notes·이름·주소</b>(물건·개발·부지·임대), <b>회사명·업종·확장 권역</b>(화주), <b>고객사·메모</b>(TR·매입), <b>매도·주체·자문사·비고</b>(자문사 딜)에 들어 있는 레코드만 모았습니다(대소문자·공백 무시). 행을 누르면 상세가 열립니다.</p></div></div>';
+      '<p class="mini" style="margin:8px 0 0">NBL 데이터에서 이 검색어가 <b>amc·owner·notes·이름·주소</b>(물건·개발·부지·임대), <b>회사명·업종·확장 권역</b>(화주), <b>고객사·메모</b>(TR·매입), <b>매도·주체·자문사·비고</b>(자문사 딜)에 들어 있는 레코드와 <b>브리핑 본문 직접 언급</b>만 모았습니다(대소문자·공백 무시). 행을 누르면 상세가 열립니다.</p></div></div>';
     if (!H || !total) {
       html += '<div class="panel"><div class="body empty-inline">NBL 데이터에서 “' + qq + '”가 들어 있는 레코드를 찾지 못했습니다.</div></div>';
       return html;
@@ -2582,6 +2610,7 @@
     html += entShipperTable(H.shippers);
     html += entTrTable(H.tr, 'tr');
     html += entTrTable(H.buys, 'buys');
+    html += entMentionTable(H.mentions);
     return html;
   }
   function goEntity(q) {
@@ -6527,7 +6556,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20261229f';
+    var VER = '20261229g';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {

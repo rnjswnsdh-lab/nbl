@@ -2,7 +2,9 @@
    스키마: { id, date, kind(daily|theme), theme(deal|dev|lease|invest|market), title, summary,
              body(HTML — h2·h3·p·ul·li·strong만), tags[], author('물류 리서치'), status, source,
              source_url[], source_links[{label,url}], source_urls[], source_text }
-   · 화면은 items 를 날짜 내림차순(같은 날짜면 daily → theme 순)으로 보여 주고 읽기 모달에서 HTML 본문을 렌더합니다. */
+   · 화면은 items 를 날짜 내림차순(같은 날짜면 daily → theme 순)으로 보여 주고 읽기 모달에서 HTML 본문을 렌더합니다. 
+   · mentions[{q,label,note}] (선택): related 로 직접 연결할 레코드는 없지만 본문에 등장하는 주체(시장 논평 등) — 주체 검색(#entity=)의 "브리핑 언급"에 표시합니다. (2026-12-29)
+ */
 window.NBL_BRIEFINGS = {
  "meta": {
   "updated_at": "2026-12-29 07:55",
@@ -131,6 +133,22 @@ window.NBL_BRIEFINGS = {
      {
       "t": "adv",
       "id": "adv-yeoju-georeun"
+     },
+     {
+      "t": "props",
+      "id": "log-yeoju-georeun"
+     },
+     {
+      "t": "dev",
+      "id": "dev-hanam-edge-dc"
+     },
+     {
+      "t": "dev",
+      "id": "dev-sanha-lp2"
+     },
+     {
+      "t": "props",
+      "id": "log-onebase-yangju"
      }
     ],
     "sellers": [
@@ -184,6 +202,30 @@ window.NBL_BRIEFINGS = {
      {
       "t": "ent",
       "q": "삼성SRA자산운용"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-155"
+     },
+     {
+      "t": "ent",
+      "q": "하남엣지센터PFV"
+     },
+     {
+      "t": "ent",
+      "q": "삼성생명"
+     },
+     {
+      "t": "ent",
+      "q": "네이버클라우드"
+     },
+     {
+      "t": "ent",
+      "q": "블랙스톤"
+     },
+     {
+      "t": "ent",
+      "q": "한국투자증권"
      }
     ]
    }
@@ -302,6 +344,18 @@ window.NBL_BRIEFINGS = {
      {
       "t": "adv",
       "id": "adv-welcron-icheon-hwangri"
+     },
+     {
+      "t": "props",
+      "id": "log-onebase-yangju"
+     },
+     {
+      "t": "dev",
+      "id": "dev-sanha-lp2"
+     },
+     {
+      "t": "props",
+      "id": "log-goyang-samsong-bluecove"
      }
     ],
     "sellers": [
@@ -355,9 +409,56 @@ window.NBL_BRIEFINGS = {
      {
       "t": "ent",
       "q": "ESR켄달스퀘어"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-156"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-157"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-158"
+     },
+     {
+      "t": "ent",
+      "q": "블랙스톤"
+     },
+     {
+      "t": "ent",
+      "q": "한국투자증권"
+     },
+     {
+      "t": "ent",
+      "q": "부국증권"
+     },
+     {
+      "t": "ent",
+      "q": "블루코브자산운용"
+     },
+     {
+      "t": "ent",
+      "q": "동양생명보험"
+     },
+     {
+      "t": "ent",
+      "q": "산업은행"
+     },
+     {
+      "t": "ent",
+      "q": "하림지주"
      }
     ]
-   }
+   },
+   "mentions": [
+    {
+     "q": "하림지주",
+     "label": "하림지주",
+     "note": "2026-12-18 이사회에서 하림산업 유상증자에 보통주 120억원 출자(납입일 12-29 · 누적 1,920억원) — 주택경제신문 2026-12-19"
+    }
+   ]
   },
   {
    "id": "nbl-20261221-daily",
@@ -499,6 +600,14 @@ window.NBL_BRIEFINGS = {
      {
       "t": "props",
       "id": "log-rst-025"
+     },
+     {
+      "t": "props",
+      "id": "log-aam-logi1"
+     },
+     {
+      "t": "dev",
+      "id": "dev-paju-unjung-ts"
      }
     ],
     "sellers": [
@@ -512,7 +621,21 @@ window.NBL_BRIEFINGS = {
      }
     ],
     "buyers": [],
-    "parties": []
+    "parties": [
+     {
+      "t": "ent",
+      "q": "인천항만공사"
+     },
+     {
+      "t": "ent",
+      "q": "TS트릴리온"
+     },
+     {
+      "t": "ent",
+      "q": "젠스타메이트",
+      "label": "젠스타메이트 리서치센터"
+     }
+    ]
    }
   },
   {
@@ -701,6 +824,14 @@ window.NBL_BRIEFINGS = {
      {
       "t": "adv",
       "id": "adv-welcron-icheon-hwangri"
+     },
+     {
+      "t": "props",
+      "id": "log-yeoju-georeun"
+     },
+     {
+      "t": "props",
+      "id": "log-goyang-samsong-bluecove"
      }
     ],
     "sellers": [
@@ -761,7 +892,40 @@ window.NBL_BRIEFINGS = {
       "label": "베어링제1호물류부동산"
      }
     ],
-    "parties": []
+    "parties": [
+     {
+      "t": "ship",
+      "id": "inv-shp-155"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-157"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-158"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-037"
+     },
+     {
+      "t": "ent",
+      "q": "부국증권"
+     },
+     {
+      "t": "ent",
+      "q": "그래비티자산운용"
+     },
+     {
+      "t": "ent",
+      "q": "블루코브자산운용"
+     },
+     {
+      "t": "ent",
+      "q": "우정사업본부"
+     }
+    ]
    }
   },
   {
@@ -865,6 +1029,18 @@ window.NBL_BRIEFINGS = {
      {
       "t": "dev",
       "id": "dev-0224"
+     },
+     {
+      "t": "dev",
+      "id": "dev-hanam-edge-dc"
+     },
+     {
+      "t": "dev",
+      "id": "dev-sanha-lp2"
+     },
+     {
+      "t": "dev",
+      "id": "dev-paju-unjung-ts"
      }
     ],
     "sellers": [],
@@ -885,9 +1061,49 @@ window.NBL_BRIEFINGS = {
      {
       "t": "ent",
       "q": "KCC건설"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-156"
+     },
+     {
+      "t": "ent",
+      "q": "삼성생명"
+     },
+     {
+      "t": "ent",
+      "q": "하남엣지센터PFV"
+     },
+     {
+      "t": "ent",
+      "q": "네이버클라우드"
+     },
+     {
+      "t": "ent",
+      "q": "블랙스톤"
+     },
+     {
+      "t": "ent",
+      "q": "TS트릴리온"
+     },
+     {
+      "t": "ent",
+      "q": "하림지주"
+     },
+     {
+      "t": "ent",
+      "q": "CJ대한통운",
+      "label": "CJ대한통운 건설부문"
      }
     ]
-   }
+   },
+   "mentions": [
+    {
+     "q": "하림지주",
+     "label": "하림지주",
+     "note": "2026-12-18 이사회에서 하림산업 유상증자에 보통주 120억원 출자(납입일 12-29 · 누적 1,920억원). 하림산업은 양재동 부지 4,525억원 매입 후 서울시 건축위 보완으로 착공 순연 — 주택경제신문 2026-12-19"
+    }
+   ]
   },
   {
    "id": "nbl-theme-lease",
@@ -1031,6 +1247,22 @@ window.NBL_BRIEFINGS = {
      {
       "t": "adv",
       "id": "adv-pyeongtaek-posco"
+     },
+     {
+      "t": "props",
+      "id": "log-aam-logi1"
+     },
+     {
+      "t": "props",
+      "id": "log-onebase-yangju"
+     },
+     {
+      "t": "dev",
+      "id": "dev-sanha-lp2"
+     },
+     {
+      "t": "props",
+      "id": "log-goyang-samsong-bluecove"
      }
     ],
     "sellers": [],
@@ -1064,6 +1296,38 @@ window.NBL_BRIEFINGS = {
      {
       "t": "ent",
       "q": "포스코이앤씨"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-156"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-157"
+     },
+     {
+      "t": "ship",
+      "id": "inv-shp-158"
+     },
+     {
+      "t": "ent",
+      "q": "인천항만공사"
+     },
+     {
+      "t": "ent",
+      "q": "부국증권"
+     },
+     {
+      "t": "ent",
+      "q": "블루코브자산운용"
+     },
+     {
+      "t": "ent",
+      "q": "동양생명보험"
+     },
+     {
+      "t": "ent",
+      "q": "산업은행"
      }
     ]
    }
@@ -1214,6 +1478,18 @@ window.NBL_BRIEFINGS = {
      {
       "t": "adv",
       "id": "adv-lotte-deokpyeong"
+     },
+     {
+      "t": "props",
+      "id": "log-fedex-tampa"
+     },
+     {
+      "t": "props",
+      "id": "log-goyang-samsong-bluecove"
+     },
+     {
+      "t": "props",
+      "id": "log-onebase-yangju"
      }
     ],
     "sellers": [
@@ -1253,9 +1529,53 @@ window.NBL_BRIEFINGS = {
      {
       "t": "ent",
       "q": "SK네트웍스"
+     },
+     {
+      "t": "ent",
+      "q": "미래에셋글로벌리츠"
+     },
+     {
+      "t": "ent",
+      "q": "부국증권"
+     },
+     {
+      "t": "ent",
+      "q": "블루코브자산운용"
+     },
+     {
+      "t": "ent",
+      "q": "그래비티자산운용"
+     },
+     {
+      "t": "ent",
+      "q": "한국투자증권"
+     },
+     {
+      "t": "ent",
+      "q": "맥쿼리",
+      "label": "맥쿼리자산운용"
+     },
+     {
+      "t": "ent",
+      "q": "동양생명보험"
+     },
+     {
+      "t": "ent",
+      "q": "산업은행"
+     },
+     {
+      "t": "ent",
+      "q": "우정사업본부"
      }
     ]
-   }
+   },
+   "mentions": [
+    {
+     "q": "맥쿼리",
+     "label": "맥쿼리자산운용",
+     "note": "글로벌 부동산 전망 인용 — 내년 자산가치 상승보다 임대수익 중심 회복, 임대주택·물류센터·데이터센터·핵심 입지 프라임 오피스 주목 — 딜북뉴스 2026-12-16"
+    }
+   ]
   },
   {
    "id": "nbl-theme-market",
@@ -1363,6 +1683,10 @@ window.NBL_BRIEFINGS = {
      {
       "t": "dev",
       "id": "dev-0224"
+     },
+     {
+      "t": "props",
+      "id": "log-aam-logi1"
      }
     ],
     "sellers": [],
@@ -1379,9 +1703,25 @@ window.NBL_BRIEFINGS = {
      {
       "t": "ship",
       "id": "inv-shp-001"
+     },
+     {
+      "t": "ent",
+      "q": "인천항만공사"
+     },
+     {
+      "t": "ent",
+      "q": "맥쿼리",
+      "label": "맥쿼리자산운용"
      }
     ]
-   }
+   },
+   "mentions": [
+    {
+     "q": "맥쿼리",
+     "label": "맥쿼리자산운용",
+     "note": "금리가 높게 유지되면 캡레이트 하락에 따른 자산가치 상승 여력은 크지 않지만 공사비가 올라 신규 공급이 줄면 기존 센터의 임대료가 오를 것 — 딜북뉴스 2026-12-16"
+    }
+   ]
   },
   {
    "id": "nbl-20261229-daily",
@@ -1476,6 +1816,10 @@ window.NBL_BRIEFINGS = {
      {
       "t": "adv",
       "id": "adv-yeoju-georeun"
+     },
+     {
+      "t": "props",
+      "id": "log-yeoju-georeun"
      }
     ],
     "sellers": [
