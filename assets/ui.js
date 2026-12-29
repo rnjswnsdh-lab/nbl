@@ -13,7 +13,7 @@
     lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mktheme: '', mkregion: '', rv: '', hmkopen: true,
     vstage: 0, mapOpen: null, mapReturn: null, nocoord: '', ship: null, mapfold: null,
     vtarget: false, mplg: '',
-    dcTgt: {}, dcLand: {}, msOv: {}, trPick: {}, trMatch: '', aucTab: '', brfarch: false };
+    dcTgt: {}, dcLand: {}, msOv: {}, trPick: {}, trMatch: '', aucTab: '', brfarch: false, advFocus: '' };
 
   function n(v) { var x = Number(v); return isFinite(x) ? x.toLocaleString('ko-KR') : (v || ''); }
   function shortScale(x) {
@@ -2444,6 +2444,329 @@
     walk(tpl.content);
     return tpl.innerHTML;
   }
+  /* ── 관련 물건 · 매도자 · 매수자 링크 (2026-12-29) ─────────────────────────
+     · 브리핑: 각 편에 수동 지정한 related{props, sellers, buyers, parties} (data/nbl_briefings.js)
+     · 아티클: 제목·요약에서 NBL 실제 데이터와 정확히 일치하는 이름만 자동 매칭(보수적 · 매칭 없으면 영역 생략)
+     · 모든 링크는 NBL 안에서 엽니다 — 물건 상세(openDrawer)·지도(mapOpen)·화주 상세(openShipperDetail)·
+       자문사 현황 해당 행(#advisors)·주체 검색(#entity=검색어). 외부 링크로 나가지 않습니다. */
+  function relNorm(s) { return String(s == null ? '' : s).toLowerCase().replace(/[\s,.·…'\"‘’“”()\[\]（）\-–—_:;\/]/g, ''); }
+  function relNameBase(name) { return String(name == null ? '' : name).replace(/\s*[\(\[（].*?[\)\]）]\s*$/, '').trim(); }
+
+  /* 주체 검색 — #entity=<검색어>: amc·owner·notes·seller 등에 검색어가 들어 있는 레코드를 모읍니다. */
+  var ENT_FIELDS = {
+    props: ['name', 'address', 'region', 'sub', 'status', 'grp', 'scale', 'price', 'owner', 'amc', 'notes', 'zone', 'use', 'stage'],
+    dev: ['name', 'address', 'region', 'sub', 'status', 'grp', 'scale', 'price', 'owner', 'amc', 'notes', 'zone', 'use', 'stage'],
+    lm: ['name', 'address', 'region', 'sub', 'status', 'grp', 'scale', 'price', 'owner', 'amc', 'notes', 'zone', 'use', 'stage'],
+    mpl: ['name', 'address', 'region', 'sub', 'status', 'grp', 'scale', 'price', 'owner', 'amc', 'notes', 'zone', 'use', 'stage'],
+    lease: ['name', 'address', 'region', 'temp', 'status', 'amc'],
+    shippers: ['company', 'industry', 'role', 'region', 'expansion', 'temp'],
+    tr: ['no', 'title', 'company', 'region', 'area', 'rent', 'price', 'timeline', 'memo', 'sector'],
+    buys: ['no', 'title', 'company', 'region', 'area', 'rent', 'price', 'timeline', 'memo', 'sector']
+  };
+  var ENT_ADV_FIELDS = ['name', 'location', 'size', 'value', 'type', 'advisor', 'stage', 'seller', 'note'];
+  function entHitList(q) {
+    var nq = relNorm(q);
+    if (!nq) return null;
+    var out = { q: String(q), props: [], dev: [], lm: [], mpl: [], lease: [], shippers: [], tr: [], buys: [], adv: [], total: 0 };
+    ['props', 'dev', 'lm', 'mpl', 'lease', 'shippers', 'tr', 'buys'].forEach(function (t) {
+      var fs = ENT_FIELDS[t];
+      M.all(t).forEach(function (x) {
+        for (var i = 0; i < fs.length; i++) {
+          if (relNorm(x[fs[i]]).indexOf(nq) >= 0) { out[t].push(x); return; }
+        }
+      });
+    });
+    (ADV.deals || []).forEach(function (d) {
+      for (var i = 0; i < ENT_ADV_FIELDS.length; i++) {
+        if (relNorm(d[ENT_ADV_FIELDS[i]]).indexOf(nq) >= 0) { out.adv.push(d); return; }
+      }
+    });
+    out.total = out.props.length + out.dev.length + out.lm.length + out.mpl.length + out.lease.length +
+      out.shippers.length + out.tr.length + out.buys.length + out.adv.length;
+    return out;
+  }
+  function entMore(list, cap) {
+    return (list.length > cap) ? ' <span class="mini">상위 ' + n(cap) + '건 표시 · 전체 ' + n(list.length) + '건</span>' : '';
+  }
+  function entAdvTable(list, cap) {
+    if (!list.length) return '';
+    cap = cap || 30;
+    var h = '<div class="panel"><header><h2>자문사 딜 <span class="mini">' + n(list.length) + '건</span></h2>' + entMore(list, cap) +
+      '<span class="sp"></span><a class="mini" href="#advisors">자문사 현황 전체 →</a></header><div class="tbl-wrap"><table class="pf-mat"><thead><tr>' +
+      '<th>물건</th><th>매도·주체</th><th>자문사</th><th>단계</th><th>금액·규모</th></tr></thead><tbody>';
+    list.slice(0, cap).forEach(function (d) {
+      h += '<tr class="ent-row" data-advgo="' + esc(d.id) + '" title="누르면 자문사 현황의 이 딜 행으로 이동합니다">' +
+        '<td class="c-name">' + esc(d.name || '') + (d.asof ? '<span class="sub">기준 ' + esc(d.asof) + '</span>' : '') + '</td>' +
+        '<td class="mini">' + esc(d.seller || '—') + '</td><td class="mini">' + esc(d.advisor || '—') + '</td>' +
+        '<td><span class="tag">' + esc(d.stage || '—') + '</span></td>' +
+        '<td class="mini">' + esc([d.value, d.size].filter(Boolean).join(' · ') || '—') + '</td></tr>';
+    });
+    return h + '</tbody></table></div></div>';
+  }
+  function entPropTable(title, list, t, cap) {
+    if (!list.length) return '';
+    cap = cap || 40;
+    var h = '<div class="panel"><header><h2>' + esc(title) + ' <span class="mini">' + n(list.length) + '건</span></h2>' + entMore(list, cap) +
+      '</header><div class="tbl-wrap"><table class="pf-mat"><thead><tr>' +
+      '<th>물건</th><th>권역</th><th>운용·소유</th><th>상태</th><th>금액·규모</th></tr></thead><tbody>';
+    list.slice(0, cap).forEach(function (x) {
+      h += '<tr class="ent-row" data-open="' + esc(t) + ':' + esc(x.id) + '" title="누르면 상세가 열립니다">' +
+        '<td class="c-name">' + esc(x.name || '') + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
+        '<td>' + esc(x.region || '—') + '</td>' +
+        '<td class="mini">' + esc(x.amc || x.owner || '—') + '</td>' +
+        '<td>' + esc(x.status || x.stage || x.sub || '—') + '</td>' +
+        '<td class="mini">' + esc(x.price || x.gfa || x.scale || '—') + '</td></tr>';
+    });
+    return h + '</tbody></table></div></div>';
+  }
+  function entLeaseTable(list, cap) {
+    if (!list.length) return '';
+    cap = cap || 30;
+    var h = '<div class="panel"><header><h2>임대 리스팅 <span class="mini">' + n(list.length) + '건</span></h2>' + entMore(list, cap) +
+      '</header><div class="tbl-wrap"><table class="pf-mat"><thead><tr>' +
+      '<th>물건</th><th>권역</th><th>온도</th><th class="num">임대 가능</th><th class="num">임대료</th><th>상태</th></tr></thead><tbody>';
+    list.slice(0, cap).forEach(function (x) {
+      h += '<tr class="ent-row" data-open="lease:' + esc(x.id) + '" title="누르면 상세가 열립니다">' +
+        '<td class="c-name">' + esc(x.name || '') + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
+        '<td>' + esc(x.region || '—') + '</td><td>' + esc(x.temp || '—') + '</td>' +
+        '<td class="num">' + esc(x.avail ? py(x.avail) : '—') + '</td>' +
+        '<td class="num">' + esc(x.rent ? money(x.rent) : '—') + '</td>' +
+        '<td>' + esc(x.status || '—') + '</td></tr>';
+    });
+    return h + '</tbody></table></div></div>';
+  }
+  function entShipperTable(list) {
+    if (!list.length) return '';
+    var h = '<div class="panel"><header><h2>물류 화주 <span class="mini">' + n(list.length) + '건</span></h2></header><div class="tbl-wrap"><table class="pf-mat"><thead><tr>' +
+      '<th>화주</th><th>업종</th><th>구분</th><th>권역</th><th>확장·부족 권역</th></tr></thead><tbody>';
+    list.forEach(function (x) {
+      h += '<tr class="ent-row" data-shipdetail="' + esc(x.id) + '" title="누르면 화주 상세가 열립니다">' +
+        '<td class="c-name">' + esc(x.company || '') + '</td><td class="mini">' + esc(x.industry || '—') + '</td>' +
+        '<td class="mini">' + esc(x.role || '—') + '</td><td>' + esc(x.region || '—') + '</td>' +
+        '<td class="mini">' + esc(x.expansion || '—') + '</td></tr>';
+    });
+    return h + '</tbody></table></div></div>';
+  }
+  function entTrTable(list, t) {
+    if (!list.length) return '';
+    var h = '<div class="panel"><header><h2>' + (t === 'tr' ? 'TR(임차 수요)' : '매입 수요') + ' <span class="mini">' + n(list.length) + '건</span></h2></header>' +
+      '<div class="tbl-wrap"><table class="pf-mat"><thead><tr><th>접수</th><th>고객사</th><th>권역</th><th>면적</th><th>임대료·예산</th><th>메모</th></tr></thead><tbody>';
+    list.forEach(function (x) {
+      h += '<tr class="ent-row" data-open="' + esc(t) + ':' + esc(x.id) + '" title="누르면 상세가 열립니다">' +
+        '<td class="c-name">' + esc(x.no || '') + '<span class="sub">' + esc(x.title || '') + '</span></td>' +
+        '<td>' + esc(x.company || '비공개') + '</td><td>' + esc(x.region || '—') + '</td>' +
+        '<td class="mini">' + esc(x.area || '—') + '</td><td class="mini">' + esc(x.rent || x.price || '—') + '</td>' +
+        '<td class="mini">' + esc(String(x.memo || '').slice(0, 80)) + '</td></tr>';
+    });
+    return h + '</tbody></table></div></div>';
+  }
+  function viewEntity(q) {
+    var H = entHitList(q);
+    var total = H ? H.total : 0;
+    var qq = esc(H ? H.q : q);
+    var html = head('주체 검색', '', '');
+    html += '<div class="panel"><div class="body"><div class="ent-head"><div><div class="mini">검색어</div><div class="ent-q">' + qq + '</div></div>' +
+      '<span class="tag">' + n(total) + '건</span><span class="sp"></span>' +
+      '<button type="button" class="mini-btn" data-entback="1">← 이전 화면</button></div>' +
+      '<p class="mini" style="margin:8px 0 0">NBL 데이터에서 이 검색어가 <b>amc·owner·notes·이름·주소</b>(물건·개발·부지·임대), <b>회사명·업종·확장 권역</b>(화주), <b>고객사·메모</b>(TR·매입), <b>매도·주체·자문사·비고</b>(자문사 딜)에 들어 있는 레코드만 모았습니다(대소문자·공백 무시). 행을 누르면 상세가 열립니다.</p></div></div>';
+    if (!H || !total) {
+      html += '<div class="panel"><div class="body empty-inline">NBL 데이터에서 “' + qq + '”가 들어 있는 레코드를 찾지 못했습니다.</div></div>';
+      return html;
+    }
+    html += entAdvTable(H.adv);
+    html += entPropTable('물류 물건', H.props, 'props');
+    html += entPropTable('라스트마일', H.lm, 'lm');
+    html += entPropTable('개발(인허가)', H.dev, 'dev');
+    html += entPropTable('후보 부지', H.mpl, 'mpl');
+    html += entLeaseTable(H.lease);
+    html += entShipperTable(H.shippers);
+    html += entTrTable(H.tr, 'tr');
+    html += entTrTable(H.buys, 'buys');
+    return html;
+  }
+  function goEntity(q) {
+    closeModal();
+    var h = '#entity=' + encodeURIComponent(String(q || ''));
+    if ((location.hash || '') === h) render(true); else location.hash = h;
+  }
+
+  /* 관련 링크 칩 — data-relgo: p:<type>:<id>(물건 상세) · a:<adv id>(자문사 행) · s:<shipper id>(화주 상세) · e:<검색어>(주체 검색) */
+  function relResolveAdv(id) {
+    var a = ADV.deals || [];
+    for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i];
+    return null;
+  }
+  function relLabelOf(e) {
+    if (e.label) return e.label;
+    if (e.t === 'adv') { var d = relResolveAdv(e.id); return d ? (d.name || e.id) : e.id; }
+    if (e.t === 'ship') { var s = findItem('shippers', e.id); return s ? (s.company || e.id) : e.id; }
+    if (e.t === 'ent') return e.q || '';
+    var it = findItem(e.t, e.id);
+    return it ? (it.name || it.company || it.title || e.id) : e.id;
+  }
+  function relChipHTML(e, groupK) {
+    var lb = relLabelOf(e);
+    var k = e.k || (e.t === 'adv' ? '딜' : (groupK || '주체'));
+    var head = (k !== groupK ? '<span class="rel-k">' + esc(k) + '</span>' : '') + esc(lb);
+    if (e.t === 'adv') return '<button type="button" class="relchip" data-relgo="a:' + esc(e.id) + '" title="자문사 현황에서 이 딜 보기">' + head + '</button>';
+    if (e.t === 'ship') return '<button type="button" class="relchip" data-relgo="s:' + esc(e.id) + '" title="화주 상세 열기">' + head + '</button>';
+    if (e.t === 'ent') return '<button type="button" class="relchip" data-relgo="e:' + esc(e.q) + '" title="NBL에서 이 주체가 들어 있는 물건·자문사 딜 찾기">' + head + '</button>';
+    var it = findItem(e.t, e.id);
+    var h = '<button type="button" class="relchip" data-relgo="p:' + esc(e.t) + ':' + esc(e.id) + '" title="물건 상세 열기">' + head + '</button>';
+    if (it && hasCoord(it)) h += '<button type="button" class="relmap" data-relmap="' + esc(e.t) + ':' + esc(e.id) + '" title="지도에서 이 물건 보기" aria-label="지도에서 보기">🗺</button>';
+    return h;
+  }
+  function relBoxHTML(rows) {
+    var any = false;
+    (rows || []).forEach(function (r) { if (r.entries && r.entries.length) any = true; });
+    if (!any) return '';
+    var h = '<div class="relbox"><div class="relbox-h">🔗 관련 물건 · 매도자 · 매수자 <span class="mini">누르면 NBL 안에서 열립니다</span></div>';
+    rows.forEach(function (r) {
+      if (!r.entries || !r.entries.length) return;
+      h += '<div class="relrow"><span class="rel-g">' + esc(r.label) + '</span><span class="relchips">' +
+        r.entries.map(function (e) { return relChipHTML(e, r.k); }).join('') + '</span></div>';
+    });
+    return h + '</div>';
+  }
+  function brfRelatedHTML(b) {
+    var R = b && b.related;
+    if (!R) return '';
+    return relBoxHTML([
+      { label: '물건', k: '물건', entries: R.props || [] },
+      { label: '매도자', k: '매도자', entries: R.sellers || [] },
+      { label: '매수자', k: '매수자', entries: R.buyers || [] },
+      { label: '관련 주체', k: '주체', entries: R.parties || [] }
+    ]);
+  }
+
+  /* 아티클 자동 매칭 — 실제 물건명과 정확히 부분일치하는 것만(중복 이름·너무 짧은 이름·일반명사 제외) */
+  var REL_STOP_NAMES = { '국내물류센터': 1, '산하로지스틱스파크': 1 };
+  var REL_OK_NAMES = { '안양물류센터': 1, '분당야탑물류센터': 1 };
+  var REL_GEN_NAME = /^(?:저온|상온|라스트마일|복합)?물류센터\d*$|^물류창고\d*$/;
+  var REL_REGION_NAME = /^[가-힣]{2,3}물류센터\d*$/;
+  function relNameCands() {
+    var all = [];
+    ['props', 'dev', 'lm', 'mpl'].forEach(function (t) { M.all(t).forEach(function (x) { all.push([t, x.id, x.name || '']); }); });
+    var cnt = {};
+    all.forEach(function (r) { var nb = relNorm(relNameBase(r[2])); if (nb) cnt[nb] = (cnt[nb] || 0) + 1; });
+    var list = [];
+    all.forEach(function (r) {
+      var nb = relNorm(relNameBase(r[2]));
+      if (nb.length < 5) return;
+      if (cnt[nb] > 1) return;                       /* 같은 이름의 레코드가 여럿이면 어느 것인지 특정 불가 → 제외 */
+      if (REL_STOP_NAMES[nb]) return;
+      if (REL_GEN_NAME.test(nb)) return;
+      if (REL_REGION_NAME.test(nb) && !REL_OK_NAMES[nb]) return;
+      list.push({ t: r[0], id: r[1], nb: nb, name: r[2] });
+    });
+    return list;
+  }
+  function relAdvCands() {
+    var out = [], seen = {};
+    (ADV.deals || []).forEach(function (d) {
+      var nb = relNorm(relNameBase(d.name || ''));
+      if (nb.length < 5 || seen[nb]) return;
+      seen[nb] = 1;
+      if (REL_GEN_NAME.test(nb) || REL_REGION_NAME.test(nb)) return;
+      out.push({ t: 'adv', id: d.id, nb: nb, name: d.name || '' });
+    });
+    return out;
+  }
+  var REL_PARTY_STOP = ['미확인', '미공개', '비공개', '사업시행자', '신탁재산', '공동개발', '공동 개발', '우선협상', '시행사', '수익자', '자문', '매각 주관', '매각주관', '매각 추진', '매각추진', '관련 매각'];
+  var REL_PARTY_GENERIC = { '매도인': 1, '매수인': 1, '매수': 1, '매도': 1, '임대인': 1, '개인': 1, '투자': 1, '개발': 1, '공동': 1, '계열': 1, '대표': 1, '부지': 1, '물류센터': 1, '물류': 1, '센터': 1, '우협': 1, '사모펀드': 1, '블라인드펀드': 1, '신탁사': 1 };
+  var REL_PARTY_SHORT_OK = { '쿠팡': 1, '네이버': 1, '로젠': 1, '파스토': 1, '11번가': 1 };
+  function relSplitTokens(s) {
+    s = String(s == null ? '' : s).replace(/\(([^()]*)\)/g, ' · $1 · ').replace(/（([^（）]*)）/g, ' · $1 · ');
+    return s.split(/[·\/→,;:]|\s-\s| 및 | 그리고 /).map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  function relCleanParty(raw) {
+    var t = String(raw == null ? '' : raw).replace(/\(주\)|㈜|주식회사/g, '').replace(/\s+/g, ' ').trim();
+    t = t.replace(/^[\-·\/, ]+|[\-·\/, ]+$/g, '');
+    t = t.replace(/\s*(계열|우선협상대상자|매각 주관|매각주관|사모펀드|신탁재산|대표)$/, '').trim();
+    t = t.replace(/\s+(우협|매도|매수|비상장|임대인|매도인)$/, '').trim();
+    return t;
+  }
+  function relPartyIndex() {
+    var map = {}, order = [];
+    function add(raw, target, role) {
+      var t = relCleanParty(raw); if (!t) return;
+      var nt = relNorm(t); if (nt.length < 2) return;
+      for (var i = 0; i < REL_PARTY_STOP.length; i++) if (t.indexOf(REL_PARTY_STOP[i]) >= 0) return;
+      if (REL_PARTY_GENERIC[t]) return;
+      if (/^[0-9]+$/.test(nt)) return;
+      if (nt.length < 3 && !REL_PARTY_SHORT_OK[nt]) return;
+      var cur = map[nt];
+      if (!cur) { cur = map[nt] = { nb: nt, label: t, target: target, role: role }; order.push(cur); return; }
+      if (target.t === 'ship' && cur.target.t !== 'ship') cur.target = target;
+      if (role === '매도자') cur.role = '매도자';
+      else if (role === '화주' && cur.role !== '매도자') cur.role = '화주';
+    }
+    M.all('shippers').forEach(function (sh) {
+      var role0 = String(sh.role || '');
+      var co = String(sh.company || '').replace(/\s*\(.*?\)\s*$/, '').trim();
+      if (role0 === '리멤버 명함첩' && /^[A-Za-z]+$/.test(co)) return;
+      add(co, { t: 'ship', id: sh.id }, '화주');
+    });
+    (ADV.deals || []).forEach(function (d) {
+      relSplitTokens(d.seller || '').forEach(function (tok) {
+        tok = tok.replace(/\s*(계열|우선협상대상자|매각 주관|매각주관|사모펀드|신탁재산|대표)$/, '').trim();
+        add(tok, { t: 'ent' }, '매도자');
+      });
+    });
+    ['props', 'dev', 'lm', 'mpl'].forEach(function (tp) {
+      M.all(tp).forEach(function (x) {
+        ['amc', 'owner'].forEach(function (f) {
+          relSplitTokens(x[f] || '').forEach(function (tok) {
+            if (/^(매도인|임대인)/.test(tok)) return;
+            tok = tok.replace(/\s*(우협|매도|매수|비상장)$/, '').trim();
+            add(tok, { t: 'ent' }, '운용');
+          });
+        });
+      });
+    });
+    order.forEach(function (p) { if (p.target.t === 'ent') p.target.q = p.label; });
+    return order;
+  }
+  function relPartiesForText(text) {
+    var idx = relPartyIndex(), hits = [];
+    for (var i = 0; i < idx.length; i++) if (text.indexOf(idx[i].nb) >= 0) hits.push(idx[i]);
+    hits.sort(function (a, b) { return b.nb.length - a.nb.length; });
+    var keep = [];
+    hits.forEach(function (p) {
+      for (var j = 0; j < keep.length; j++) if (keep[j].nb.indexOf(p.nb) >= 0) return;
+      keep.push(p);
+    });
+    var rank = { '매도자': 0, '화주': 1, '운용': 2 };
+    keep.sort(function (a, b) { return (rank[a.role] == null ? 9 : rank[a.role]) - (rank[b.role] == null ? 9 : rank[b.role]) || b.nb.length - a.nb.length; });
+    return keep;
+  }
+  function artRelated(a) {
+    var text = relNorm(String(a.title || '') + ' ' + String(a.summary || ''));
+    if (!text) return null;
+    var props = [], usedNb = {};
+    relNameCands().forEach(function (r) {
+      if (text.indexOf(r.nb) >= 0) { props.push({ t: r.t, id: r.id, k: '물건' }); usedNb[r.nb] = 1; }
+    });
+    relAdvCands().forEach(function (r) {
+      if (usedNb[r.nb]) return;
+      if (text.indexOf(r.nb) >= 0) props.push({ t: 'adv', id: r.id, k: '딜' });
+    });
+    if (props.length > 6) props = props.slice(0, 6);
+    var parties = relPartiesForText(text).slice(0, 8).map(function (p) {
+      if (p.target.t === 'ship') return { t: 'ship', id: p.target.id, k: p.role === '매도자' ? '매도자' : '화주' };
+      return { t: 'ent', q: p.target.q || p.label, k: p.role };
+    });
+    if (!props.length && !parties.length) return null;
+    return { props: props, parties: parties };
+  }
+  function artRelatedHTML(a) {
+    var R = artRelated(a);
+    if (!R) return '';
+    return relBoxHTML([
+      { label: '물건', k: '물건', entries: R.props },
+      { label: '관련 주체', k: '주체', entries: R.parties }
+    ]);
+  }
   function openBriefing(idx) {
     var b = brfSorted()[idx];
     if (!b) return;
@@ -2460,6 +2783,7 @@
       (b.kind === 'daily' ? ' · 데일리 브리핑' : ' · 테마 브리핑') + (th ? ' · ' + esc(th) : '') + '</div>' +
       '<h2 class="read-title">' + esc(b.title || '(제목 없음)') + '</h2>' +
       (String(b.summary || '').trim() ? '<p class="read-sum">' + esc(String(b.summary)) + '</p>' : '') +
+      brfRelatedHTML(b) +
       '<div class="read-body brf-body">' + brfSafeHTML(b.body || '') + '</div>' +
       (tags.length ? '<div class="rd-tags">' + tags.map(function (t) { return '<span class="rd-tag">#' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
       srcHTML;
@@ -2522,6 +2846,7 @@
           return '<p class="mini" style="margin:0 0 5px;line-height:1.65"><b>' + esc(u.at || '') + '</b> · ' + esc(u.text || '') +
             ((u.src || u.url) ? ' <span style="color:#5b6b7d">— ' + (u.url ? '<a href="' + esc(u.url) + '" target="_blank" rel="noopener noreferrer">' + esc(u.src || u.url) + ' ↗</a>' : esc(u.src || '')) + '</span>' : '') + '</p>';
         }).join('') + '</div>' : '') +
+      artRelatedHTML(a) +
       '<div class="read-body">' + exHTML + '</div>' +
       (tags.length ? '<div class="rd-tags">' + tags.map(function (t) { return '<span class="rd-tag">#' + esc(t) + '</span>'; }).join('') + '</div>' : '');
     var link = a.final_url || a.url_final || a.url;
@@ -4531,7 +4856,7 @@
       var stCls = /종결/.test(stTxt) ? 'done' : (/계약|우선협상/.test(stTxt) ? 'tr' : '');
       var cfTxt = d.confidence || '미확인';
       var cfCls = cfTxt === '확인' ? 'done' : 'warn';
-      h += '<tr>' +
+      h += '<tr id="adv-' + esc(d.id) + '"' + (F.advFocus === d.id ? ' class="adv-focus"' : '') + '>' +
         '<td class="c-name"><b>' + esc(d.name || '') + '</b>' + (d.seller ? '<span class="sub">매도·주체: ' + esc(d.seller) + '</span>' : '') + (d.note ? '<span class="sub" style="white-space:normal;line-height:1.55">' + esc(d.note) + '</span>' : '') + '</td>' +
         '<td class="mini" style="white-space:normal;line-height:1.55">' + esc(d.location || '미확인') + (d.size ? '<br>' + esc(d.size) : '') + (d.value ? '<br><b>' + esc(d.value) + '</b>' : '') + '</td>' +
         '<td>' + esc(d.type || '—') + '</td>' +
@@ -5454,7 +5779,10 @@
       else if (raw === 'mpl' || raw === 'assets') F.tab = 'mpl';
       if (raw === 'auction') F.aucTab = '';
     }
-    current = NAV.filter(function (t) { return t.id === h; })[0] ? h : 'home';
+    /* 주체 검색 — #entity=<검색어> (브리핑·아티클 관련 주체 링크가 여기로 옵니다. 2026-12-29) */
+    var entq = '';
+    if (raw.indexOf('entity=') === 0) { try { entq = decodeURIComponent(raw.slice(7)); } catch (eEnt) { entq = raw.slice(7); } }
+    current = entq ? 'entity' : (NAV.filter(function (t) { return t.id === h; })[0] ? h : 'home');
     vestasGeneralOff();
     kbGeneralOff();
     /* 베스타스 레이어는 지도 기본값 off — 다른 탭으로 나가거나 지도를 새로 열면 다시 끕니다(2026-12-16). */
@@ -5473,8 +5801,15 @@
     else if (current === 'review') view.innerHTML = (M.isAdmin && M.isAdmin()) ? viewReview() : '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
     else if (current === 'requests') view.innerHTML = viewRequests();
     else if (current === 'advisors') view.innerHTML = viewAdvisors();
+    else if (current === 'entity') view.innerHTML = viewEntity(entq);
     else view.innerHTML = viewOps();
     wire();
+    /* 자문사 현황으로 이동한 경우(#advisors) 그 딜 행을 화면 가운데로 — 다른 탭으로 가면 표시 해제 */
+    if (current !== 'advisors') F.advFocus = '';
+    else if (F.advFocus) {
+      var afRow = document.getElementById('adv-' + F.advFocus);
+      if (afRow) setTimeout(function () { try { afRow.scrollIntoView({ block: 'center' }); } catch (eAf) { } }, 120);
+    }
     document.body.classList.toggle('mapmode', current === 'map');
     var kk = $('#nblKMap');
     if (kk) {
@@ -5664,8 +5999,31 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-auctab],[data-vtf],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-3dopen],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-mktheme],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist],[data-brf],[data-brfarch]')
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-auctab],[data-vtf],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-3dopen],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-mktheme],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist],[data-brf],[data-brfarch],[data-relgo],[data-relmap],[data-advgo],[data-entback]')
     if (!t) return;
+    /* 관련 물건 · 매도자 · 매수자 칩 (2026-12-29) — 현재 모달을 닫고 NBL 안에서 이동합니다. */
+    if (t.hasAttribute('data-relgo')) {
+      var rv = String(t.getAttribute('data-relgo') || '');
+      var rk = rv.slice(0, rv.indexOf(':'));
+      var rest = rv.slice(rk.length + 1);
+      if (rk === 'p') { var p2 = rest.split(':'); closeModal(); openDrawer(p2[0], p2.slice(1).join(':')); return; }
+      if (rk === 'a') { closeModal(); F.advFocus = rest; if ((location.hash || '') === '#advisors') render(true); else location.hash = '#advisors'; return; }
+      if (rk === 's') { closeModal(); F.editCt = ''; openShipperDetail(rest); return; }
+      if (rk === 'e') { goEntity(rest); return; }
+      return;
+    }
+    if (t.hasAttribute('data-relmap')) {
+      var rm = String(t.getAttribute('data-relmap') || '');
+      var rm2 = rm.split(':');
+      closeModal(); mapOpen(rm2[0], rm2.slice(1).join(':')); return;
+    }
+    if (t.hasAttribute('data-advgo')) {
+      closeModal(); F.advFocus = t.getAttribute('data-advgo');
+      if ((location.hash || '') === '#advisors') render(true); else location.hash = '#advisors'; return;
+    }
+    if (t.hasAttribute('data-entback')) {
+      if (window.history && window.history.length > 1) window.history.back(); else location.hash = '#home'; return;
+    }
     if (t.hasAttribute('data-go')) { location.hash = t.getAttribute('data-go'); return; }
     if (t.hasAttribute('data-shipdetail')) { F.editCt = ''; openShipperDetail(t.getAttribute('data-shipdetail')); return; }
     if (t.hasAttribute('data-ctsave')) { inlineContact(t); return; }
@@ -6169,7 +6527,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20261229e';
+    var VER = '20261229f';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {
