@@ -14,6 +14,9 @@ NBL 시장지표 갱신 — 권역별 평당 월 임대료 스냅샷 + 참고 �
   3) data/nbl_market.js 를 다시 써서 화면에 내려줄 최신/직전 스냅샷과
      참고 지표(work/nbl_sync/reference_rsquare_logistics.json)를 담는다.
   4) 자산별 캡레이트는 물류 물건(props)·LM notes 에 출처와 함께 적힌 값만 옮긴다.
+  5) 외부 리서치·참고 캡레이트(reference_cap_rates.json — Savills 공개 리서치 거래사례 20건,
+     권역·유형 통계, IM 본건 Cap)는 매 실행마다 읽어 cap_reference 로 병합한다.
+     이 파일은 pull_market.py 가 다시 써도 지워지지 않는다(별도 원본). 권역 평균은 표본 3건 이상만 계산한다.
 
 정기 갱신: 이 스크립트를 하루 한 번(기존 일일 점검 06:15 스케줄 뒤) 실행하면 된다.
 """
@@ -22,6 +25,7 @@ import json, re, sys, datetime, os, collections
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA = os.path.join(ROOT, 'data')   # nbl 저장소 루트의 data/ (GitHub Actions: rnjswnsdh-lab/nbl 체크아웃)
 REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference_rsquare_logistics.json')
+CAPREF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference_cap_rates.json')
 KST = datetime.timezone(datetime.timedelta(hours=9))
 
 # 권역 정의 — 순서가 화면 표시 순서. box=[서경도,남위도,동경도,북위도] (지도 이동용)
@@ -181,6 +185,46 @@ def cap_assets(data):
     return out
 
 
+def cap_reference():
+    """외부 리서치·참고 캡레이트(reference_cap_rates.json)를 병합하고 권역·유형 평균을 계산한다.
+    규칙: 수치(cap_pct)가 있는 거래사례만, 권역 평균은 표본 3건 이상일 때만 표시(display=True).
+    값은 원문 그대로 두고 평균만 단순평균으로 계산한다(추정·보간 없음)."""
+    if not os.path.exists(CAPREF):
+        return None
+    ref = json.load(open(CAPREF, encoding='utf-8'))
+    deals = ref.get('cap_deals') or []
+    z, t, allv = collections.OrderedDict(), collections.OrderedDict(), []
+    for d in deals:
+        c = d.get('cap_pct')
+        if not isinstance(c, (int, float)):
+            continue
+        allv.append(c)
+        if d.get('zone'):
+            z.setdefault(d['zone'], []).append(c)
+        if d.get('type'):
+            t.setdefault(d['type'], []).append(c)
+
+    def agg_vals(v):
+        return {'n': len(v), 'avg': round(sum(v) / len(v), 2), 'min': min(v), 'max': max(v)}
+
+    zone_avg = []
+    for k, v in sorted(z.items(), key=lambda kv: -len(kv[1])):
+        a = agg_vals(v)
+        a['zone'] = k
+        a['display'] = len(v) >= 3
+        zone_avg.append(a)
+    type_avg = []
+    for k, v in t.items():
+        a = agg_vals(v)
+        a['type'] = k
+        type_avg.append(a)
+    ref['zone_avg'] = zone_avg
+    ref['type_avg'] = type_avg
+    ref['all_avg'] = agg_vals(allv) if allv else None
+    ref['meta']['zone_rule'] = ref['meta'].get('zone_rule') or '권역 평균은 표본 3건 이상일 때만 계산·표시한다'
+    return ref
+
+
 def main():
     dry = '--dry-run' in sys.argv
     now = datetime.datetime.now(KST)
@@ -230,6 +274,7 @@ def main():
         'prev': prev,
         'reference': ref,
         'cap_assets': cap_assets(data),
+        'cap_reference': cap_reference(),
     }
 
     if dry:

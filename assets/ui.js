@@ -2606,19 +2606,116 @@
       '<br>' + esc(meta.refresh_note || '') + '</div>';
     h += '</div>';
 
-    /* 3) 캡레이트 — 출처 있는 값만 */
-    h += '<div class="panel"><header><h2>캡레이트</h2><span class="sp"></span><span class="muted">공개 출처 있는 값만 · 권역 평균은 3건 이상일 때만</span></header><div class="body">';
-    h += '<div class="mini">권역 평균 캡레이트는 표본 3건 이상일 때만 내도록 했습니다. 지금은 자산별 공개 값 ' + n((MK.cap_assets || []).length) + '건과 Rsquare 수도권·전국 통계만 있습니다.</div>';
-    if ((MK.cap_assets || []).length) {
-      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>자산</th><th>캡레이트</th><th>기준 시점</th><th>등급</th><th>출처</th></tr></thead><tbody>';
-      MK.cap_assets.forEach(function (a) {
-        h += '<tr><td class="c-name">' + esc(a.name) + '<span class="sub">' + esc(a.region || '') + '</span></td>' +
-          '<td>' + (a.cap != null ? '<b>' + a.cap.toFixed(1) + '%</b>' : esc(a.cap_text || '미확인')) + (a.cap_at_purchase ? '<span class="mini"> (매입시점 ' + a.cap_at_purchase + '%)</span>' : '') + '</td>' +
-          '<td class="mini">' + esc(a.asof || '') + '</td><td class="mini">' + esc(a.grade || '') + '</td><td class="mini">' + esc(a.src || '') + '</td></tr>';
+    /* 3) 캡레이트 — 공개 리서치 거래사례 · 권역/유형 통계 · IM 본건 참고(구분 배지 분리)
+       2026-12-29: 이 리서치/참고 데이터는 tools/nbl_sync/reference_cap_rates.json 에서
+       pull_market.py 가 매 실행마다 cap_reference 로 병합한다(재실행해도 사라지지 않음). */
+    var CR = (MK && MK.cap_reference) || null;
+    var cdeals = (CR && CR.cap_deals) || [];
+    var cold = (MK.cap_assets || []);
+    var ctotal = cdeals.length + cold.length;
+    var tagPub = '<span class="tag tr">공개 리서치</span>';
+    var tagIm = '<span class="tag" style="background:#fdeaea;color:#9a2a1f">IM 내부 참고</span>';
+    h += '<div class="panel"><header><h2>캡레이트</h2><span class="sp"></span><span class="muted">출처·구분 배지 분리 · 권역 평균은 3건 이상일 때만</span></header><div class="body">';
+    h += '<div class="mini" style="line-height:1.8">개별 거래사례 <b>' + n(ctotal) + '건</b> = 공개 리서치 ' + n(cdeals.length) + '건(Savills Korea Research &amp; Consultancy, 안양물류센터 매입 시장조사 2026.08.10 p38·p39) + 리츠 공시·보도 ' + n(cold.length) + '건. ' +
+      '<b>IM 본건 Cap</b>은 내부 참고(비공개 IM)로 <b>구분 배지</b>를 달아 공개 리서치와 따로 표시합니다. 권역 평균은 표본 3건 이상일 때만 계산합니다.</div>';
+
+    /* 3-a) 권역 평균 캡레이트 — 표본 3건 이상만 */
+    if (CR && (CR.zone_avg || []).length) {
+      var zsh = (CR.zone_avg || []).filter(function (z) { return z.display; });
+      var zlow = (CR.zone_avg || []).filter(function (z) { return !z.display; });
+      h += '<h3 style="margin:14px 0 6px">권역 평균 캡레이트 <span class="mini">공개 리서치 개별 거래사례 ' + n(((CR.all_avg || {}).n) || 0) + '건 단순평균 · 표본 3건 이상만 표시</span></h3>';
+      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>권역</th><th>표본</th><th>평균 Cap</th><th>범위</th></tr></thead><tbody>';
+      zsh.forEach(function (z) {
+        h += '<tr><td class="c-name">' + esc(z.zone) + '</td><td>' + n(z.n) + '건</td><td><b>' + Number(z.avg).toFixed(2) + '%</b></td><td class="mini">' + Number(z.min).toFixed(2) + ' ~ ' + Number(z.max).toFixed(2) + '%</td></tr>';
       });
       h += '</tbody></table></div>';
+      if (zlow.length) {
+        h += '<div class="mini" style="margin-top:4px">표본 3건 미만이라 평균을 내지 않은 권역: ' + zlow.map(function (z) { return '<span class="tag warn">표본 부족</span> ' + esc(z.zone) + ' ' + n(z.n) + '건(' + Number(z.min).toFixed(2) + '%)'; }).join(' · ') + '</div>';
+      }
+      /* 유형별 */
+      if ((CR.type_avg || []).length) {
+        h += '<h3 style="margin:14px 0 6px">유형별 캡레이트 <span class="mini">같은 20건 단순평균</span></h3>';
+        h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>유형</th><th>표본</th><th>평균 Cap</th><th>최저~최고</th></tr></thead><tbody>';
+        (CR.type_avg || []).forEach(function (t) {
+          h += '<tr><td class="c-name">' + esc(t.type) + '</td><td>' + n(t.n) + '건</td><td><b>' + Number(t.avg).toFixed(2) + '%</b></td><td class="mini">' + Number(t.min).toFixed(2) + ' ~ ' + Number(t.max).toFixed(2) + '%</td></tr>';
+        });
+        if (CR.all_avg) h += '<tr><td class="c-name">전체</td><td>' + n(CR.all_avg.n) + '건</td><td><b>' + Number(CR.all_avg.avg).toFixed(2) + '%</b></td><td class="mini">' + Number(CR.all_avg.min).toFixed(2) + ' ~ ' + Number(CR.all_avg.max).toFixed(2) + '%</td></tr>';
+        h += '</tbody></table></div>';
+      }
+    }
+
+    /* 3-b) 권역별·전국 시장 통계 (문서 원문 값) */
+    if (CR && (CR.regional_stats || []).length) {
+      var rsMain = (CR.regional_stats || []).filter(function (r) { return r.zone !== '물류센터 (시계열 전망)'; });
+      var rsFore = (CR.regional_stats || []).filter(function (r) { return r.zone === '물류센터 (시계열 전망)'; });
+      h += '<h3 style="margin:14px 0 6px">권역별·전국 시장 통계 <span class="mini">문서 원문 값 그대로 · 중앙권은 원문에 수치 없음</span></h3>';
+      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>구분</th><th>Cap</th><th>평당 매매가</th><th>E.Rent</th><th>거래금액</th><th>기준시점</th><th>출처</th></tr></thead><tbody>';
+      rsMain.forEach(function (r) {
+        h += '<tr><td class="c-name">' + esc(r.zone || '') + (r.type ? ' <span class="mini">' + esc(r.type) + '</span>' : '') +
+            ((r.cap_label || r.note) ? '<span class="sub">' + esc(r.cap_label || '') + (r.cap_label && r.note ? ' · ' : '') + esc(r.note || '') + '</span>' : '') + '</td>' +
+          '<td>' + (r.cap_pct != null ? '<b>' + Number(r.cap_pct) + '%</b>' : '<span class="tag warn">수치 없음</span>') + '</td>' +
+          '<td class="mini">' + esc(r.price_per_py || '—') + '</td>' +
+          '<td class="mini">' + esc(r.e_rent || '—') + '</td>' +
+          '<td class="mini">' + (r.volume_eok != null ? n(r.volume_eok) + '억원' + (r.area_man_py != null ? '<span class="sub"> ' + esc(r.area_man_py) + '만평</span>' : '') : '—') + '</td>' +
+          '<td class="mini">' + esc(r.asof || '') + '</td>' +
+          '<td class="mini">' + esc(r.src || '') + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+      if (rsFore.length) {
+        h += '<div class="mini" style="margin-top:4px">참고(전망, C&amp;W Research · 2024.12 드림물류센터 IM p43): ' +
+          rsFore.map(function (r) { return esc(r.cap_label || '') + ' ' + (r.cap_pct != null ? Number(r.cap_pct) + '%' : '—'); }).join(' · ') +
+          ' — 2024년 작성 전망치로 현재 실측(수도권 5.3%, 2026.1Q)과 어긋납니다(참고용).</div>';
+      }
+    }
+
+    /* 3-c) IM 본건 Cap — IM 내부 참고 / 공개 리서치 구분 배지 · 출처·기준시점 분리 */
+    if (CR && (CR.subject_caps || []).length) {
+      h += '<h3 style="margin:14px 0 6px">IM 본건 Cap <span class="mini">내부 참고 — 공개 리서치와 구분 배지로 나눠 표시</span></h3>';
+      (CR.subject_caps || []).forEach(function (s) {
+        var isIm = s.kind === 'IM 내부 참고';
+        h += '<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0">' +
+          '<div style="margin-bottom:6px"><b>' + esc(s.asset || '') + '</b> ' + (isIm ? tagIm : tagPub) +
+          ' <span class="mini">' + esc(s.doc || '') + ' · 기준 ' + esc(s.asof || '') + '</span></div>' +
+          '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>항목</th><th>Cap</th></tr></thead><tbody>' +
+          (s.items || []).map(function (it) {
+            return '<tr><td>' + esc(it.label || '') + '</td><td><b>' + (it.cap_pct != null ? Number(it.cap_pct).toFixed(2) + '%' : '미확인') + '</b></td></tr>';
+          }).join('') +
+          '</tbody></table></div>' +
+          '<div class="mini" style="line-height:1.8;margin-top:4px">출처: ' + esc(s.src || '') + ' · 기준 ' + esc(s.asof || '') + (isIm ? ' · <b>IM 내부 참고(대외 공유 금지)</b>' : '') + '</div>' +
+          (s.note ? '<div class="mini" style="line-height:1.7">' + esc(s.note) + '</div>' : '') + '</div>';
+      });
+    }
+
+    /* 3-d) 개별 거래사례 — 공개 리서치 20건 + 기존 리츠 공시·보도 2건 = 22건 */
+    if (ctotal) {
+      h += '<h3 style="margin:14px 0 6px">개별 거래사례 <span class="mini">' + n(ctotal) + '건 — 자산별 Cap rate(공개 리서치 20 + 리츠 공시·보도 2)</span></h3>';
+      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>자산</th><th>권역</th><th>유형</th><th>거래시점</th><th>매매가(억)</th><th>평당(만원)</th><th>연면적(평)</th><th>캡레이트</th><th>구분·등급</th><th>출처</th></tr></thead><tbody>';
+      cdeals.forEach(function (d) {
+        h += '<tr><td class="c-name">' + esc(d.name || '') + (d.city ? '<span class="sub">' + esc(d.city) + '</span>' : '') + '</td>' +
+          '<td class="mini">' + esc(d.zone || '') + '</td><td class="mini">' + esc(d.type || '') + '</td>' +
+          '<td class="mini">' + esc(d.deal_date || '') + '</td>' +
+          '<td>' + (d.price_eok != null ? n(d.price_eok) : '—') + '</td>' +
+          '<td>' + (d.ppp_man != null ? n(d.ppp_man) : '—') + '</td>' +
+          '<td>' + (d.area_py != null ? n(d.area_py) : '—') + '</td>' +
+          '<td>' + (d.cap_pct != null ? '<b>' + Number(d.cap_pct).toFixed(2) + '%</b>' : '미확인') + (d.note ? '<span class="sub">괴리 주석 ↓</span>' : '') + '</td>' +
+          '<td>' + tagPub + '<span class="sub">' + esc(d.grade || '') + '</span></td>' +
+          '<td class="mini">' + esc(d.src || '') + '</td></tr>';
+      });
+      cold.forEach(function (a) {
+        h += '<tr><td class="c-name">' + esc(a.name) + '<span class="sub">' + esc(a.region || '') + '</span></td>' +
+          '<td class="mini">' + esc(a.region || '') + '</td><td class="mini">—</td>' +
+          '<td class="mini">' + esc(a.asof || '') + '</td><td>—</td><td>—</td><td>—</td>' +
+          '<td>' + (a.cap != null ? '<b>' + Number(a.cap).toFixed(2) + '%</b>' : esc(a.cap_text || '미확인')) + (a.cap_at_purchase ? '<span class="mini"> (매입시점 ' + a.cap_at_purchase + '%)</span>' : '') + '</td>' +
+          '<td><span class="tag">공개 공시·보도</span><span class="sub">' + esc(a.grade || '') + '</span></td>' +
+          '<td class="mini">' + esc(a.src || '') + (a.note ? ' · ' + esc(a.note) : '') + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+      var dn = cdeals.filter(function (d) { return d.note; });
+      if (dn.length) h += '<div class="mini" style="line-height:1.7;margin-top:4px">괴리 주석 — ' + dn.map(function (d) { return '<b>' + esc(d.name) + '</b>: ' + esc(d.note); }).join(' / ') + '</div>';
+      h += '<div class="mini" style="line-height:1.7;margin-top:4px">개별 거래사례 20건 출처: Savills Korea Research &amp; Consultancy, 안양물류센터 매입 시장조사(2026.08.10) p38(상온 10건)·p39(복합 10건) — 공개 리서치 표 인용값. 기준시점은 각 거래시점(분기).</div>';
     }
     h += '</div></div>';
+
 
     /* 3-1) 물류 실거래 — 국토교통부 공장·창고 매매 신고 중 용도 '창고시설'만 (매일 자동 반영) */
     var RTD = window.NBL_RTMS_DEALS || { meta: {}, items: [] };
@@ -6072,7 +6169,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20261229c';
+    var VER = '20261229e';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {
