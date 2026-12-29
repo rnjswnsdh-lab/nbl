@@ -5,116 +5,290 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>NBL — 접속</title>
-<link rel="stylesheet" href="assets/nbl.css?v=20261222c">
+<!-- ============================================================================
+     NBL 접속 화면 (2026-12-29) — 시안 v2 이식
+     · 1단계 #nblGate(접속 게이트) ↔ 2단계 #loginScreen(본인 인증)은 같은 프레임의
+       좌(남색 지도 히어로) + 우(흰 카드) 레이아웃을 쓰며, 어느 순간에도 두 단계가
+       동시에 보이지 않습니다(한쪽은 .hide + hidden + display:none).
+     · nbl.css 는 이 페이지에서 로드하지 않습니다 — 스타일 충돌이 없도록 모든 클래스는
+       nblv2- 접두어로 스코프를 분리했습니다.
+     · 인증 전에는 assets/config.js · data/*.js 를 불러오지 않습니다.
+     · 히어로 수치: data/nbl_data.js meta.as_of 2026-12-29 기준 직접 집계 —
+       props 302 · dev 112 · mpl 107 · shippers 278 · lease 685 · 경공매 114 ·
+       자문사 현황(NBL_ADV.deals) 31.
+     ============================================================================ -->
 <style>
-  /* ── 접속 게이트 (2026-12-15) — 통과 전에는 아래 본인 인증 화면도 데이터도 열리지 않습니다 ── */
-  .nblgate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;
-    background:radial-gradient(120% 90% at 50% 0%,#163a5c 0%,#0b2338 55%,#071726 100%);box-sizing:border-box}
-  .nblgate-card{width:100%;max-width:420px;background:#fff;border-radius:18px;padding:28px 24px 22px;
-    box-shadow:0 24px 60px rgba(3,12,22,.45);box-sizing:border-box}
-  .nblgate-mark{display:inline-block;font-weight:800;letter-spacing:.14em;font-size:12px;color:#0b2a4a;
-    border:1.5px solid #0b2a4a;border-radius:6px;padding:3px 8px}
-  .nblgate-card h1{font-size:20px;line-height:1.35;margin:14px 0 6px;color:#0f1b2a;letter-spacing:-.2px}
-  .nblgate-sub{margin:0 0 18px;font-size:13px;line-height:1.6;color:#5b6b7d}
-  .nblgate-tabs{display:flex;gap:6px;background:#eef2f7;border-radius:10px;padding:4px;margin-bottom:16px}
-  .nblgate-tab{flex:1;border:0;background:transparent;border-radius:8px;padding:9px 6px;font-size:13px;
-    font-weight:700;color:#5b6b7d;cursor:pointer;font-family:inherit}
-  .nblgate-tab.is-on{background:#fff;color:#0b2a4a;box-shadow:0 1px 3px rgba(15,27,42,.14)}
-  .nblgate-panel label{display:block;font-size:12px;font-weight:700;color:#3c4c5e;margin:0 0 6px}
-  .nblgate-panel input{width:100%;box-sizing:border-box;height:44px;border:1px solid #cfd8e3;border-radius:10px;
-    padding:0 12px;font-size:15px;color:#0f1b2a;background:#fff;font-family:inherit}
-  .nblgate-panel input:focus{outline:none;border-color:#1f6feb;box-shadow:0 0 0 3px rgba(31,111,235,.14)}
-  .nblgate-btn{width:100%;height:44px;margin-top:10px;border:0;border-radius:10px;background:#0b2a4a;color:#fff;
-    font-size:14px;font-weight:800;cursor:pointer;font-family:inherit}
-  .nblgate-btn:disabled{opacity:.55;cursor:default}
-  .nblgate-row{margin-top:14px;padding-top:14px;border-top:1px solid #e8edf3}
-  .nblgate-hint{margin:10px 0 0;font-size:11.5px;line-height:1.55;color:#7b8a9b}
-  .nblgate-msg{margin:12px 0 0;font-size:12.5px;line-height:1.5;color:#c0392b;min-height:0}
-  .nblgate-msg.ok{color:#12805c}
-  .nblgate-note{margin:16px 0 0;padding-top:14px;border-top:1px solid #eef2f7;font-size:11px;line-height:1.6;color:#93a1b1}
-  .hide{display:none!important}
+  :root{
+    --navy:#0f2743; --navy-2:#17395f; --navy-deep:#071726; --gold:#b08d3f; --gold-l:#d9bd7d;
+    --ink:#0f1b2a; --muted:#5b6b7d; --line:#dce3ec; --blue:#2f6fed;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0;padding:0;height:100%}
+  body{
+    font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;
+    background:#071726; color:var(--ink); -webkit-font-smoothing:antialiased; font-size:16px; line-height:1.5;
+  }
+  button{font-family:inherit}
+  .hide{display:none !important}
+
+  /* ── 전체 골격: 왼쪽 히어로(남색 지도) + 오른쪽 흰 인증 패널 ─────────── */
+  .nblv2-gate{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.16fr) minmax(440px,.84fr);background:#fff}
+
+  /* ── 왼쪽 히어로 ─────────────────────────────────────────────── */
+  .nblv2-hero{position:relative;overflow:hidden;color:#fff;
+    background:
+      radial-gradient(90% 80% at 62% 38%,#123a61 0%,#0b2745 46%,#071a2f 100%);
+    display:flex;min-height:100vh}
+  .nblv2-hero:before{ /* 미세 망점 — 지도 위에 얹는 결 */
+    content:"";position:absolute;inset:0;
+    background-image:radial-gradient(rgba(160,200,255,.10) 1px,transparent 1.2px);
+    background-size:22px 22px;opacity:.35;pointer-events:none}
+  .nblv2-hero-map{position:absolute;top:0;right:-4%;height:100%;width:auto;max-width:none;
+    opacity:.98;pointer-events:none;user-select:none}
+  .nblv2-hero:after{ /* 왼쪽 글자 가독성용 어둠 그라데이션 */
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(90deg,rgba(6,20,36,.86) 0%,rgba(6,20,36,.52) 34%,rgba(6,20,36,0) 62%)}
+  .nblv2-hero-inner{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:space-between;
+    width:100%;padding:44px 48px 40px 56px;gap:28px}
+
+  .nblv2-hero-top{display:flex;align-items:center;gap:14px}
+  .nblv2-mark{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 11px;
+    border:1.5px solid rgba(255,255,255,.82);border-radius:8px;font-weight:800;letter-spacing:.18em;
+    font-size:13px;color:#fff;background:rgba(255,255,255,.04)}
+  .nblv2-hero-kicker{font-size:11.5px;letter-spacing:.2em;color:#9db8d6;font-weight:700}
+  .nblv2-hero-kicker b{color:var(--gold-l);font-weight:800}
+
+  .nblv2-hero-mid{max-width:520px}
+  .nblv2-hero-eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 18px;font-size:13px;font-weight:800;
+    letter-spacing:.14em;color:var(--gold-l)}
+  .nblv2-hero-eyebrow:before{content:"";width:26px;height:2px;background:var(--gold-l);border-radius:2px}
+  .nblv2-hero-mid h1{margin:0 0 18px;font-size:clamp(36px,3.7vw,54px);line-height:1.14;font-weight:800;
+    letter-spacing:-.025em;color:#fff;text-shadow:0 2px 24px rgba(2,10,20,.5)}
+  .nblv2-hero-mid h1 em{font-style:normal;color:#8cc0ff}
+  .nblv2-hero-sub{margin:0;color:#bcd0e4;font-size:15.5px;line-height:1.72;max-width:29em;letter-spacing:-.005em}
+
+  .nblv2-hero-foot{display:flex;flex-direction:column;gap:16px}
+  .nblv2-stats{display:flex;margin:0;padding:0;list-style:none;border-top:1px solid rgba(160,200,255,.22);
+    border-bottom:1px solid rgba(160,200,255,.22);max-width:540px}
+  .nblv2-stats li{flex:1;padding:14px 0 15px 16px;border-left:1px solid rgba(160,200,255,.16)}
+  .nblv2-stats li:first-child{border-left:0;padding-left:0}
+  .nblv2-stats b{display:block;font-size:clamp(22px,2vw,30px);font-weight:800;letter-spacing:-.02em;color:#fff;line-height:1.15}
+  .nblv2-stats span{display:block;margin-top:2px;font-size:12px;color:#9db8d6;font-weight:600;letter-spacing:.02em}
+  .nblv2-hero-note{margin:0;font-size:12px;line-height:1.6;color:#7f9cbd}
+  .nblv2-hero-note b{color:#b6cde6;font-weight:700}
+
+  /* ── 오른쪽 흰 인증 패널 ──────────────────────────────────────── */
+  .nblv2-formside{background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:40px 36px 30px;position:relative}
+  .nblv2-formside:before{ /* NAI 톤 — 아주 옅은 상단 블루 라인 */
+    content:"";position:absolute;left:0;top:0;right:0;height:3px;
+    background:linear-gradient(90deg,var(--navy) 0%,#2f6fed 55%,rgba(47,111,237,0) 100%);opacity:.9}
+  .nblv2-card{width:100%;max-width:396px}
+  .nblv2-badge-row{display:flex;align-items:center;gap:9px;margin-bottom:22px}
+  .nblv2-chip{display:inline-flex;align-items:center;height:26px;padding:0 8px;border:1.5px solid var(--navy);
+    border-radius:6px;font-weight:800;letter-spacing:.14em;font-size:11px;color:var(--navy)}
+  .nblv2-chip-l{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.01em}
+  .nblv2-card h2{margin:0 0 8px;font-size:26px;line-height:1.3;letter-spacing:-.02em;color:var(--ink);font-weight:800}
+  .nblv2-card .sub{margin:0 0 22px;font-size:13.5px;line-height:1.65;color:var(--muted)}
+
+  .nblv2-tabs{display:flex;gap:4px;background:#eef2f7;border-radius:11px;padding:4px;margin-bottom:20px}
+  .nblv2-tab{flex:1;border:0;background:transparent;border-radius:8px;padding:10px 6px;font-size:13.5px;
+    font-weight:700;color:#68788a;cursor:pointer;font-family:inherit;transition:background .15s,color .15s}
+  .nblv2-tab.is-on{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(15,27,42,.16)}
+  .nblv2-tab:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+  .nblv2-panel label{display:block;font-size:12.5px;font-weight:800;color:#37485b;margin:0 0 7px;letter-spacing:.01em}
+  .nblv2-panel input{width:100%;height:48px;border:1px solid #cdd7e3;border-radius:11px;padding:0 14px;
+    font-size:15.5px;color:var(--ink);background:#fff;font-family:inherit;transition:border-color .12s,box-shadow .12s}
+  .nblv2-panel input::placeholder{color:#9aa8b8}
+  .nblv2-panel input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px rgba(47,111,237,.14)}
+  .nblv2-btn{width:100%;height:48px;margin-top:10px;border:0;border-radius:11px;background:var(--navy);color:#fff;
+    font-size:14.5px;font-weight:800;cursor:pointer;font-family:inherit;letter-spacing:.01em;
+    transition:background .15s,transform .05s}
+  .nblv2-btn:hover{background:var(--navy-2)}
+  .nblv2-btn:active{transform:translateY(1px)}
+  .nblv2-btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  .nblv2-btn:disabled{opacity:.55;cursor:default}
+  .nblv2-row{margin-top:14px;padding-top:16px;border-top:1px solid #e8edf3}
+  .nblv2-row label{margin-top:0}
+  .nblv2-hint{margin:11px 2px 0;font-size:11.5px;line-height:1.6;color:#7c8b9c}
+  .nblv2-msg{margin:14px 0 0;font-size:12.5px;line-height:1.5;color:#b42318;min-height:0}
+  .nblv2-msg.ok{color:#127a57}
+  .nblv2-msg:empty{display:none}
+  .nblv2-note{margin-top:22px;padding-top:16px;border-top:1px solid #edf1f6;font-size:11.5px;line-height:1.65;color:#8695a6}
+  .nblv2-legal{margin:22px 0 0;font-size:11px;color:#a3b0be;letter-spacing:.01em}
+
+  /* ── 2단계 본인 인증 (게이트 통과 후) — 같은 좌우 골격, 폼 필드만 추가 ── */
+  .nblv2-field{margin-bottom:14px}
+  .nblv2-field label{display:block;font-size:12.5px;font-weight:800;color:#37485b;margin:0 0 7px;letter-spacing:.01em}
+  .nblv2-field input{width:100%;height:48px;border:1px solid #cdd7e3;border-radius:11px;padding:0 14px;
+    font-size:15.5px;color:var(--ink);background:#fff;font-family:inherit;transition:border-color .12s,box-shadow .12s}
+  .nblv2-field input::placeholder{color:#9aa8b8}
+  .nblv2-field input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px rgba(47,111,237,.14)}
+  .nblv2-field .hint{margin:7px 2px 0;font-size:11.5px;line-height:1.55;color:#7c8b9c}
+  .nblv2-invite{margin:0 0 12px;padding:10px 12px;background:#eef4ff;border:1px solid #c9dafc;border-radius:9px;
+    font-size:12.5px;line-height:1.55;color:#1e3d72}
+  .nblv2-err{margin:0 0 12px;padding:10px 12px;background:#fdecea;border:1px solid #f5c2bd;border-radius:9px;
+    font-size:12.5px;line-height:1.55;color:#8f1f14}
+  .nblv2-login-foot{margin-top:20px;padding-top:14px;border-top:1px solid #edf1f6;font-size:11.5px;line-height:1.65;color:#8695a6}
+
+  /* ── 좁은 화면(태블릿·모바일): 히어로가 위로 접힌다 ─────────────── */
+  @media (max-width:1020px){
+    .nblv2-gate{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+    .nblv2-hero{min-height:0}
+    .nblv2-hero-inner{padding:20px 20px 18px;gap:18px}
+    .nblv2-hero-map{right:-14px;top:50%;transform:translateY(-50%);height:286px;width:286px;opacity:.95}
+    .nblv2-hero:after{background:linear-gradient(90deg,rgba(6,20,36,.9) 0%,rgba(6,20,36,.62) 52%,rgba(6,20,36,.12) 100%)}
+    .nblv2-hero-eyebrow{margin-bottom:10px;font-size:11.5px}
+    .nblv2-hero-mid h1{font-size:30px;margin-bottom:0}
+    .nblv2-hero-sub{display:none}
+    .nblv2-hero-foot{gap:0}
+    .nblv2-stats{border:0;max-width:none;margin-top:14px}
+    .nblv2-stats li{padding:0 0 0 12px}
+    .nblv2-stats li:first-child{padding-left:0}
+    .nblv2-stats b{font-size:19px}
+    .nblv2-stats span{font-size:10.5px}
+    .nblv2-hero-note{display:none}
+    .nblv2-mark{height:28px;font-size:11px;padding:0 9px}
+    .nblv2-hero-kicker{font-size:10px}
+    .nblv2-formside{padding:22px 16px 26px;justify-content:flex-start}
+    .nblv2-formside:before{display:none}
+    .nblv2-card{max-width:440px}
+    .nblv2-badge-row{display:none}
+    .nblv2-card h2{font-size:21px;margin-bottom:4px}
+    .nblv2-card .sub{font-size:13px;margin-bottom:16px}
+    .nblv2-note{margin-top:16px;padding-top:12px}
+    .nblv2-legal{margin-top:14px}
+  }
+  @media (max-width:420px){
+    .nblv2-stats li:nth-child(4){display:none}
+    .nblv2-hero-map{right:-22px;height:262px;width:262px}
+  }
+  @media (prefers-reduced-motion:reduce){ .nblv2-btn,.nblv2-tab,.nblv2-panel input,.nblv2-field input{transition:none} }
 </style>
 </head>
 <body>
 
-<!-- ─────────── 접속 게이트 — 인증 전에는 데이터 스크립트를 불러오지 않습니다 ─────────── -->
-<section id="nblGate" class="nblgate" aria-label="접속 인증">
-  <div class="nblgate-card">
-    <span class="nblgate-mark">NBL</span>
-    <h1>NAI 비스킷 로지스틱스</h1>
-    <p class="nblgate-sub">물류 TFT 내부 운영 화면입니다.<br>등록된 회사 메일 인증 또는 접속코드로 들어옵니다.</p>
+<!-- ─────────── 1단계 · 접속 게이트 — 인증 전에는 데이터 스크립트를 불러오지 않습니다 ─────────── -->
+<section id="nblGate" class="nblv2-gate" aria-label="접속 인증">
 
-    <div class="nblgate-tabs" role="tablist" aria-label="인증 방식">
-      <button type="button" class="nblgate-tab is-on" data-tab="code" role="tab" aria-selected="true">접속코드</button>
-      <button type="button" class="nblgate-tab hide" id="nblTabEmail" data-tab="email" role="tab" aria-selected="false">이메일 인증</button>
-    </div>
+  <section class="nblv2-hero" aria-label="NAI 비스킷 로지스틱스">
+    <img class="nblv2-hero-map" src="assets/bg-logistics.svg" alt="" aria-hidden="true">
+    <div class="nblv2-hero-inner">
+      <header class="nblv2-hero-top">
+        <span class="nblv2-mark">NBL</span>
+        <span class="nblv2-hero-kicker">NAI KOREA · <b>LOGISTICS TFT</b></span>
+      </header>
 
-    <div id="nblPanelCode" class="nblgate-panel">
-      <label for="nblCode">접속코드</label>
-      <input id="nblCode" type="password" autocomplete="off" spellcheck="false" placeholder="접속코드">
-      <button id="nblCodeBtn" class="nblgate-btn" type="button">들어가기</button>
-    </div>
-
-    <div id="nblPanelEmail" class="nblgate-panel hide">
-      <label for="nblEmail">회사 메일</label>
-      <input id="nblEmail" type="email" inputmode="email" autocomplete="off" spellcheck="false" placeholder="name@naikorea.com">
-      <button id="nblSendBtn" class="nblgate-btn" type="button">인증번호 받기</button>
-      <div id="nblOtowRow" class="nblgate-row hide">
-        <label for="nblOtp">인증번호 6자리</label>
-        <input id="nblOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
-        <button id="nblVerifyBtn" class="nblgate-btn" type="button">입장</button>
+      <div class="nblv2-hero-mid">
+        <p class="nblv2-hero-eyebrow">물류 TFT 내부 운영 화면</p>
+        <h1>NAI 비스킷<br><em>로지스틱스</em></h1>
+        <p class="nblv2-hero-sub">전국의 물류 물건·개발 인허가·후보 부지·화주 사용센터를 한 화면에서 보고, 멤버가 등록한 활동이 그대로 데이터로 쌓입니다.</p>
       </div>
-      <p class="nblgate-hint">등록된 메일로만 인증번호가 발송됩니다. 명단에 없는 주소는 발송·통과되지 않습니다.</p>
-    </div>
 
-    <p id="nblMsg" class="nblgate-msg" role="status" aria-live="polite"></p>
-    <p class="nblgate-note">인증 전에는 목록·지도·아티클 데이터가 내려가지 않습니다.<br>한 번 통과하면 이 브라우저에서는 계속 열립니다.</p>
-  </div>
-</section>
-
-<!-- ─────────── 본인 인증 (게이트 통과 후) ─────────── -->
-<div class="login-wrap hide" id="loginScreen">
-  <section class="login-brand">
-    <div>
-      <div class="mark"><b>NBL</b></div>
-      <h1>NBL<br>물류 TFT 운영 화면</h1>
-      <p>화주 고객과 TR·물류 물건(LM)·개발 인허가·후보 부지를 한 곳에서 관리하고, 멤버가 등록한 활동이 그대로 데이터로 쌓입니다.</p>
-      <ul>
-        <li>화주 고객 관리 — 업종·권역·센터·확장 계획</li>
-        <li>TR 임차 니즈 → 외부 요청 → 회신 기록</li>
-        <li>물류 물건(LM)·개발 인허가·물류 가능 부지</li>
-        <li>멤버별 담당·활동 이력과 활동 공백 표시</li>
-      </ul>
+      <footer class="nblv2-hero-foot">
+        <!-- data/nbl_data.js meta.as_of 2026-12-29 직접 집계: counts.props 302 · counts.dev 112 · counts.mpl 107 · counts.shippers 278 · counts.lease 685 · 경공매 114 · NBL_ADV.deals 31 -->
+        <ul class="nblv2-stats" aria-label="데이터 현황 (2026-12-29 기준)">
+          <li><b>302</b><span>물류 물건</span></li>
+          <li><b>112</b><span>개발(인허가)</span></li>
+          <li><b>107</b><span>후보 부지</span></li>
+          <li><b>278</b><span>물류 화주</span></li>
+        </ul>
+        <p class="nblv2-hero-note"><b>기준 데이터 2026-12-29</b> · 임대 리스팅 685 · 경공매 114 · 자문사 현황 31 · 사내 운영 도구, 외부 공개하지 않습니다.</p>
+      </footer>
     </div>
-    <footer>
-      사내 운영 도구 · 외부 공개하지 않습니다.<br>
-      화주 담당자 이름·연락처는 화면과 내보내기에 표시하지 않습니다.
-    </footer>
   </section>
 
-  <section class="login-form">
-    <div class="login-card">
+  <section class="nblv2-formside">
+    <div class="nblv2-card">
+      <div class="nblv2-badge-row"><span class="nblv2-chip">NBL</span><span class="nblv2-chip-l">NAI 비스킷 로지스틱스</span></div>
+      <h2>접속</h2>
+      <p class="sub">물류 TFT 내부 운영 화면입니다.<br>등록된 회사 메일 인증 또는 접속코드로 들어옵니다.</p>
+
+      <div class="nblv2-tabs" role="tablist" aria-label="인증 방식">
+        <button type="button" class="nblv2-tab is-on" data-tab="code" role="tab" aria-selected="true">접속코드</button>
+        <button type="button" class="nblv2-tab hide" id="nblTabEmail" data-tab="email" role="tab" aria-selected="false">이메일 인증</button>
+      </div>
+
+      <div id="nblPanelCode" class="nblv2-panel">
+        <label for="nblCode">접속코드</label>
+        <input id="nblCode" type="password" autocomplete="off" spellcheck="false" placeholder="접속코드">
+        <button id="nblCodeBtn" class="nblv2-btn" type="button">들어가기</button>
+      </div>
+
+      <div id="nblPanelEmail" class="nblv2-panel hide">
+        <label for="nblEmail">회사 메일</label>
+        <input id="nblEmail" type="email" inputmode="email" autocomplete="off" spellcheck="false" placeholder="name@naikorea.com">
+        <button id="nblSendBtn" class="nblv2-btn" type="button">인증번호 받기</button>
+        <div id="nblOtowRow" class="nblv2-row hide">
+          <label for="nblOtp">인증번호 6자리</label>
+          <input id="nblOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+          <button id="nblVerifyBtn" class="nblv2-btn" type="button">입장</button>
+        </div>
+        <p class="nblv2-hint">등록된 메일로만 인증번호가 발송됩니다. 명단에 없는 주소는 발송·통과되지 않습니다.</p>
+      </div>
+
+      <p id="nblMsg" class="nblv2-msg" role="status" aria-live="polite"></p>
+      <p class="nblv2-note">인증 전에는 목록·지도·아티클 데이터가 내려가지 않습니다.<br>한 번 통과하면 이 브라우저에서는 계속 열립니다.</p>
+      <p class="nblv2-legal">계정 문의는 관리자에게 해 주세요.</p>
+    </div>
+  </section>
+</section>
+
+<!-- ─────────── 2단계 · 본인 인증 (게이트 통과 후에만 표시) ─────────── -->
+<div id="loginScreen" class="nblv2-gate nblv2-login hide" hidden aria-label="본인 인증">
+
+  <section class="nblv2-hero" aria-hidden="true">
+    <img class="nblv2-hero-map" src="assets/bg-logistics.svg" alt="" aria-hidden="true">
+    <div class="nblv2-hero-inner">
+      <header class="nblv2-hero-top">
+        <span class="nblv2-mark">NBL</span>
+        <span class="nblv2-hero-kicker">NAI KOREA · <b>LOGISTICS TFT</b></span>
+      </header>
+
+      <div class="nblv2-hero-mid">
+        <p class="nblv2-hero-eyebrow">본인 인증</p>
+        <h1>NBL 물류 TFT<br><em>운영 화면</em></h1>
+        <p class="nblv2-hero-sub">화주 고객과 TR·물류 물건(LM)·개발 인허가·후보 부지를 한 곳에서 관리하고, 멤버가 등록한 활동이 그대로 데이터로 쌓입니다.</p>
+      </div>
+
+      <footer class="nblv2-hero-foot">
+        <ul class="nblv2-stats" aria-label="데이터 현황 (2026-12-29 기준)">
+          <li><b>302</b><span>물류 물건</span></li>
+          <li><b>112</b><span>개발(인허가)</span></li>
+          <li><b>107</b><span>후보 부지</span></li>
+          <li><b>278</b><span>물류 화주</span></li>
+        </ul>
+        <p class="nblv2-hero-note"><b>기준 데이터 2026-12-29</b> · 임대 리스팅 685 · 경공매 114 · 자문사 현황 31 · 사내 운영 도구, 외부 공개하지 않습니다.</p>
+      </footer>
+    </div>
+  </section>
+
+  <section class="nblv2-formside">
+    <div class="nblv2-card">
+      <div class="nblv2-badge-row"><span class="nblv2-chip">NBL</span><span class="nblv2-chip-l">NAI 비스킷 로지스틱스</span></div>
       <h2>본인 인증</h2>
       <p class="sub">이름과 NAI 회사 메일로 들어옵니다.</p>
-      <div id="inviteNote" class="note hide"></div>
-      <div id="err" class="err hide"></div>
+      <div id="inviteNote" class="nblv2-invite hide"></div>
+      <div id="err" class="nblv2-err hide"></div>
       <form id="loginForm" autocomplete="off">
-        <div class="field">
+        <div class="nblv2-field">
           <label for="name">이름</label>
           <input id="name" name="name" placeholder="예) 권준오" required>
         </div>
-        <div class="field">
+        <div class="nblv2-field">
           <label for="email">회사 메일</label>
           <input id="email" name="email" type="email" placeholder="name@naikorea.com" required>
           <div class="hint">NAI 메일(@naikorea.com) 주소만 사용합니다.</div>
         </div>
-        <div class="field" id="codeField" style="display:none">
+        <div class="nblv2-field" id="codeField" style="display:none">
           <label for="code">접속코드</label>
           <input id="code" name="code" type="password" placeholder="관리자가 알려 준 코드">
         </div>
-        <button class="btn primary block" type="submit">들어가기</button>
+        <button class="nblv2-btn" type="submit">들어가기</button>
       </form>
-      <div class="login-foot">
+      <div class="nblv2-login-foot">
         계정 문의는 관리자에게 해 주세요.<br>
         멤버 초대는 관리자가 설정 화면에서 메일을 등록하면, 그 주소로 접속할 수 있습니다. 초대 메일은 자동 발송하지 않습니다.
       </div>
@@ -129,6 +303,8 @@
    · 접속코드는 사내 지도 서버와 같은 해시 방식(SHA-256 + 고정 salt)이며,
      검증은 화면이 아니라 사내 서버(Apps Script)에서 이뤄집니다. 소스에 비번/해시 없음.
    · 이메일 인증(등록 명단 전용)은 서버 배포 후 자동으로 켜집니다 — 아래 GATE.ping 참고.
+   · 2026-12-29: 1단계(#nblGate) ↔ 2단계(#loginScreen) 전환을 명시적으로 분리 —
+     게이트를 숨길 때 DOM 참조(#nblGate)의 class·hidden·display 를 모두 확실히 닫습니다.
    ========================================================================= */
 (function () {
   'use strict';
@@ -146,7 +322,7 @@
 
   function say(text, kind) {
     msg.textContent = text || '';
-    msg.className = 'nblgate-msg' + (kind === 'ok' ? ' ok' : '');
+    msg.className = 'nblv2-msg' + (kind === 'ok' ? ' ok' : '');
   }
   function unlocked() { try { return !!localStorage.getItem(GATE.key); } catch (e) { return false; } }
   function unlock(token, who) {
@@ -211,14 +387,14 @@
 
   /* ── 탭 ───────────────────────────────────────────── */
   function setTab(name) {
-    var tabs = document.querySelectorAll('.nblgate-tab');
+    var tabs = document.querySelectorAll('.nblv2-tab');
     for (var i = 0; i < tabs.length; i++) {
       var on = tabs[i].getAttribute('data-tab') === name;
-      tabs[i].className = 'nblgate-tab' + (on ? ' is-on' : '') + (tabs[i].id === 'nblTabEmail' && !emailReady ? ' hide' : '');
+      tabs[i].className = 'nblv2-tab' + (on ? ' is-on' : '') + (tabs[i].id === 'nblTabEmail' && !emailReady ? ' hide' : '');
       tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
     }
-    $('nblPanelCode').className = 'nblgate-panel' + (name === 'code' ? '' : ' hide');
-    $('nblPanelEmail').className = 'nblgate-panel' + (name === 'email' ? '' : ' hide');
+    $('nblPanelCode').className = 'nblv2-panel' + (name === 'code' ? '' : ' hide');
+    $('nblPanelEmail').className = 'nblv2-panel' + (name === 'email' ? '' : ' hide');
     say('');
     var focusEl = name === 'email' ? $('nblEmail') : $('nblCode');
     try { focusEl.focus({ preventScroll: true }); } catch (e) { /* noop */ }
@@ -230,7 +406,7 @@
     apiGet('type=gate_ping').then(function (j) {
       if (j && j.ok === true && (j.otp || j.otp === 1)) {
         emailReady = true;
-        $('nblTabEmail').className = 'nblgate-tab';
+        $('nblTabEmail').className = 'nblv2-tab';
         setTab('email');
       }
     }).catch(function () { /* 미배포·오프라인이면 접속코드만 */ });
@@ -260,7 +436,7 @@
     busy = true; $('nblSendBtn').disabled = true; say('발송 중…');
     apiPost({ action: 'gate_otp_request', site: GATE.site, email: email }).then(function (j) {
       if (j && j.ok === true) {
-        $('nblOtowRow').className = 'nblgate-row';
+        $('nblOtowRow').className = 'nblv2-row';
         say('인증번호를 보냈습니다. 메일함을 확인해 주세요. (' + (j.masked || email) + ')', 'ok');
         try { $('nblOtp').focus({ preventScroll: true }); } catch (e) { /* noop */ }
       } else { say(errorText(j)); }
@@ -283,7 +459,7 @@
       .then(function () { busy = false; $('nblVerifyBtn').disabled = false; });
   }
 
-  /* ── 게이트 통과 후: 기존 본인 인증 화면 ─────────────── */
+  /* ── 게이트 통과 후: 2단계 본인 인증 화면 ─────────────── */
   function loadScripts(list, done) {
     var i = 0;
     (function next() {
@@ -295,9 +471,23 @@
       document.body.appendChild(s);
     })();
   }
+  /* 1단계 → 2단계: 게이트를 완전히 닫고 본인 인증만 연다. 두 화면이 동시에 보이지 않는다. */
   function showLogin() {
-    screen.className = 'nblgate hide';
-    $('loginScreen').className = 'login-wrap';
+    var gateEl = $('nblGate'), loginEl = $('loginScreen');
+    if (gateEl) {
+      gateEl.className = 'nblv2-gate hide';
+      gateEl.hidden = true;
+      gateEl.setAttribute('aria-hidden', 'true');
+      gateEl.style.display = 'none';
+    }
+    if (loginEl && loginEl.getAttribute('data-open') === '1') return;
+    if (loginEl) {
+      loginEl.className = 'nblv2-gate nblv2-login';
+      loginEl.hidden = false;
+      loginEl.removeAttribute('aria-hidden');
+      loginEl.style.display = '';
+      loginEl.setAttribute('data-open', '1');
+    }
     loadScripts(['assets/config.js?v=20261220a', 'assets/store.js?v=20261223b'], initLogin);
   }
   function initLogin() {
@@ -335,10 +525,16 @@
   $('nblVerifyBtn').addEventListener('click', verifyCode);
   $('nblOtp').addEventListener('keydown', function (e) { if (e.key === 'Enter') verifyCode(); });
   $('nblEmail').addEventListener('keydown', function (e) { if (e.key === 'Enter') sendCode(); });
-  var tabBtns = document.querySelectorAll('.nblgate-tab');
+  var tabBtns = document.querySelectorAll('.nblv2-tab');
   for (var i = 0; i < tabBtns.length; i++) {
     (function (b) { b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); }); })(tabBtns[i]);
   }
+
+  /* 초기 상태 보정 — 2단계는 어떤 경로로도 게이트와 함께 떠 있지 않는다. */
+  (function ensureSingleStage() {
+    var loginEl = $('loginScreen');
+    if (loginEl) { loginEl.hidden = true; loginEl.style.display = 'none'; loginEl.className = 'nblv2-gate nblv2-login hide'; }
+  })();
 
   if (unlocked()) {
     /* 게이트를 이미 통과했고 저장된 로그인 세션도 있으면, 스크립트를 더 받기 전에 앱으로 바로 보냅니다(2026-12-17). */
