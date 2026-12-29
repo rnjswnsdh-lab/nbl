@@ -1206,7 +1206,7 @@
     if (/사용|운영|운용/.test(s)) return '#12a06b';
     return '#5b6a7a';
   }
-  function kmapName(x) { return x.name || x.title || x.company || x.id; }
+  function kmapName(x) { var nm = x.name || x.title || x.company || x.id; return x.co != null ? siteDispName(nm) : nm; }
   var vv = function (x) { return x && x.no != null; };
   function kmapRowHTML(it) {
     var x = it.x, name = kmapName(x);
@@ -1566,6 +1566,14 @@
   /* ── 화주 → 그 화주가 쓰는 센터만 지도에 ────────────────────────────
      매칭은 sites.co 의 회사명 부분과 화주 company 를 그대로 비교합니다(추상·유사명 연결 금지). */
   function compOf(co) { return String(co || '').split(' / ')[0].trim(); }
+  /* 사용센터 이름이 "회사 - 회사 …" 로 겹쳐 들어온 경우(예: 한국로지스풀 - 한국로지스풀 인천물류센터),
+     화면에 보이는 이름만 회사명을 한 번만 남깁니다. 원본 데이터(s.name)는 그대로 둡니다. */
+  function siteDispName(nm) {
+    var s = String(nm || ''), m = s.match(/^(.+?)\s+-\s+(.+)$/);
+    if (!m) return s;
+    var a = m[1].trim(), b = m[2].trim();
+    return b.indexOf(a) === 0 ? b : s;
+  }
   function shipperOfSite(s) {
     if (!s) return null;
     var nm = compOf(s.co);
@@ -1606,7 +1614,9 @@
   }
   function shipperHTML(sh, focusId) {
     var centers = shipperSites(sh), withC = centers.filter(hasCoord);
-    var h = '<div class="vs-head"><span class="vs-no">화주</span>' +
+    /* .mpanel 은 가운데 팝업(딤 배경 + .mpcard 흰 카드)이라 다른 상세(kmapDetailHTML·vSlideHTML)처럼
+       .mpcard 로 감쌉니다 — 감싸지 않으면 조각들이 투명한 배경 위에 가로로 흩어집니다. */
+    var h = '<div class="mpcard"><div class="vs-head"><span class="vs-no">화주</span>' +
       '<span class="vs-tag" style="background:#f97316">사용 센터 ' + n(centers.length) + '곳</span>' +
       '<span class="sp"></span><button type="button" class="mp-x" data-kclose aria-label="닫기">×</button></div>';
     h += '<h2 class="vs-t">' + esc(sh.company) + '</h2>';
@@ -1635,14 +1645,14 @@
       centers.forEach(function (s) {
         var ok = hasCoord(s);
         h += '<button type="button" class="shcrow' + (String(focusId) === String(s.id) ? ' on' : '') + '" data-scgo="' + esc(s.id) + '">' +
-          '<span class="shcn">' + esc(s.name) + '</span>' +
+          '<span class="shcn">' + esc(siteDispName(s.name)) + '</span>' +
           '<span class="mini">' + esc([s.address, s.scale, s.status].filter(Boolean).join(' · ')) + (ok ? '' : ' · 좌표 미확인') + '</span></button>';
       });
       h += '</div>';
     }
     h += '</section></div>';
     h += '<div class="vs-foot"><span class="mini">' + esc(compOf((centers[0] || {}).co) || sh.company) + ' 센터만 표시 중</span><span class="sp"></span>' +
-      '<button type="button" class="mp-btn" data-goshipclear="1">필터 해제</button></div>';
+      '<button type="button" class="mp-btn" data-goshipclear="1">필터 해제</button></div></div>';
     return h;
   }
   function siteOpenShipper(siteId, o) {
@@ -5144,7 +5154,7 @@
     var h = '<div class="cns">';
     sites.slice(0, 12).forEach(function (s) {
       h += '<div class="cns-r"><span class="cns-reg">' + esc(s.region || '권역 미확인') + '</span>' +
-        '<span class="cns-nm">' + esc(s.name || '') + ' <span class="mini">' + esc(s.address || '소재지 미확보') + (s.scale ? ' · ' + esc(s.scale) : '') + '</span></span></div>';
+        '<span class="cns-nm">' + esc(siteDispName(s.name) || '') + ' <span class="mini">' + esc(s.address || '소재지 미확보') + (s.scale ? ' · ' + esc(s.scale) : '') + '</span></span></div>';
     });
     if (sites.length > 12) h += '<div class="mini">외 ' + (sites.length - 12) + '곳</div>';
     return h + '</div>';
@@ -6556,7 +6566,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20261229g';
+    var VER = '20261229h';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {
