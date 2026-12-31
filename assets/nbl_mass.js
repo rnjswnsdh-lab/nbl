@@ -1283,7 +1283,7 @@
       var sel = el.querySelector('.nm-row.sel');
       if (sel) {
         var rt = sel.getBoundingClientRect(), ct = el.getBoundingClientRect();
-        if (rt.top < ct.top || rt.bottom > ct.bottom - 8) el.scrollTop += (rt.top - ct.top - 70);
+        if (rt.top < ct.top + 4 || rt.bottom > ct.bottom - 8) el.scrollTop += (rt.top - ct.top - 62);
         if (el.scrollTop < 0) el.scrollTop = 0;
       } else el.scrollTop = 0;
     }
