@@ -14,6 +14,81 @@
 (function () {
   'use strict';
   var S = { root: null, map: null, open: false, onPick: null, items: [] };
+  /* ── 우클릭(컨텍스트 메뉴) 위치 안내 (2026-12-31) ───────────────────────
+     2D 지도와 같은 규칙입니다: 좌클릭은 등록 자산(핀)만 상세로 가고, 우클릭은 그 지점의
+     주소·지번과 카카오맵·로드뷰 링크를 보여 줍니다. 로드뷰는 2D 지도와 같은 NBL_ROADVIEW 모달을 씁니다. */
+  var CTX = { el: null, seq: 0, point: null, geo: null };
+  function ctxClose() { if (CTX.el) CTX.el.style.display = 'none'; CTX.seq++; }
+  function ctxEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function ctxReverse(lat, lng, cb) {
+    try {
+      if (!(window.kakao && kakao.maps && kakao.maps.services && typeof kakao.maps.services.Geocoder === 'function')) { cb(null, '주소 서비스를 불러오지 못했습니다'); return; }
+      if (!CTX.geo) CTX.geo = new kakao.maps.services.Geocoder();
+      CTX.geo.coord2Address(lng, lat, function (res, st) {
+        if (st === kakao.maps.services.Status.OK && res && res[0]) {
+          var a = res[0].address || {}, ra = res[0].road_address || res[0].roadAddress || null;
+          cb({ jibun: a.address_name || '', road: (ra && ra.address_name) || '', building: (ra && ra.building_name) || '' }, '');
+        } else cb(null, '주소를 확인할 수 없습니다');
+      });
+    } catch (e) { cb(null, '주소를 확인할 수 없습니다'); }
+  }
+  function ctxHtml(p) {
+    var rows = [];
+    if (p.loading) rows.push('<div class="p3ctx-row"><span>주소</span><b>주소를 확인하는 중…</b></div>');
+    else {
+      if (p.jibun) rows.push('<div class="p3ctx-row"><span>지번</span><b>' + ctxEsc(p.jibun) + '</b></div>');
+      if (p.road) rows.push('<div class="p3ctx-row"><span>도로명</span><b>' + ctxEsc(p.road) + '</b></div>');
+      if (p.building) rows.push('<div class="p3ctx-row"><span>건물명</span><b>' + ctxEsc(p.building) + '</b></div>');
+      if (!p.jibun && !p.road && !p.building) rows.push('<div class="p3ctx-row"><span>주소</span><b>' + ctxEsc(p.note || '주소를 확인할 수 없습니다') + '</b></div>');
+    }
+    rows.push('<div class="p3ctx-row"><span>좌표</span><b>' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + '</b></div>');
+    var nm = p.building || p.jibun || '위치';
+    var kakao = 'https://map.kakao.com/link/map/' + encodeURIComponent(nm) + ',' + p.lat + ',' + p.lng;
+    return '<div class="p3ctx-head"><b>📍 ' + ctxEsc(p.title || '우클릭 위치') + '</b><button type="button" class="p3ctx-x" data-p3ctxclose aria-label="닫기">×</button></div>' +
+      '<div class="p3ctx-rows">' + rows.join('') + '</div>' +
+      '<div class="p3ctx-acts">' +
+      '<button type="button" class="p3ctx-btn rv" data-p3ctxrv' + (window.NBL_ROADVIEW ? '' : ' disabled') + '>📷 로드뷰</button>' +
+      '<a class="p3ctx-btn" href="' + kakao + '" target="_blank" rel="noopener noreferrer">카카오맵 ↗</a>' +
+      '</div>';
+  }
+  function ctxOpen(root, mapEl, lngLat, point) {
+    if (!CTX.el) {
+      CTX.el = document.createElement('div');
+      CTX.el.className = 'p3ctx';
+      root.appendChild(CTX.el);
+      CTX.el.addEventListener('click', function (ev) {
+        var t = ev.target && ev.target.closest ? ev.target.closest('[data-p3ctxclose],[data-p3ctxrv]') : null;
+        if (!t) return;
+        if (t.hasAttribute('data-p3ctxclose')) { ctxClose(); return; }
+        if (t.hasAttribute('data-p3ctxrv')) {
+          var p = CTX.point;
+          if (p && window.NBL_ROADVIEW) window.NBL_ROADVIEW.open({ lat: p.lat, lng: p.lng, name: p.building || p.jibun || '' });
+        }
+      });
+    }
+    var lat = +lngLat.lat, lng = +lngLat.lng;
+    if (!isFinite(lat) || !isFinite(lng)) return;
+    var seq = ++CTX.seq;
+    var p = { lat: lat, lng: lng, title: '우클릭 위치', loading: true, jibun: '', road: '', building: '', note: '' };
+    CTX.point = p;
+    CTX.el.innerHTML = ctxHtml(p);
+    CTX.el.style.display = 'block';
+    var rr = root.getBoundingClientRect(), mr = mapEl.getBoundingClientRect();
+    var x = (mr.left - rr.left) + point.x + 10, y = (mr.top - rr.top) + point.y + 10;
+    var w = CTX.el.offsetWidth, h = CTX.el.offsetHeight;
+    if (x + w > rr.width - 8) x = Math.max(8, (mr.left - rr.left) + point.x - w - 10);
+    if (y + h > rr.height - 8) y = Math.max(8, rr.height - h - 8);
+    CTX.el.style.left = Math.round(x) + 'px'; CTX.el.style.top = Math.round(y) + 'px';
+    ctxReverse(lat, lng, function (r, err) {
+      if (seq !== CTX.seq) return;
+      var np = { lat: lat, lng: lng, title: '우클릭 위치', loading: false,
+        jibun: (r && r.jibun) || '', road: (r && r.road) || '', building: (r && r.building) || '', note: err || '' };
+      CTX.point = np;
+      var keepX = CTX.el.style.left, keepY = CTX.el.style.top;
+      CTX.el.innerHTML = ctxHtml(np);
+      CTX.el.style.left = keepX; CTX.el.style.top = keepY;
+    });
+  }
   var COLORS = { '오피스': '#12a06b', '물류': '#2f6fed', '호텔': '#e5484d', '데이터센터': '#8b5cf6', '골프': '#eab308' };
   var LIB_URL = 'vendor/maplibre-gl.js';
   var CSS_URL = 'vendor/maplibre-gl.css';
@@ -35,6 +110,7 @@
     if (S.root && S.root.parentNode) S.root.parentNode.removeChild(S.root);
     if (S.map) { try { S.map.remove(); } catch (e) { /* noop */ } }
     S.root = null; S.map = null; S.open = false;
+    CTX.el = null; CTX.seq++; CTX.point = null;
     document.body.style.overflow = '';
   }
   function open(items, onPick, opts) {
@@ -114,6 +190,13 @@
         });
         map.on('mouseenter', 'jk-assets-circle', function () { map.getCanvas().style.cursor = 'pointer'; });
         map.on('mouseleave', 'jk-assets-circle', function () { map.getCanvas().style.cursor = ''; });
+        /* 우클릭: 그 지점 주소·지번 + 카카오맵·로드뷰 링크 (좌클릭은 등록 자산 핀만 반응) */
+        map.on('contextmenu', function (ev) {
+          if (!ev || !ev.lngLat) return;
+          var ll = (typeof ev.lngLat.wrap === 'function') ? ev.lngLat.wrap() : ev.lngLat;
+          ctxOpen(root, root.querySelector('#p3map'), ll, ev.point || { x: 0, y: 0 });
+        });
+        map.on('click', function () { ctxClose(); });
         if (single) {
           /* 단건 — 로드 직후 그 좌표로 카메라를 고정: 기울기 60°·확대 16.3(건물 매스가 3D 로 보임) */
           try { map.jumpTo({ center: [focused.lng, focused.lat], zoom: 16.3, pitch: 60, bearing: map.getBearing() || -18 }); } catch (e) { /* noop */ }

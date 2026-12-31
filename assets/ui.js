@@ -1321,6 +1321,11 @@
         F.mapReturn = null;   /* 지도에서 직접 고른 뒤 닫으면 이전 탭으로 돌아가지 않습니다 */
         kmapSelect(target.t, target.x.id, { pan: true });
       });
+      /* 등록 자산을 우클릭해도 같은 주소·지번·로드뷰 팝업 (2026-12-31) — 좌클릭 상세 열기는 그대로 */
+      kakao.maps.event.addListener(marker, 'rightclick', function () {
+        KMAP._rclickAt = Date.now();
+        showMapPoint(+a.lat, +a.lng, { title: marker.getTitle ? marker.getTitle() : kmapName(a) });
+      });
       g.forEach(function (it) { KMAP.index[it.t + ':' + it.x.id] = marker; });
       markers.push(marker);
     });
@@ -1353,7 +1358,8 @@
       return '<span class="lg-item"><i style="background:' + L.c + '"></i>' + L.n + ' <b>' + n(counts[L.k]) + '</b></span>';
     }).join('') +
       '<span class="lg-sep"></span><span class="lg-item"><b>숫자</b> = 같은 위치 중첩</span>' +
-      '<span class="lg-item"><span class="lg-ring"></span><b>검은 테두리</b> = 선택</span>';
+      '<span class="lg-item"><span class="lg-ring"></span><b>검은 테두리</b> = 선택</span>' +
+      '<span class="lg-item lg-hint"><b>좌클릭</b> 자산 상세 · <b>우클릭</b> 주소·로드뷰</span>';
   }
   function kmapFieldRows(t, x) {
     var rows = [];
@@ -1422,6 +1428,7 @@
   }
   function kmapSelect(t, id, o) {
     o = o || {};
+    clearMapGeoPin();   /* 등록 자산을 열면 우클릭 위치 팝업은 닫습니다 (2026-12-31) */
     var it = null;
     KMAP.items.forEach(function (a) { if (a.t === t && a.x.id === id) it = a; });
     if (!it) return;
@@ -1963,16 +1970,32 @@
     });
     /* 컨테이너 크기가 늦게 잡히는 경우(모바일·탭 전환) 한 번 더 배치합니다. */
     [600, 1200].forEach(function (ms) { setTimeout(function () { try { KMAP.map && KMAP.map.relayout(); } catch (e) {} }, ms); });
-    kakao.maps.event.addListener(KMAP.map, 'click', function (e) {
+    /* ── 좌클릭 / 우클릭 분리 (2026-12-31) ──────────────────────────────
+       · 좌클릭: 등록된 자산(마커)만 상세가 열립니다 — 마커 클릭 리스너가 처리합니다.
+         빈 지도를 좌클릭하면 아무것도 열지 않습니다(열려 있던 상세·위치 팝업만 닫음).
+       · 우클릭(contextmenu): 등록 여부와 관계없이 그 지점의 주소·지번 팝업 + 카카오맵·로드뷰 링크. */
+    el.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+    /* 위치 팝업(.mpin-card) 안의 버튼을 누를 때는 지도 클릭으로 취급하지 않습니다. */
+    el.addEventListener('pointerdown', function (ev) {
+      KMAP._inPopup = !!(ev.target && ev.target.closest && ev.target.closest('.mpin-card'));
+    }, true);
+    kakao.maps.event.addListener(KMAP.map, 'click', function () {
+      if (KMAP._inPopup) { KMAP._inPopup = false; return; }
       if (KMAP.selected) mapClose(); else if (VSEL || VEX) vClearSel(); else if (F.ship) { /* 화주 필터 유지 */ }
-      /* 지도 클릭 위치 — 지번·도로명·건물명 핀과 정보 팝업 (2026-12-20) */
-      if (e && e.latLng) showMapPoint(e.latLng.getLat(), e.latLng.getLng());
+      clearMapGeoPin();
+    });
+    kakao.maps.event.addListener(KMAP.map, 'rightclick', function (e) {
+      if (!e || !e.latLng) return;
+      /* 마커 우클릭이 먼저 처리되면 그 좌표로 이미 띄웠으므로 건너뜁니다. */
+      if (Date.now() - (KMAP._rclickAt || 0) < 400) return;
+      showMapPoint(e.latLng.getLat(), e.latLng.getLng());
     });
     /* 지도가 다시 만들어져도 로드뷰 도로(파란 선) 오버레이를 이어 켭니다 (2026-12-20) */
     if (wasRv) setTimeout(function () { applyRoadviewOverlay(true); }, 80);
   }
-  /* ────────────────────────── 🌐 지도 클릭 위치 안내 · 전체 지번/건물명 검색 · 로드뷰 (2026-12-20) ──────────────────────────
-     · 지도 클릭 → 클릭 좌표의 지번·도로명·건물명(카카오 역지오코딩) + 파란 핀 + 정보 팝업([📷 로드뷰])
+  /* ────────────────────────── 🌐 지도 우클릭 위치 안내 · 전체 지번/건물명 검색 · 로드뷰 (2026-12-20, 2026-12-31 우클릭으로 이동) ──────────────────────────
+     · 지도 우클릭 → 그 좌표의 지번·도로명·건물명(카카오 역지오코딩) + 파란 핀 + 정보 팝업([📷 로드뷰], [카카오맵 ↗])
+     · 좌클릭은 등록된 자산(마커)만 상세를 엽니다 — 빈 지도 좌클릭은 아무것도 열지 않습니다.
      · 검색창(#mapQ): 내부 DB 검색(kmapItems)과 함께 카카오 주소(지번·도로명)·장소/건물·사업지 키워드 검색을 병행
        → "지도에서 찾은 위치" 후보 → 누르면 지도 이동 + 핀 + 정보 팝업
      · 로드뷰: 지도 내 [📷 로드뷰] 버튼(로드뷰 도로 ROADVIEW 오버레이 + 카카오 로드뷰 패널) · 팝업 [📷 로드뷰] ·
@@ -2104,12 +2127,25 @@
     clearMapGeoPin();
     var pos = new kakao.maps.LatLng(p.lat, p.lng);
     try {
-      MGEO.pin = new kakao.maps.Marker({ position: pos, image: mgeoPinImage(), title: p.title || p.addr || '지도 위치', zIndex: 30 });
+      /* 파란 핀은 clickable:false + pointer-events:none — 그 아래 등록 자산 마커를 좌클릭으로 열 수 있게 통과시킵니다. */
+      MGEO.pin = new kakao.maps.Marker({ position: pos, image: mgeoPinImage(), title: p.title || p.addr || '지도 위치', zIndex: 30, clickable: false });
       MGEO.pin.setMap(KMAP.map);
+      var pim = KMAP.el ? KMAP.el.querySelectorAll('img') : [];
+      for (var pi = 0; pi < pim.length; pi++) {
+        if (pim[pi].src && pim[pi].src.indexOf('%232563eb') >= 0) pim[pi].style.pointerEvents = 'none';
+      }
     } catch (e0) { /* noop */ }
     try {
       MGEO.popup = new kakao.maps.CustomOverlay({ position: pos, content: mgeoPopupHtml(p), xAnchor: 0.5, yAnchor: 1.55, zIndex: 31, clickable: true });
       MGEO.popup.setMap(KMAP.map);
+      /* 지도 위쪽에 너무 가까운 지점이면 팝업이 헤더 밑으로 잘리므로 핀 아래쪽에 다시 띄웁니다. */
+      var card = document.querySelector('.mpin-card');
+      var er = KMAP.el ? KMAP.el.getBoundingClientRect() : null;
+      if (card && er && card.getBoundingClientRect().top < er.top + 6) {
+        try { MGEO.popup.setMap(null); } catch (e2) { /* noop */ }
+        MGEO.popup = new kakao.maps.CustomOverlay({ position: pos, content: mgeoPopupHtml(p), xAnchor: 0.5, yAnchor: -0.28, zIndex: 31, clickable: true });
+        MGEO.popup.setMap(KMAP.map);
+      }
     } catch (e1) { /* noop */ }
     MGEO.pinData = { lat: p.lat, lng: p.lng, title: p.title || '', addr: p.addr || '', road: p.road || '', building: p.building || '' };
     if (NBRV.open) {
@@ -2127,7 +2163,7 @@
         MGEO.geocoder.coord2Address(p.lng, p.lat, function (result, status) {
           if (!MGEO.pinData || Math.abs(MGEO.pinData.lat - p.lat) > 1e-7 || Math.abs(MGEO.pinData.lng - p.lng) > 1e-7) return;
           var f = (status === kakao.maps.services.Status.OK && result && result[0]) ? mgeoFields(result[0]) : { jibun: '', road: '', building: '' };
-          paintMapGeoPin({ lat: p.lat, lng: p.lng, title: f.building || f.jibun || '', addr: f.jibun, road: f.road, building: f.building, loading: false });
+          paintMapGeoPin({ lat: p.lat, lng: p.lng, title: p.title || f.building || f.jibun || '', addr: f.jibun, road: f.road, building: f.building, loading: false });
         });
       } catch (e0) { /* noop */ }
     }
@@ -4063,7 +4099,7 @@
       '<button type="button" class="mbtn" data-mact="fit" title="현재 목록이 모두 보이도록 이동">전체 보기</button>' +
       '<button type="button" class="mbtn" data-mact="seoul" title="서울시청으로 이동">서울</button>' +
       '<button type="button" class="mbtn" data-mact="3d" title="딜브릿지와 같은 3D 지도(입체 건물·레이어 색 핀)로 봅니다">🧊 3D</button>' +
-      '<button type="button" class="mbtn rv-btn" data-mact="roadview" aria-pressed="false" title="지도 클릭 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>' +
+      '<button type="button" class="mbtn rv-btn" data-mact="roadview" aria-pressed="false" title="지도 우클릭 위치 · 선택한 물건 · 지도 중심의 카카오 로드뷰를 열고 로드뷰 도로(파란 선)를 표시합니다">📷 로드뷰</button>' +
       '<div class="mzoom"><button type="button" class="mbtn" data-mact="zin" aria-label="확대">＋</button>' +
       '<button type="button" class="mbtn" data-mact="zout" aria-label="축소">－</button></div>' +
       '</div>' +
