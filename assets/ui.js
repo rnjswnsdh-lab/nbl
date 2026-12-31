@@ -5855,9 +5855,28 @@
      ① 개략 설계(#review, 관리자 전용) 하단 — 도면 3D 시뮬레이션 (NBL3DSim)
      ② 물류 물건 > 플라이어·렌트롤 (관리자 전용) — 임대현황 플라이어·수익률 (NBLFlyer)
      둘 다 관리자(M.isAdmin()) 전용이며, 화면을 다시 그리거나 탭을 나가면 destroy/해제합니다. */
-  var EXT = { rv3d: null, flyerOb: null, flyerInst: null };
+  var EXT = { rv3d: null, rv3dSig: '', flyerOb: null, flyerInst: null };
   function destroyRv3d() {
     if (EXT.rv3d) { try { EXT.rv3d.destroy(); } catch (e) { /* noop */ } EXT.rv3d = null; }
+    EXT.rv3dSig = '';
+  }
+  /* 개략 설계 선택 부지 · 입력값 변경 → 하단 NBL3DSim 자동 갱신 (2027-01-01) */
+  function specSig(s) {
+    if (!s) return '';
+    if (s.gate) return 'gate|' + s.key + '|' + s.gate;
+    return [s.key, s.origin, s.landM2, s.gfaM2, s.floorsAbove, s.floorsBelow, s.fh, s.bcr, s.far, s.temp, s.docks, s.apronD, s.rampLen, s.parkSlots, s.footprintM2,
+      (s.compare || []).map(function (c) { return c.key + ':' + c.bcr + '/' + c.far; }).join(',')].join('|');
+  }
+  function bindMass3d() {
+    if (bindMass3d._bound || !window.NBL_MASS || !window.NBL_MASS.onChange) return;
+    bindMass3d._bound = true;
+    window.NBL_MASS.onChange(function (spec) {
+      if (!EXT.rv3d || !EXT.rv3d.setModelFromSpecs) return;
+      var sig = specSig(spec);
+      if (sig === EXT.rv3dSig) return;
+      EXT.rv3dSig = sig;
+      try { EXT.rv3d.setModelFromSpecs(spec); } catch (e) { /* noop */ }
+    });
   }
   function destroyFlyer() {
     if (EXT.flyerOb) { try { EXT.flyerOb.disconnect(); } catch (e) { /* noop */ } EXT.flyerOb = null; }
@@ -5882,10 +5901,15 @@
         var sec = document.createElement('section');
         sec.className = 'nm-card rv3d-sec';
         sec.id = 'rv3dSec';
-        sec.innerHTML = '<header><h3><span class="nm-n">◈</span>도면 3D 시뮬레이션 <span class="mini">DXF · 평면도 이미지 · 내장 샘플 → 실내외 3D · 도면은 브라우저에서만 처리(외부 전송 없음)</span></h3></header>' +
+        sec.innerHTML = '<header><h3><span class="nm-n">◈</span>도면 3D 시뮬레이션 <span class="mini">선택한 부지 스펙(대지·용도지역·건폐율·용적률·층수·층고·도크·램프·주차·지형)으로 추정 3D 자동 생성 · DXF·평면도 이미지를 올리면 도면 모드로 전환(브라우저에서만 처리)</span></h3></header>' +
           '<div id="rv3dSim" class="rv3d-host"></div>';
         page.appendChild(sec);
-        try { EXT.rv3d = window.NBL3DSim.mount('#rv3dSim', { sample: 'standard' }); }
+        bindMass3d();
+        var spec0 = (window.NBL_MASS && window.NBL_MASS.spec) ? window.NBL_MASS.spec() : null;
+        try {
+          EXT.rv3d = window.NBL3DSim.mount('#rv3dSim', spec0 ? { spec: spec0 } : { sample: 'standard' });
+          EXT.rv3dSig = specSig(spec0);
+        }
         catch (e3) { var h3d = document.getElementById('rv3dSim'); if (h3d) h3d.innerHTML = '<div class="mini" style="padding:16px">3D 모듈을 불러오지 못했습니다.</div>'; }
       }
     }
@@ -6359,7 +6383,13 @@
       else if (ma === 'roadview') toggleMapRoadview();
       else if (ma === '3d') {
         if (!window.NBL_3D) { toast('3D 지도 모듈을 불러오지 못했습니다 — 새로 고침해 주세요.'); return; }
-        var items3 = (KMAP.items || []).map(function (it) { return { id: it.t + ':' + it.x.id, name: kmapName(it.x), lat: it.x.lat, lng: it.x.lng, color: it.c || kmapStatusColor(it.x.status || it.x.sub || ''), sub: [it.x.region, it.x.address || it.x.scale || it.x.area].filter(Boolean).join(' · ') }; });
+        var items3 = (KMAP.items || []).map(function (it) {
+          return {
+            id: it.t + ':' + it.x.id, name: kmapName(it.x), lat: it.x.lat, lng: it.x.lng, color: it.c || kmapStatusColor(it.x.status || it.x.sub || ''),
+            sub: [it.x.region, it.x.address || it.x.scale || it.x.area].filter(Boolean).join(' · '),
+            spec: window.NBL_3DSPEC ? window.NBL_3DSPEC.fromAsset(it.x, it.t) : null
+          };
+        });
         window.NBL_3D.open(items3, function (key) { var pr = String(key).split(':'); kmapSelect(pr[0], pr.slice(1).join(':'), { pan: true }); });
       }
       return;
@@ -6374,7 +6404,8 @@
       var one3 = findItem(t3, id3);
       if (!one3 || !hasCoord(one3)) { toast('좌표 미확인 — 3D로 열지 않습니다.'); return; }
       var fromMap = !!t.closest('#mapDetail');
-      var it3 = { id: k3, name: kmapName(one3), lat: one3.lat, lng: one3.lng, color: kmapStatusColor(one3.status || one3.sub || ''), sub: [one3.region, one3.address || one3.scale || one3.area].filter(Boolean).join(' · ') };
+      var it3 = { id: k3, name: kmapName(one3), lat: one3.lat, lng: one3.lng, color: kmapStatusColor(one3.status || one3.sub || ''), sub: [one3.region, one3.address || one3.scale || one3.area].filter(Boolean).join(' · '),
+        spec: window.NBL_3DSPEC ? window.NBL_3DSPEC.fromAsset(one3, t3) : null };
       window.NBL_3D.open([it3], function (key) {
         var q = String(key).split(':');
         if (fromMap) kmapSelect(q[0], q.slice(1).join(':'), { pan: true });

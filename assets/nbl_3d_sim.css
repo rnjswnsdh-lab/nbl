@@ -53,6 +53,7 @@
 .n3d-badge.truth-measure{background:rgba(22,101,52,.86); border-color:rgba(160,230,180,.35)}
 .n3d-badge.truth-est{background:rgba(120,72,12,.88); border-color:rgba(255,210,140,.35)}
 .n3d-badge.truth-assume{background:rgba(64,74,94,.9); border-color:rgba(190,205,225,.3)}
+.n3d-badge.spec{background:rgba(20,44,72,.84); border-color:rgba(150,190,230,.38); white-space:normal; max-width:100%; text-align:left}
 .n3d-badge b{color:#fff}
 
 .n3d-hint{

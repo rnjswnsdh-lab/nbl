@@ -46,5 +46,11 @@ window.NBL_CONFIG = {
      카카오 개발자 콘솔 → 내 애플리케이션 → [플랫폼] → Web 플랫폼에
      이 앱을 여는 도메인(예: https://rnjswnsdh-lab.github.io)이 등록되어 있어야 합니다.
      등록되지 않은 도메인에서는 SDK가 401(domain mismatched)로 막히고, 앱은 도형 지도 + 사유 표시로 대체됩니다. */
-  KAKAO_JS_KEY: '38ad693430e19f1395ff6005d6250dce'
+  KAKAO_JS_KEY: '38ad693430e19f1395ff6005d6250dce',
+
+  /* 지형(DEM) — 2027-01-01
+     provider: 'auto' → vworld(키 있을 때) → terrarium(AWS Open Data 30m급) → open-meteo(Copernicus GLO-90) 순서로 시도.
+     추후 rnjswnsdh-lab.github.io 용 브이월드 키가 발급되면 vworldKey·vworldDomain 만 채우면 됩니다.
+     ※ 다른 도메인용 키는 넣지 않으며, 키가 없으면 공개 DEM을 자동으로 씁니다. */
+  terrain: { provider: 'auto', vworldKey: '', vworldDomain: '' }
 };

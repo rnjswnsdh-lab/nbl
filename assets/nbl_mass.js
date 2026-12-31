@@ -1305,6 +1305,61 @@
     el.innerHTML = workHTML(c);
     /* 좁은 화면 카드형 표 라벨(data-l)을 다시 붙입니다(2026-12-31 가로 스크롤 제거). */
     if (window.__NBL_LABEL_TABLES__) { try { window.__NBL_LABEL_TABLES__(el); } catch (e) { /* noop */ } }
+    emitSpec();
+  }
+
+  /* ── 14. 3D 스펙 — 선택 부지의 매스 계산값을 NBL3DSim 으로 (2027-01-01) ──
+     대지·용도지역·건폐율·용적률·층수·층고·도크·램프·접안장·주차대수를 그대로 넘깁니다. */
+  var SPEC_SUBS = [];
+  function onSpecChange(fn) { if (typeof fn === 'function') SPEC_SUBS.push(fn); }
+  function emitSpec() {
+    var s = null;
+    try { s = specOfKey(ST.sel); } catch (e) { s = null; }
+    for (var i = 0; i < SPEC_SUBS.length; i++) { try { SPEC_SUBS[i](s); } catch (e2) { /* noop */ } }
+  }
+  function specOfKey(key) {
+    var c = candOfKey(key);
+    if (!c) return null;
+    var ov = ovOf(key);
+    var m = calcMass(c, ov, ST.target);
+    var lat = c.coord && c.x && c.x.lat != null ? +c.x.lat : null;
+    var lng = c.coord && c.x && c.x.lng != null ? +c.x.lng : null;
+    if (m.gates && m.gates.length) {
+      return { origin: 'mass', key: c.key, name: c.name, address: c.address || '', lat: lat, lng: lng, gate: m.gates.join(' · ') };
+    }
+    var lg = m.logi || {};
+    var zp = zoneOfKey(m.zoneKey || c.zoneKey || '');
+    var bcrUsed = m.bcrUsed, farUsed = m.farUsed;
+    var cmp = [{ key: 'input', label: '현재 입력값 (' + cD1(bcrUsed) + '% / ' + cD1(farUsed) + '%)', bcr: bcrUsed, far: farUsed }];
+    if (zp && (Math.abs(zp.far - farUsed) > 0.5 || Math.abs(zp.bcr - bcrUsed) > 0.5)) {
+      cmp.push({ key: 'legal', label: '법정 허용 (' + zp.bcr + '% / ' + zp.far + '%)', bcr: zp.bcr, far: zp.far });
+    }
+    var basis = [
+      '대지 ' + cN(m.landPy) + '평 (' + cN(m.landM2) + '㎡)' + (ov.landPy !== undefined ? ' · 직접입력' : ' · DB'),
+      '용도지역 ' + (m.zoneName || '미확인') + (m.grade ? ' · ' + m.grade : ''),
+      '건폐율 ' + cD1(bcrUsed) + '% · 용적률 ' + cD1(farUsed) + '%',
+      '지상 ' + m.floors + '층' + (m.basement ? ' / 지하 ' + m.basement + '층' : '') + (m.floorsSpecified ? ' · 직접입력' : ' · 자동(용적률 기준)'),
+      '층고 ' + cD1(m.fh) + 'm · 유효고 ' + cD1(lg.clearH) + 'm' + (ov.fh !== undefined ? ' · 직접입력' : ' · 가정'),
+      '도크 ' + cN(lg.docks) + '개 · 접안장 ' + cN(lg.apronD) + 'm · 램프 ' + (lg.rampNeeded ? cN(lg.rampLen) + 'm' : '불필요') + ' · 주차 ' + cN(m.parkSlots) + '대'
+    ];
+    var assumed = [];
+    if (!m.basis && !m.grade) assumed.push('용도지역 근거 미확인 — 입력값 기준');
+    if (!m.temp) assumed.push('상·저온 미지정 — 상온 가정');
+    return {
+      origin: 'mass', key: c.key, name: c.name, address: c.address || '', status: c.status || '',
+      lat: lat, lng: lng,
+      landM2: m.landM2, landPy: m.landPy,
+      gfaM2: m.aboveM2, gfaPy: m.gfaPy,
+      basementM2: m.basementM2, floorsBelow: m.basement,
+      footprintM2: m.footprintM2, buildM2: m.buildM2, floorsAbove: m.floors,
+      fh: m.fh, clearH: lg.clearH,
+      bcr: bcrUsed, far: farUsed, zoneName: m.zoneName || c.zoneText || '',
+      temp: m.temp, coldRatio: m.temp === '저온' ? 1 : (m.temp === '복합' ? 0.5 : 0),
+      docks: lg.docks, dockPitch: lg.dockPitch, apronD: lg.apronD,
+      rampNeeded: !!lg.rampNeeded, rampLen: lg.rampLen, rampType: lg.rampType, rampWidth: lg.rampW, rampLevels: lg.rampLevels,
+      parkSlots: m.parkSlots,
+      compare: cmp, basis: basis, assumed: assumed, gate: ''
+    };
   }
   function renderTop() {
     var el = document.getElementById('nmTop');
@@ -1408,6 +1463,8 @@
   window.NBL_MASS = {
     view: view, mount: mount, calcMass: calcMass, calcCase: calcCase,
     cands: getCands, state: ST, zones: ZONES, costPresets: COST_PRESETS, profiles: PROFILES,
-    rentRef: function (c, t) { return rentRef(c, t); }
+    rentRef: function (c, t) { return rentRef(c, t); },
+    spec: function () { try { return specOfKey(ST.sel); } catch (e) { return null; } },
+    specOfKey: specOfKey, onChange: onSpecChange
   };
 })();
