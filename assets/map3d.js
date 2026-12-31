@@ -383,5 +383,5 @@
       map.on('error', function (e) { try { root.querySelector('#p3note').textContent = '3D 타일 오류 — ' + (e && e.error && e.error.message ? e.error.message : '네트워크 확인'); } catch (x) { /* noop */ } });
     });
   }
-  window.NBL_3D = { open: open, close: close, isOpen: function () { return S.open; } };
+  window.NBL_3D = { open: open, close: close, isOpen: function () { return S.open; }, map: function () { return S.map; } };
 })();
