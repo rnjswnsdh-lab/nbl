@@ -338,7 +338,8 @@
           'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff'
         } });
         map.addLayer({ id: 'jk-assets-label', type: 'symbol', source: 'jk-assets', layout: {
-          'text-field': ['get', 'name'], 'text-size': single ? 13 : 11, 'text-offset': [0, single && massGeo ? -4.2 : 1.3], 'text-anchor': 'top', 'text-allow-overlap': single
+          'text-field': ['get', 'name'], 'text-size': single ? 13 : 11, 'text-offset': [0, single && massGeo ? -4.2 : 1.3], 'text-anchor': 'top', 'text-allow-overlap': single,
+          'text-font': ['Noto Sans Regular']
         }, paint: { 'text-color': '#0f1b2a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.4 } });
         map.on('click', 'jk-assets-circle', function (e) {
           var f = e.features && e.features[0]; if (!f) return;

@@ -1516,8 +1516,9 @@
     var zt0 = String(sp.zoneName || '').trim();
     var zoneTxt = zt0 ? (/지역|지구|구역|용지|관리/.test(zt0) ? zt0 : zt0 + '지역') : '용도지역 미확인';
     var b5 = [];
-    if (landM2 > 0) b5.push('대지 ' + fmt0(landM2 / 3.305785) + '평'); else b5.push('대지 미확인');
-    b5.push(zoneTxt);
+    if (origin !== 'mass' && gfaM2 > 0) b5.push('연면적 ' + fmt0(gfaM2 / 3.305785) + '평');
+    if (landM2 > 0) b5.push('대지 ' + fmt0(landM2 / 3.305785) + '평');
+    if (zt0) b5.push(zoneTxt);
     if (bcr != null && bcr > 0) b5.push('건폐율 ' + fmt1(bcr) + '%');
     if (far != null && far > 0) b5.push((mode === 'input' ? '허용 용적률 ' : '적용 용적률 ') + fmt1(far) + '%');
     b5.push('지상 ' + floorsAbove + '층' + (floorsBelow ? ' / 지하 ' + floorsBelow + '층' : ''));
@@ -3548,7 +3549,7 @@
           specCmpEl.innerHTML = cms.map(function (c) {
             return '<button type="button" class="n3d-chip sm' + (specState.mode === c.key ? ' on' : '') + '" data-specmode="' + esc(c.key) + '">' + esc(c.label) + '</button>';
           }).join('');
-        } else specCmpEl.innerHTML = '<span class="n3d-note" style="margin:0">이 부지는 비교할 법정 용적률 프리셋이 없습니다.</span>';
+        } else specCmpEl.innerHTML = '<span class="n3d-note" style="margin:0">입력 건폐율·용적률을 바꾸면 법정 허용과 비교 버튼이 나타납니다.</span>';
         if (document.activeElement !== slopeInput) slopeInput.value = String(round1(specState.slopePct));
         slopeValEl.textContent = fmt1(specState.slopePct) + '%';
         var dch = slopeDirEl.querySelectorAll('[data-sdir]');
