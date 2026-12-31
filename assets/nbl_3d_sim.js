@@ -1336,6 +1336,10 @@
       P.push({ t: 'wall', layer: 'shell', fl: floors[wi].id, pts: rectPts(bx0, bz0, bx1, bz1), closed: true, y0: floors[wi].y, h: fh, th: 0.45, cat: 'wall' });
     }
     pBox(P, 'shell', floors[floors.length - 1].id, bx0 - 0.4, bz0 - 0.4, bx1 + 0.4, bz1 + 0.4, topY, 0.5, 'roof', 0x8c97a4);
+    /* 층 경계선 — 다층 매스에서 층수를 눈으로 셀 수 있게 (2027-01-01) */
+    if (floorsAbove >= 2) {
+      for (var bl = 1; bl < floorsAbove; bl++) pLine(P, 'shell', 'G', rectPts(bx0 - 0.06, bz0 - 0.06, bx1 + 0.06, bz1 + 0.06), true, bl * fh, 0x93a3b5, false);
+    }
     if (B >= 20) pBox(P, 'shell', floors[floors.length - 1].id, bx0 + B * 0.12, bz0 + B * 0.16, bx0 + B * 0.12 + Math.min(12, B * 0.18), bz0 + B * 0.16 + Math.min(8, B * 0.12), topY + 0.5, 2.0, 'roofUnit', 0xa8b3be);
 
     /* ── 층별 내부: 상온/저온 구획 · 랙 · 기둥 · 사무동 · 코어 ── */
@@ -2023,7 +2027,7 @@
         if (!B[key]) B[key] = new GeoBuilder();
         return B[key];
       }
-      var lineData = { site: [], dock: [], plan: [], terrain: [] };
+      var lineData = { site: [], dock: [], plan: [], terrain: [], shell: [] };
 
       var RACK_COL = { rackDry: 0xe08a2e, rackCold: 0x2f8fd6 };
       for (var pi = 0; pi < m.prims.length; pi++) {
@@ -2058,7 +2062,7 @@
           var q = p.closed ? p.pts.concat([p.pts[0]]) : p.pts;
           var lc = p.col != null ? p.col : 0xffffff;
           for (var k = 0; k < q.length - 1; k++) {
-            (gk2 === 'dock' ? lineData.dock : lineData.site).push({ a: [q[k][0], p.y, q[k][1]], b: [q[k + 1][0], p.y, q[k + 1][1]], c: lc });
+            (gk2 === 'dock' ? lineData.dock : (gk2 === 'shell' ? lineData.shell : lineData.site)).push({ a: [q[k][0], p.y, q[k][1]], b: [q[k + 1][0], p.y, q[k + 1][1]], c: lc });
           }
         } else if (p.t === 'lines') {
           lineData.plan = lineData.plan.concat(p.segs);
@@ -2136,6 +2140,7 @@
       addLines(lineData.dock, groups.dock);
       addLines(lineData.plan, groups.plan, null, true);
       addLines(lineData.terrain, groups.terrain);
+      addLines(lineData.shell, groups.shell);
 
       /* 기본 바닥(잔디) — 외부 반경 */
       if (!model.image || true) {
