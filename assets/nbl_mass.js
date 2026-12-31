@@ -41,6 +41,13 @@
     t.textContent = msg; t.classList.add('on');
     clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('on'); }, 2400);
   }
+  /* 화면에 보내는 텍스트 정리 — 내부 레코드 표기·연락처는 내보내지 않습니다. */
+  function cleanText(s) {
+    return String(s == null ? '' : s)
+      .replace(/\s*·?\s*NAI\s*내부\s*레코드\s*\S+/g, '')
+      .replace(/NAI\s*내부\s*레코드/g, 'DB 레코드')
+      .replace(/내부\s*레코드/g, 'DB 레코드');
+  }
   /* 등급 표기 — 확정 / 확인 / 실측·산출 / 추정 / 직접 / 미확인 */
   function gradeTag(g) {
     var s = String(g || '미확인');
@@ -923,7 +930,7 @@
     if (c.zoneText) h += '<span class="nm-fact">용도지역 <b>' + esc(String(c.zoneText).slice(0, 40)) + '</b></span>';
     if (c.stage || c.status) h += '<span class="nm-fact">단계 <b>' + esc(String(c.stage || c.status).slice(0, 36)) + '</b></span>';
     if (c.gfaPermitPy) h += '<span class="nm-fact">' + esc(c.permitLabel || '연면적') + ' <b>' + cN(c.gfaPermitPy) + '평</b></span>';
-    if (c.src === 'vestas' && c.x && c.x.verdict) h += '<span class="nm-fact">3만평 판정 <b>' + esc(String(c.x.verdict).slice(0, 60)) + '</b></span>';
+    if (c.src === 'vestas' && c.x && c.x.verdict) h += '<span class="nm-fact">3만평 판정 <b>' + esc(cleanText(c.x.verdict).slice(0, 60)) + '</b></span>';
     h += '</div></div>';
     return h;
   }
@@ -1190,7 +1197,7 @@
     var x = c.x || {};
     var h = '<section class="nm-card"><header><h3><span class="nm-n">④</span> 확인 정보 <span class="mini">DB·공개 자료 그대로 — 미확인은 미확인으로 둡니다</span></h3></header>';
     h += '<div class="nm-kv">';
-    function rw(k, v) { if (v !== undefined && v !== null && String(v).trim() !== '') h += '<div class="nm-kv-row"><span>' + k + '</span><b>' + esc(String(v).slice(0, 220)) + '</b></div>'; }
+    function rw(k, v) { if (v !== undefined && v !== null && String(v).trim() !== '') h += '<div class="nm-kv-row"><span>' + k + '</span><b>' + esc(cleanText(v).slice(0, 220)) + '</b></div>'; }
     rw('구분', c.kind + (c.subKind ? ' · ' + c.subKind : ''));
     rw('소재지', c.address);
     rw('대지면적', c.landPy ? cN(c.landPy) + '평 (' + cN(c.landPy * PY) + '㎡)' : '미확인');
