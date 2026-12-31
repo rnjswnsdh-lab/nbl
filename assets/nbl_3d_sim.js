@@ -2386,6 +2386,8 @@
       var m = model || emptyModel();
       var ext = m.extent, R = Math.max(ext.w, ext.d, 20), H = m.stats.totalH || 10;
       var target = [0, H * 0.3, 0], az = 35, el = 30, dist = Math.max(R * 1.02 + H * 0.55, H * 1.7) + H * 0.15;
+      /* 스펙 기반 추정 매스 — 고층(고밀) 매스가 화면을 덮지 않게 높이 비례해 카메라를 뒤로 (2027-01-01) */
+      if (model && model.sourceType === 'spec' && state.view === 'aerial') dist = Math.max(R * 1.06 + H * 0.95, H * 2.1) + H * 0.2;
       if (state.view === 'slice') { az = 40; el = 32; dist = Math.max(R * 1.05 + H * 0.55, H * 1.7) + H * 0.15; target = [0, H * 0.25, 0]; }
       else if (state.view === 'indoor') {
         var fl = null;
@@ -2674,6 +2676,7 @@
       var m = model || emptyModel();
       var ext = m.extent, R = Math.max(ext.w, ext.d, 20), H = m.stats.totalH || 10;
       var target = [0, H * 0.25, 0], az = 35, el = 30, dist = R * 1.02 + H * 1.1;
+      if (m && m.sourceType === 'spec' && state.view === 'aerial') dist = Math.max(R * 1.06 + H * 0.95, H * 2.1) + H * 0.2;
       if (state.view === 'slice') { az = 40; el = 32; dist = R * 1.05 + H * 1.15; target = [0, H * 0.22, 0]; }
       else if (state.view === 'indoor') {
         var fl = null;
