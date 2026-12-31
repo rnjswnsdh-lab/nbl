@@ -55,6 +55,9 @@
       lm: M.all('lm').length,
       lease: M.all('lease').length,
       props: M.all('props').filter(function (x) { return !isExcluded(x); }).length + M.all('mpl').filter(function (x) { return !isExcluded(x); }).length,
+      /* 2026-12-31 지시 — '물류 물건' 탭 상단 배지는 임대 리스팅(lease)까지 합산(props+mpl+lease).
+         라스트마일(lm) 4건은 모두 props와 같은 id라 중복이어서 더하지 않습니다. */
+      props_tab: M.all('props').filter(function (x) { return !isExcluded(x); }).length + M.all('mpl').filter(function (x) { return !isExcluded(x); }).length + M.all('lease').length,
       dev: M.all('dev').length,
       mpl: M.all('mpl').length,
       assets: M.all('mpl').length + M.all('lease').length,
@@ -70,7 +73,7 @@
     { id: 'market', label: '시장 동향', hash: '#market' },
     { id: 'map', label: '지도', hash: '#map' },
     { id: 'shippers', label: '물류 화주', hash: '#shippers', cnt: 'shippers' },
-    { id: 'props', label: '물류 물건', hash: '#props', cnt: 'props' },
+    { id: 'props', label: '물류 물건', hash: '#props', cnt: 'props_tab' },
     { id: 'dev', label: '개발(인허가)', hash: '#dev', cnt: 'dev' },
     { id: 'auction', label: '경공매', hash: '#auction', cnt: 'auction' },
     { id: 'tr', label: 'TR·매입', hash: '#tr', cnt: 'tr' },
