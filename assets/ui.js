@@ -5876,12 +5876,13 @@
     else if (current === 'dev') view.innerHTML = viewDev();
     else if (current === 'auction') view.innerHTML = viewAuction();
     else if (current === 'tr') view.innerHTML = viewTR();
-    else if (current === 'review') view.innerHTML = (M.isAdmin && M.isAdmin()) ? viewReview() : '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
+    else if (current === 'review') view.innerHTML = (M.isAdmin && M.isAdmin()) ? ((window.NBL_MASS && window.NBL_MASS.view) ? window.NBL_MASS.view() : viewReview()) : '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
     else if (current === 'requests') view.innerHTML = viewRequests();
     else if (current === 'advisors') view.innerHTML = viewAdvisors();
     else if (current === 'entity') view.innerHTML = viewEntity(entq);
     else view.innerHTML = viewOps();
     wire();
+    if (current === 'review' && window.NBL_MASS && window.NBL_MASS.mount) window.NBL_MASS.mount();
     /* 자문사 현황으로 이동한 경우(#advisors) 그 딜 행을 화면 가운데로 — 다른 탭으로 가면 표시 해제 */
     if (current !== 'advisors') F.advFocus = '';
     else if (F.advFocus) {
