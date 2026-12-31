@@ -1338,7 +1338,7 @@
     pBox(P, 'shell', floors[floors.length - 1].id, bx0 - 0.4, bz0 - 0.4, bx1 + 0.4, bz1 + 0.4, topY, 0.5, 'roof', 0x8c97a4);
     /* 층 경계선 — 다층 매스에서 층수를 눈으로 셀 수 있게 (2027-01-01) */
     if (floorsAbove >= 2) {
-      for (var bl = 1; bl < floorsAbove; bl++) pLine(P, 'shell', 'G', rectPts(bx0 - 0.06, bz0 - 0.06, bx1 + 0.06, bz1 + 0.06), true, bl * fh, 0x93a3b5, false);
+      for (var bl = 1; bl < floorsAbove; bl++) pLine(P, 'shell', 'G', rectPts(bx0 - 0.36, bz0 - 0.36, bx1 + 0.36, bz1 + 0.36), true, bl * fh, 0x5f7085, false);
     }
     if (B >= 20) pBox(P, 'shell', floors[floors.length - 1].id, bx0 + B * 0.12, bz0 + B * 0.16, bx0 + B * 0.12 + Math.min(12, B * 0.18), bz0 + B * 0.16 + Math.min(8, B * 0.12), topY + 0.5, 2.0, 'roofUnit', 0xa8b3be);
 
