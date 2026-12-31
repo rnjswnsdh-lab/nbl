@@ -1318,3 +1318,62 @@ tr.adv-focus td{background:#fff8d6!important}
 .case-tbl.trm th:nth-child(6),.case-tbl.trm td:nth-child(6){width:36%}
 .case-tbl.trm th:nth-child(7),.case-tbl.trm td:nth-child(7){width:8%}
 .case-scroll{overflow-x:visible}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2026-12-31 통합 모듈 — ① 개략 설계 하단 「도면 3D 시뮬레이션」 ② 물류 물건 「플라이어·렌트롤」
+   · 새 모듈도 가로 스크롤 0건 원칙 유지: 좁은 화면(≤760px)에서는 플라이어 표를 공용 카드형(table.tbl-lab)으로 세로 배치
+   ══════════════════════════════════════════════════════════════════════════ */
+/* ① 도면 3D 시뮬레이션 섹션 */
+#view .rv3d-sec{margin-top:14px}
+#view .rv3d-sec>header{margin-bottom:10px}
+#view .rv3d-sec>header h3 .mini{margin-left:6px}
+#view .rv3d-host{height:640px;min-width:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f4f6f9}
+@media (max-width:960px){
+  #view .rv3d-host{height:auto;border:0;border-radius:0;overflow:visible;background:transparent}
+}
+
+/* ② 플라이어·렌트롤 임베드 */
+.nblf-host{min-width:0;max-width:100%}
+.nblf-host .nblf-sheet{margin-left:auto;margin-right:auto}
+/* 데스크톱: 표 래퍼 안쪽 가로 스크롤 없음 — 렌트롤·매핑 미리보기 표가 컨테이너 폭을 넘지 않게(필요한 셀만 줄바꿈) */
+@media (min-width:761px){
+  #view .nblf-root .nblf-tw{overflow-x:visible}
+  #view .nblf-root .nblf-tw .nblf-tbl th,
+  #view .nblf-root .nblf-tw .nblf-tbl td{padding-left:2px;padding-right:2px}
+  #view .nblf-root .nblf-tw .nblf-tbl td{white-space:normal;overflow-wrap:anywhere}
+  #view .nblf-root .nblf-maptw{overflow-x:visible}
+  #view .nblf-root .nblf-mapt{min-width:0;width:100%}
+  #view .nblf-root .nblf-prevwrap{overflow-x:visible}
+  #view .nblf-root .nblf-prevt{min-width:0;width:100%;table-layout:fixed}
+  #view .nblf-root .nblf-prevt th,
+  #view .nblf-root .nblf-prevt td{white-space:normal;overflow-wrap:anywhere;font-size:11px;padding:4px 5px}
+}
+/* 데스크톱 중간 폭(1120px 시트보다 좁은 화면): 표를 잘라 내지 않고 셀 줄바꿈으로 폭에 맞춤 */
+@media (min-width:761px) and (max-width:1180px){
+  #view .nblf-root .nblf-tw .nblf-tbl{width:100%;table-layout:fixed}
+  #view .nblf-root .nblf-tw .nblf-tbl th,
+  #view .nblf-root .nblf-tw .nblf-tbl td{padding:5px 3px;font-size:11px}
+}
+/* 좁은 화면(≤760px): 플라이어 표를 카드형(공용 tbl-lab)으로 — 내부 가로 스크롤 없음 */
+@media (max-width:760px){
+  #view .nblf-root .nblf-tw{overflow:visible}
+  #view .nblf-root .nblf-tw .nblf-tbl,
+  #view .nblf-root .nblf-tw .nblf-assume{min-width:0;width:100%}
+  #view .nblf-root .nblf-swipe{display:none !important}
+  #view .nblf-root .nblf-maptw,
+  #view .nblf-root .nblf-prevwrap{overflow-x:visible;overflow:visible}
+  #view .nblf-root .nblf-mapt,
+  #view .nblf-root .nblf-prevt{min-width:0;width:100%}
+  #view .nblf-root table.tbl-lab{display:block;width:100%;min-width:0}
+  #view .nblf-root table.tbl-lab td{border-bottom:0;padding-left:104px}
+  #view .nblf-root table.tbl-lab td:not([data-l]){padding-left:0}
+  #view .nblf-root table.tbl-lab td::before{width:96px;font-size:10px;line-height:1.55;letter-spacing:-.02em}
+  #view .nblf-root table.tbl-lab tr.nblf-row-total td{display:block}
+  #view .nblf-root table.tbl-lab td.l.nblf-nowrap{white-space:normal !important}
+  #view .nblf-root .nblf-toolbar{padding:10px}
+  #view .nblf-root .nblf-slots input{width:100%;max-width:100%}
+  #view .nblf-root .nblf-slots label{flex:1 1 100%}
+  #view .nblf-root .nblf-slots{flex:1 1 100%}
+  #view .nblf-root .nblf-drop .nblf-dropmain{min-width:0}
+  #view .nblf-root .nblf-tblnote{overflow-wrap:anywhere}
+}

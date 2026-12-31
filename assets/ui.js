@@ -575,14 +575,23 @@
     var props = M.all('props').filter(function (x) { return !isExcluded(x); });
     var mplAll = M.all('mpl').filter(function (x) { return !isExcluded(x); });
     var tab = F.tab || 'props';
-    if (['props', 'mpl', 'lm', 'lease'].indexOf(tab) < 0) tab = 'props';
+    var admLM = !!(M.isAdmin && M.isAdmin());
+    if (['props', 'mpl', 'lm', 'lease', 'flyer'].indexOf(tab) < 0) tab = 'props';
     var head1 = head('물류 물건', '물류센터 자산과 후보 부지, 라스트마일 물건, 임대 리스팅을 한 탭에서 봅니다. 경매·공매로 나온 건은 [경공매] 탭에 따로 모읍니다.',
       '<button class="btn primary" data-new="lm">＋ 공실·임대 자료 등록</button>');
-    var chips = '<div class="tools">' + searchBar('물건·주소 검색') +
+    var chips = '<div class="tools">' + (tab === 'flyer' ? '' : searchBar('물건·주소 검색')) +
       '<button class="chip ' + (tab === 'props' ? 'on' : '') + '" data-lmtab="props">물류 물건 ' + n(props.length) + '</button>' +
       '<button class="chip ' + (tab === 'mpl' ? 'on' : '') + '" data-lmtab="mpl">후보 부지 ' + n(mplAll.length) + '</button>' +
       '<button class="chip ' + (tab === 'lm' ? 'on' : '') + '" data-lmtab="lm">라스트마일 ' + n(lm.length) + '</button>' +
-      '<button class="chip ' + (tab === 'lease' ? 'on' : '') + '" data-lmtab="lease">임대 리스팅 ' + n(leases.length) + '</button>';
+      '<button class="chip ' + (tab === 'lease' ? 'on' : '') + '" data-lmtab="lease">임대 리스팅 ' + n(leases.length) + '</button>' +
+      /* 2026-12-31 — 임대현황 업로더·플라이어(매입원가·수익률 포함)는 관리자 전용. 일반 모드 미리보기에서는 칩 자체를 그리지 않습니다. */
+      (admLM ? '<button class="chip ' + (tab === 'flyer' ? 'on' : '') + '" data-lmtab="flyer">플라이어·렌트롤</button>' : '');
+
+    if (tab === 'flyer') {
+      var hf = head1 + chips + (admLM ? '<span class="sp"></span><span class="mini">렌트롤·임대현황 파일(.xlsx · .csv) 업로드 → 헤더 매핑 → 플라이어·수익률</span>' : '') + '</div>';
+      if (!admLM) return hf + '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
+      return hf + '<div id="nblFlyerHost" class="nblf-host"></div>';
+    }
 
     if (tab === 'lease') {
       var list = leases.filter(function (x) {
@@ -5842,6 +5851,60 @@
   }
 
   /* ── 렌더러 ───────────────────────────────────── */
+  /* ── 2026-12-31 통합 모듈 마운트 ───────────────────────────────────────
+     ① 개략 설계(#review, 관리자 전용) 하단 — 도면 3D 시뮬레이션 (NBL3DSim)
+     ② 물류 물건 > 플라이어·렌트롤 (관리자 전용) — 임대현황 플라이어·수익률 (NBLFlyer)
+     둘 다 관리자(M.isAdmin()) 전용이며, 화면을 다시 그리거나 탭을 나가면 destroy/해제합니다. */
+  var EXT = { rv3d: null, flyerOb: null, flyerInst: null };
+  function destroyRv3d() {
+    if (EXT.rv3d) { try { EXT.rv3d.destroy(); } catch (e) { /* noop */ } EXT.rv3d = null; }
+  }
+  function destroyFlyer() {
+    if (EXT.flyerOb) { try { EXT.flyerOb.disconnect(); } catch (e) { /* noop */ } EXT.flyerOb = null; }
+    EXT.flyerInst = null;
+  }
+  /* 플라이어 표(렌트롤·가정·매핑)에 열 이름(data-l)을 붙여 좁은 화면 카드형으로 표시 — 기존 공용 라벨링 재사용.
+     스펙 표(.nblf-kv)·민감도표(.nblf-sens)는 폭이 좁아 일반 표 그대로 둡니다. */
+  function labelFlyerTables(host) {
+    if (!host || !window.__NBL_LABEL_TABLES__) return;
+    try {
+      window.__NBL_LABEL_TABLES__(host);
+      Array.prototype.forEach.call(host.querySelectorAll('table.nblf-kv, table.nblf-sens'), function (t) { t.classList.remove('tbl-lab'); });
+    } catch (e) { /* noop */ }
+  }
+  function mountExtras(cur) {
+    var adm = !!(M.isAdmin && M.isAdmin());
+    /* ① 도면 3D 시뮬레이션 — 개략 설계 하단 */
+    destroyRv3d();
+    if (cur === 'review' && adm) {
+      var page = view.querySelector('.nm-page') || view;
+      if (page && window.NBL3DSim) {
+        var sec = document.createElement('section');
+        sec.className = 'nm-card rv3d-sec';
+        sec.id = 'rv3dSec';
+        sec.innerHTML = '<header><h3><span class="nm-n">◈</span>도면 3D 시뮬레이션 <span class="mini">DXF · 평면도 이미지 · 내장 샘플 → 실내외 3D · 도면은 브라우저에서만 처리(외부 전송 없음)</span></h3></header>' +
+          '<div id="rv3dSim" class="rv3d-host"></div>';
+        page.appendChild(sec);
+        try { EXT.rv3d = window.NBL3DSim.mount('#rv3dSim', { sample: 'standard' }); }
+        catch (e3) { var h3d = document.getElementById('rv3dSim'); if (h3d) h3d.innerHTML = '<div class="mini" style="padding:16px">3D 모듈을 불러오지 못했습니다.</div>'; }
+      }
+    }
+    /* ② 물류 물건 > 플라이어·렌트롤 — 관리자만 마운트(일반 모드 미리보기·직접 진입은 viewLM 에서 🔐) */
+    destroyFlyer();
+    var fh = (cur === 'props' && F.tab === 'flyer' && adm) ? document.getElementById('nblFlyerHost') : null;
+    if (fh && window.NBLFlyer) {
+      try {
+        EXT.flyerInst = window.NBLFlyer.mount(fh, { storageKey: 'nbl:flyer:v1' });
+        labelFlyerTables(fh);
+        if (window.MutationObserver) {
+          var ob = new MutationObserver(function () { labelFlyerTables(fh); });
+          ob.observe(fh, { childList: true, subtree: true });
+          EXT.flyerOb = ob;
+        }
+      } catch (eF) { fh.innerHTML = '<div class="mini" style="padding:16px">플라이어 모듈을 불러오지 못했습니다.</div>'; }
+    }
+  }
+
   var current = 'home';
   function render(keepScroll) {
     vApplyFilter();
@@ -5872,7 +5935,7 @@
     else if (current === 'market') view.innerHTML = viewMarket();
     else if (current === 'map') view.innerHTML = viewMap();
     else if (current === 'shippers') view.innerHTML = viewShippers();
-    else if (current === 'props') { if (['lm', 'lease', 'mpl'].indexOf(F.tab) < 0) F.tab = 'props'; view.innerHTML = viewLM(); }
+    else if (current === 'props') { if (['lm', 'lease', 'mpl', 'flyer'].indexOf(F.tab) < 0) F.tab = 'props'; view.innerHTML = viewLM(); }
     else if (current === 'dev') view.innerHTML = viewDev();
     else if (current === 'auction') view.innerHTML = viewAuction();
     else if (current === 'tr') view.innerHTML = viewTR();
@@ -5883,6 +5946,8 @@
     else view.innerHTML = viewOps();
     wire();
     if (current === 'review' && window.NBL_MASS && window.NBL_MASS.mount) window.NBL_MASS.mount();
+    /* 2026-12-31 통합 모듈 — 개략 설계 도면 3D · 물류 물건 플라이어·렌트롤 */
+    mountExtras(current);
     /* 자문사 현황으로 이동한 경우(#advisors) 그 딜 행을 화면 가운데로 — 다른 탭으로 가면 표시 해제 */
     if (current !== 'advisors') F.advFocus = '';
     else if (F.advFocus) {
