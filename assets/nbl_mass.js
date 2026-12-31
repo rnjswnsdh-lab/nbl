@@ -1303,6 +1303,8 @@
     if (!el) return;
     var c = candOfKey(ST.sel);
     el.innerHTML = workHTML(c);
+    /* 좁은 화면 카드형 표 라벨(data-l)을 다시 붙입니다(2026-12-31 가로 스크롤 제거). */
+    if (window.__NBL_LABEL_TABLES__) { try { window.__NBL_LABEL_TABLES__(el); } catch (e) { /* noop */ } }
   }
   function renderTop() {
     var el = document.getElementById('nmTop');

@@ -13,6 +13,26 @@
   }
   var inputStyle = 'width:100%;padding:8px 10px;border:1px solid #cfd7e2;border-radius:6px';
 
+  /* 2026-12-31 전 화면 가로 스크롤 제거 — 표의 열 이름(thead)을 각 셀 data-l 에 복사해 둡니다.
+     좁은 화면(≤760px)에서 표를 카드형으로 세로 배치할 때 CSS ::before 라벨로 씁니다(내용은 그대로 보존). */
+  function labelTables(root) {
+    var scope = root || document.body;
+    if (!scope) return;
+    scope.querySelectorAll('table').forEach(function (t) {
+      var head = t.querySelector('thead tr:last-child'), hs = [];
+      if (head) hs = Array.prototype.map.call(head.children, function (c) { return (c.textContent || '').replace(/\s+/g, ' ').trim(); });
+      t.classList.add('tbl-lab');
+      t.querySelectorAll('tbody tr').forEach(function (tr) {
+        Array.prototype.forEach.call(tr.children, function (cell, i) {
+          if (cell.colSpan > 1) { cell.removeAttribute('data-l'); return; }
+          var l = hs[i] || '';
+          if (l) cell.setAttribute('data-l', l); else cell.removeAttribute('data-l');
+        });
+      });
+    });
+  }
+  window.__NBL_LABEL_TABLES__ = labelTables;
+
   function enhance() {
     var view = document.getElementById('view');
     if (!view) return;
@@ -114,12 +134,21 @@
       };
       if (copy) copy.onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(reqText()); alert('요청서를 복사했습니다.'); };
     }
+    labelTables(view);
   }
   function enhanceRefresh() { ['fixShipper'].forEach(function (id) { var e = document.getElementById(id); if (e) e.remove(); }); enhance(); }
 
   var timer = null;
   new MutationObserver(function () { clearTimeout(timer); timer = setTimeout(enhance, 60); })
     .observe(document.getElementById('view') || document.body, { childList: true, subtree: false });
+  /* 부분 갱신(개략 설계 선택 변경 등) 뒤에도 표 라벨(data-l)을 다시 붙입니다. */
+  var labTimer = null;
+  new MutationObserver(function () { clearTimeout(labTimer); labTimer = setTimeout(function () { labelTables(); }, 100); })
+    .observe(document.getElementById('view') || document.body, { childList: true, subtree: true });
+  ['modalBody', 'drawerBody'].forEach(function (id) {
+    var b = document.getElementById(id);
+    if (b) new MutationObserver(function () { clearTimeout(labTimer); labTimer = setTimeout(function () { labelTables(); }, 60); }).observe(b, { childList: true, subtree: true });
+  });
   window.addEventListener('hashchange', function () { setTimeout(enhance, 80); });
   setTimeout(enhance, 120);
 })();

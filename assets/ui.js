@@ -388,7 +388,7 @@
       '<button class="btn sm line" id="csvBtn">CSV</button></div>';
     html += '<div class="panel"><header><h2>채움률</h2><span class="sp"></span><span class="muted">수요 ' + linked + '개사 연결 · 수요 ' + n(demandsAll.length) + '건 · 점선은 미확보</span></header><div class="body">' +
       fillBar(stats, all.length) + '<p class="mini" style="margin:8px 0 0">칸별 채움/전체. 빈 칸은 회색 사유가 붙은 자리표시(미확보)로 두고 추정으로 채우지 않습니다. 목록은 <b>수요가 있는 화주 → 최근 접촉 → 최근 갱신</b> 순입니다.</p></div></div>';
-    html += '<div class="panel"><div class="tbl-wrap"><table><thead><tr>' +
+    html += '<div class="panel"><div class="tbl-wrap"><table class="fx shp"><thead><tr>' +
       '<th>화주</th><th>업종</th><th>주 권역</th><th class="num">사용센터</th><th>확장·부족 권역</th><th>수요</th><th>컨택</th><th>활동</th><th class="num">채움</th><th>담당</th></tr></thead><tbody>';
     if (!list.length) html += '<tr><td colspan="10" class="empty">조건에 맞는 화주가 없습니다.</td></tr>';
     list.forEach(function (x) {
@@ -475,7 +475,7 @@
         return '<button type="button" class="chip ' + (F.aucTab === t ? 'on' : '') + '" data-auctab="' + esc(t) + '">' + esc(AUC_TYPES[t]) + ' ' + n(byT[t] || 0) + '</button>';
       }).join('') +
       '<span class="sp"></span><span class="mini">' + (F.aucTab ? esc(AUC_TYPES[F.aucTab]) + ' ' + n(rows.length) + '건 / 전체 ' + n(all.length) + '건' : '행 ' + n(rows.length) + '건') + '</span></div>';
-    html += '<div class="panel"><div class="tbl-wrap"><table class="auct"><thead><tr>' +
+    html += '<div class="panel"><div class="tbl-wrap"><table class="auct fx"><thead><tr>' +
       '<th>구분</th><th>물건</th><th>소재지</th><th>권역</th><th class="num">규모</th><th>매각기관</th><th>사건번호</th><th>매각기일</th><th>진행</th><th>상태</th></tr></thead><tbody>';
     if (!rows.length) html += '<tr><td colspan="10" class="empty">조건에 맞는 경공매 건이 없습니다.</td></tr>';
     rows.forEach(function (r) {
@@ -508,7 +508,7 @@
     var V = window.NBL_VESTAS || {}, dem = V.demand || {};
     var items = (V.items || []).slice();
     var list = items.filter(function (x) { return matches([x.no, x.name, x.address, x.region, x.track, x.grp, x.status].join(' ')); });
-    var html = '<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>번호</th><th>구분</th><th>후보</th><th>권역</th><th>소재지</th><th class="num">대지</th><th class="num">연면적</th><th>상태</th><th>경공매</th></tr></thead><tbody>';
+    var html = '<div class="panel"><div class="tbl-wrap"><table class="fx vst"><thead><tr><th>번호</th><th>구분</th><th>후보</th><th>권역</th><th>소재지</th><th class="num">대지</th><th class="num">연면적</th><th>상태</th><th>경공매</th></tr></thead><tbody>';
     if (!list.length) html += '<tr><td colspan="9" class="empty">조건에 맞는 후보가 없습니다.</td></tr>';
     list.forEach(function (x) {
       var auc = /공매|경매|입찰/.test([x.name, x.status, x.source_channel, x.note].join(' '));
@@ -546,7 +546,7 @@
       '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' +
       '<span class="sp"></span><span class="mini">' + n(list.length) + '건</span>' +
       '<button class="btn sm line" id="csvBtn">CSV</button></div>';
-    html += '<div class="panel"><div class="tbl-wrap"><table class="trt"><thead><tr>' +
+    html += '<div class="panel"><div class="tbl-wrap"><table class="trt fx"><thead><tr>' +
       '<th>접수</th><th>섹터</th><th>고객사</th><th>권역</th><th class="num">면적</th><th>임대료·예산</th><th>입주 시기</th><th>🤖 매칭</th><th>담당</th></tr></thead><tbody>';
     if (!list.length) html += '<tr><td colspan="9" class="empty">조건에 맞는 수요가 없습니다.</td></tr>';
     list.forEach(function (x) {
@@ -595,7 +595,7 @@
         '<select id="temp"><option value="">전체 온도</option>' + opts(regionList(leases, 'temp'), F.temp) + '</select>' +
         '<span class="sp"></span><span class="mini">' + n(list.length) + '건</span>' +
         '<button class="btn sm line" id="csvBtn">CSV</button></div>';
-      html += '<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>물건</th><th>권역</th><th>온도</th><th class="num">임대 가능</th><th class="num">임대료</th><th>상태</th><th>갱신</th></tr></thead><tbody>';
+      html += '<div class="panel"><div class="tbl-wrap"><table class="fx lse"><thead><tr><th>물건</th><th>권역</th><th>온도</th><th class="num">임대 가능</th><th class="num">임대료</th><th>상태</th><th>갱신</th></tr></thead><tbody>';
       if (!list.length) html += '<tr><td colspan="7" class="empty">조건에 맞는 리스팅이 없습니다.</td></tr>';
       list.slice(0, 400).forEach(function (x) {
         html += '<tr data-open="lease:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
@@ -625,7 +625,7 @@
           '<span class="mini">' + Object.keys(bands).map(function (b) { return b + ' ' + bands[b]; }).join(' · ') + '</span>' +
           '<span class="n">' + n(rows.length) + '건 ' + (open === r ? '▾' : '▸') + '</span></button>';
         if (open === r) {
-          h3 += '<div class="inside"><table><thead><tr><th>부지</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>갱신</th><th>담당</th></tr></thead><tbody>';
+          h3 += '<div class="inside"><table class="fx mpl"><thead><tr><th>부지</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>갱신</th><th>담당</th></tr></thead><tbody>';
           rows.forEach(function (x) {
             h3 += '<tr data-open="mpl:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
               '<td>' + esc(x.zone || '—') + '</td><td class="num">' + py(x.size_py) + '</td>' +
@@ -653,14 +653,14 @@
       '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' +
       '<span class="sp"></span><span class="mini">' + n(list2.length) + '건</span>' +
       '<button class="btn sm line" id="csvBtn">CSV</button></div>';
-    html2 += '<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>물건</th><th>구분</th><th>권역</th><th class="num">규모</th><th>상태</th><th>갱신</th><th>담당</th></tr></thead><tbody>';
+    html2 += '<div class="panel"><div class="tbl-wrap"><table class="fx prp"><thead><tr><th>물건</th><th>구분</th><th>권역</th><th class="num">규모</th><th>상태</th><th>갱신</th><th>담당</th></tr></thead><tbody>';
     if (!list2.length) html2 += '<tr><td colspan="7" class="empty">등록된 물건이 없습니다.</td></tr>';
     list2.forEach(function (x) {
       var isLm = (x._type === 'lm') || /임대/.test(x.status || '');
       html2 += '<tr data-gomap="' + (x._type === 'lm' ? 'lm' : 'props') + ':' + esc(x.id) + '" title="누르면 지도에서 이 물건의 위치를 엽니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.address || '') + (x.zone ? ' · ' + esc(x.zone) : '') + '</span></td>' +
         '<td><span class="tag ' + (isLm ? 'lm' : 'dev') + '">' + esc(isLm ? '임대' : (x.sub || '물류센터')) + '</span></td>' +
         '<td>' + esc(x.region || '') + '</td>' +
-        '<td class="num">' + esc(shortScale(x) || py(x.size_py) || '') + '</td><td title="' + esc(x.status || '') + '">' + esc(shortStatus(x)) + '</td>' +
+        '<td class="num">' + esc(shortScale(x) || py(x.size_py) || '') + '</td><td title="' + esc(x.status || '') + '">' + esc(x.status || '') + '</td>' +
         '<td>' + ageCell(x) + '</td><td>' + ownerChip(x.owner) + '</td></tr>';
     });
     html2 += '</tbody></table></div></div>';
@@ -706,7 +706,7 @@
       '<select id="region"><option value="">전체 용도지역</option>' + opts(zones, F.region) + '</select>' +
       '<span class="sp"></span><span class="mini">' + n(list.length) + ' / ' + n(all.length) + '건</span>' +
       '<button class="btn sm line" id="csvBtn">CSV</button></div>';
-    html += '<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>물건</th><th>소재지</th><th>용도지역</th><th>주용도</th><th>단계</th><th>허가일</th><th class="num">연면적</th><th>갱신</th></tr></thead><tbody>';
+    html += '<div class="panel"><div class="tbl-wrap"><table class="fx devt"><thead><tr><th>물건</th><th>소재지</th><th>용도지역</th><th>주용도</th><th>단계</th><th>허가일</th><th class="num">연면적</th><th>갱신</th></tr></thead><tbody>';
     if (!list.length) html += '<tr><td colspan="8" class="empty">조건에 맞는 건이 없습니다.</td></tr>';
     list.forEach(function (x) {
       html += '<tr data-gomap="dev:' + esc(x.id) + '" title="누르면 지도에서 이 건의 위치를 엽니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '</td>' +
@@ -2996,7 +2996,7 @@
 
     /* 2) 권역별 임대료 (NBL 리스팅 집계, 스냅샷 이력) */
     h += '<div class="panel"><header><h2>권역별 평당 월 임대료 <span class="mini">리스팅 호가 집계 · 확정 시세 아님</span></h2><span class="sp"></span><span class="muted">' + esc(latest.asof || '') + ' 집계 · 직전 스냅샷 ' + esc(meta.prev_asof || '없음') + ' · 스냅샷 ' + n(meta.history_count || 1) + '회 누적</span></header>';
-    h += '<div class="tbl-wrap"><table class="mkt"><thead><tr><th>권역</th><th>상온</th><th>저온</th><th>전체(온도 미구분 포함)</th><th>직전 대비</th></tr></thead><tbody>';
+    h += '<div class="tbl-wrap"><table class="mkt fx mkt5"><thead><tr><th>권역</th><th>상온</th><th>저온</th><th>전체(온도 미구분 포함)</th><th>직전 대비</th></tr></thead><tbody>';
     (MK.regions || []).forEach(function (r) {
       var a = mkFind(latest, r.name, '상온'), b = mkFind(latest, r.name, '저온'), c = mkFind(latest, r.name, '전체');
       h += '<tr data-mkrow="' + esc(r.name) + '" class="' + (F.mkregion === r.name ? 'sel' : '') + '"><td class="c-name">' + esc(r.name) + '</td>' +
@@ -3027,7 +3027,7 @@
       var zsh = (CR.zone_avg || []).filter(function (z) { return z.display; });
       var zlow = (CR.zone_avg || []).filter(function (z) { return !z.display; });
       h += '<h3 style="margin:14px 0 6px">권역 평균 캡레이트 <span class="mini">공개 리서치 개별 거래사례 ' + n(((CR.all_avg || {}).n) || 0) + '건 단순평균 · 표본 3건 이상만 표시</span></h3>';
-      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>권역</th><th>표본</th><th>평균 Cap</th><th>범위</th></tr></thead><tbody>';
+      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt fx mkt4"><thead><tr><th>권역</th><th>표본</th><th>평균 Cap</th><th>범위</th></tr></thead><tbody>';
       zsh.forEach(function (z) {
         h += '<tr><td class="c-name">' + esc(z.zone) + '</td><td>' + n(z.n) + '건</td><td><b>' + Number(z.avg).toFixed(2) + '%</b></td><td class="mini">' + Number(z.min).toFixed(2) + ' ~ ' + Number(z.max).toFixed(2) + '%</td></tr>';
       });
@@ -3038,7 +3038,7 @@
       /* 유형별 */
       if ((CR.type_avg || []).length) {
         h += '<h3 style="margin:14px 0 6px">유형별 캡레이트 <span class="mini">같은 20건 단순평균</span></h3>';
-        h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>유형</th><th>표본</th><th>평균 Cap</th><th>최저~최고</th></tr></thead><tbody>';
+        h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt fx mkt4"><thead><tr><th>유형</th><th>표본</th><th>평균 Cap</th><th>최저~최고</th></tr></thead><tbody>';
         (CR.type_avg || []).forEach(function (t) {
           h += '<tr><td class="c-name">' + esc(t.type) + '</td><td>' + n(t.n) + '건</td><td><b>' + Number(t.avg).toFixed(2) + '%</b></td><td class="mini">' + Number(t.min).toFixed(2) + ' ~ ' + Number(t.max).toFixed(2) + '%</td></tr>';
         });
@@ -3052,7 +3052,7 @@
       var rsMain = (CR.regional_stats || []).filter(function (r) { return r.zone !== '물류센터 (시계열 전망)'; });
       var rsFore = (CR.regional_stats || []).filter(function (r) { return r.zone === '물류센터 (시계열 전망)'; });
       h += '<h3 style="margin:14px 0 6px">권역별·전국 시장 통계 <span class="mini">문서 원문 값 그대로 · 중앙권은 원문에 수치 없음</span></h3>';
-      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>구분</th><th>Cap</th><th>평당 매매가</th><th>E.Rent</th><th>거래금액</th><th>기준시점</th><th>출처</th></tr></thead><tbody>';
+      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt fx mkt7"><thead><tr><th>구분</th><th>Cap</th><th>평당 매매가</th><th>E.Rent</th><th>거래금액</th><th>기준시점</th><th>출처</th></tr></thead><tbody>';
       rsMain.forEach(function (r) {
         h += '<tr><td class="c-name">' + esc(r.zone || '') + (r.type ? ' <span class="mini">' + esc(r.type) + '</span>' : '') +
             ((r.cap_label || r.note) ? '<span class="sub">' + esc(r.cap_label || '') + (r.cap_label && r.note ? ' · ' : '') + esc(r.note || '') + '</span>' : '') + '</td>' +
@@ -3079,7 +3079,7 @@
         h += '<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0">' +
           '<div style="margin-bottom:6px"><b>' + esc(s.asset || '') + '</b> ' + (isIm ? tagIm : tagPub) +
           ' <span class="mini">' + esc(s.doc || '') + ' · 기준 ' + esc(s.asof || '') + '</span></div>' +
-          '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>항목</th><th>Cap</th></tr></thead><tbody>' +
+          '<div class="tbl-wrap" style="max-height:none"><table class="mkt fx mkt2"><thead><tr><th>항목</th><th>Cap</th></tr></thead><tbody>' +
           (s.items || []).map(function (it) {
             return '<tr><td>' + esc(it.label || '') + '</td><td><b>' + (it.cap_pct != null ? Number(it.cap_pct).toFixed(2) + '%' : '미확인') + '</b></td></tr>';
           }).join('') +
@@ -3092,7 +3092,7 @@
     /* 3-d) 개별 거래사례 — 공개 리서치 20건 + 기존 리츠 공시·보도 2건 = 22건 */
     if (ctotal) {
       h += '<h3 style="margin:14px 0 6px">개별 거래사례 <span class="mini">' + n(ctotal) + '건 — 자산별 Cap rate(공개 리서치 20 + 리츠 공시·보도 2)</span></h3>';
-      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>자산</th><th>권역</th><th>유형</th><th>거래시점</th><th>매매가(억)</th><th>평당(만원)</th><th>연면적(평)</th><th>캡레이트</th><th>구분·등급</th><th>출처</th></tr></thead><tbody>';
+      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt fx mkt10"><thead><tr><th>자산</th><th>권역</th><th>유형</th><th>거래시점</th><th>매매가(억)</th><th>평당(만원)</th><th>연면적(평)</th><th>캡레이트</th><th>구분·등급</th><th>출처</th></tr></thead><tbody>';
       cdeals.forEach(function (d) {
         h += '<tr><td class="c-name">' + esc(d.name || '') + (d.city ? '<span class="sub">' + esc(d.city) + '</span>' : '') + '</td>' +
           '<td class="mini">' + esc(d.zone || '') + '</td><td class="mini">' + esc(d.type || '') + '</td>' +
@@ -3129,7 +3129,7 @@
     if (!rtItems.length) {
       h += '<p class="empty-inline">표시할 물류 실거래가 아직 없습니다.</p>';
     } else {
-      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>신고일</th><th>소재지</th><th>건물명</th><th>건물면적</th><th>대지면적</th><th>거래금액</th><th>평당</th><th>거래유형</th><th>등급</th></tr></thead><tbody>';
+      h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt fx mkt9"><thead><tr><th>신고일</th><th>소재지</th><th>건물명</th><th>건물면적</th><th>대지면적</th><th>거래금액</th><th>평당</th><th>거래유형</th><th>등급</th></tr></thead><tbody>';
       rtItems.forEach(function (r) {
         h += '<tr><td class="mini">' + esc(r.date || '') + '</td>' +
           '<td class="c-name">' + esc(r.sgg || '') + (r.zone ? '<span class="sub">' + esc(r.zone) + '</span>' : '') + '</td>' +
@@ -4383,7 +4383,7 @@
         '<td class="vow">' + esc((dealOf(it) && dealOf(it).owner) || it.owner || '미확인') + '</td>' +
         '<td class="vg"><span class="mini">' + esc(String(it.grade || massOf(it).grade || '').slice(0, 40)) + '</span></td></tr>';
     }).join('');
-    return '<div class="vtw"><table class="vt"><thead><tr>' +
+    return '<div class="vtw"><table class="vt fx"><thead><tr>' +
       '<th class="c1">번호</th><th class="c2">명칭</th><th class="c3">소재지</th><th class="c4">대지 / 연면적</th><th class="c6">트랙</th><th class="c8">3만 평 판정</th><th class="c11">매각 단계</th><th class="c9">소유</th><th class="c10">등급</th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<div class="vfoot mini">행을 누르면 지도로 이동하고 설명장(개략설계 매스 포함)이 열립니다. 좌표가 없는 건은 목록에만 남습니다.<br>' +
@@ -5514,7 +5514,7 @@
 
     h += '<p class="mini" style="margin:0 0 6px">주소 ' + esc(rec.basis) + ' · 등록 ' + rec.t.length + '건 · ' +
       (self ? '소유·자가운영 / ' : '') + '입주·임차(등록 기준, 실제 계약과 차이 가능)</p>';
-    h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt"><thead><tr><th>업체명</th><th>상온·저온·기타 면적(㎡)</th><th>법률</th><th>등록일</th></tr></thead><tbody>';
+    h += '<div class="tbl-wrap" style="max-height:none"><table class="mkt fx mkt4"><thead><tr><th>업체명</th><th>상온·저온·기타 면적(㎡)</th><th>법률</th><th>등록일</th></tr></thead><tbody>';
     rec.t.forEach(function (t) {
       var area = [];
       if (+t.gen > 0) area.push('상온 ' + mf(t.gen) + '㎡');
