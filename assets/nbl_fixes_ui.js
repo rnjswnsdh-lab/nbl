@@ -36,6 +36,8 @@
   function enhance() {
     var view = document.getElementById('view');
     if (!view) return;
+    /* 2027-01-01 — 운영성 도구(TR 담당자 지정·자문사 요청 발송 패널)는 관리자 화면에만 붙입니다(일반 모드 숨김). */
+    var adm = !!(window.NBL && window.NBL.isAdmin && window.NBL.isAdmin());
     /* 5·6. 문구 삭제 + 외부 플랫폼 언급 제거 */
     view.querySelectorAll('p.desc, .desc, .note, .mini').forEach(function (el) {
       if (/오피스·사옥 화주는/.test(el.textContent)) el.textContent = '';
@@ -67,8 +69,8 @@
       };
     }
 
-    /* 10. TR 건별 담당자 지정 */
-    if (hash.indexOf('#tr') === 0) {
+    /* 10. TR 건별 담당자 지정 — 관리자 전용 */
+    if (adm && hash.indexOf('#tr') === 0) {
       var owners = lsGet('nbl:tr-owner', {});
       view.querySelectorAll('tr[data-open]').forEach(function (tr) {
         if (tr.querySelector('.fx-owner')) return;
@@ -113,8 +115,8 @@
     /* 1·2. 베스타스 권역 구분 안내 (지도) — 권역 필터는 ui.js 의 3단계 칩(핵심·1차·2차 확장)이
        단독으로 계산합니다. 여기서 버튼을 또 만들면 같은 일을 하는 버튼이 둘로 보여 지웠습니다(2026-12-15). */
 
-    /* 13. 요청·회신: LM 담당자 지정 발송 */
-    if (hash.indexOf('#requests') === 0 && !document.getElementById('fixReq')) {
+    /* 13. 요청·회신: LM 담당자 지정 발송 — 관리자 전용(일반 모드에서는 #requests 자체가 열리지 않음) */
+    if (adm && hash.indexOf('#requests') === 0 && !document.getElementById('fixReq')) {
       var partners = (window.NBL && window.NBL.partners && window.NBL.partners()) || (window.NBL_CONFIG || {}).partners || [];
       var trs = ((window.NBL_DATA || {}).tr || []).concat((window.NBL_DATA || {}).buys || []);
       var html2 = panel('fixReq', '자문사 LM 담당자 지정 발송',

@@ -9,6 +9,15 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var view = $('#view');
+  /* 관리자 전용 판정 (2027-01-01) — 일반 모드(멤버 세션 · 관리자 「일반 모드 미리보기」)에서는
+     운영 화면·운영성 내용(활동·컨택·배정·메모 편집·요청·회신·등록·내보내기 도구)을 DOM에도 넣지 않습니다.
+     물건·화주·부지의 사실 스펙(이름·위치·면적·스펙·가격·상태·출처 메모)과 공개 자료는 그대로 보입니다. */
+  function admOn() { return !!(M && M.isAdmin && M.isAdmin()); }
+  function admOnly(html) { return admOn() ? (html || '') : ''; }
+  /* 실제 로그인 세션이 관리자이면 일반 모드 미리보기 중에도 '플라이어·렌트롤'(임대현황)은 보입니다(2027-01-01 지시).
+     비관리자 멤버에게는 절대 노출하지 않습니다(미리보기는 실제 관리자 세션에서만 켜지지만 한 번 더 확인). */
+  function realAdminOn() { try { var rm = (M.realMe ? M.realMe() : null) || {}; return rm.role === 'admin' && !!(M && M.isAdmin && typeof M.isAdmin === 'function'); } catch (e) { return false; } }
+  var ADMIN_ONLY_HTML = '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
   var F = { q: '', region: '', pzone: '', sector: '', stage: '', temp: '', mine: false, sort: 'updated', tab: '', vmode: '', zlayer: false, varea: false,
     lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mktheme: '', mkregion: '', rv: '', hmkopen: true,
     vstage: 0, mapOpen: null, mapReturn: null, nocoord: '', ship: null, mapfold: null,
@@ -97,6 +106,8 @@
     $('#tabs').innerHTML = NAV.filter(function (t) {
       /* 🔐 개략 설계 탭은 관리자 전용 — 일반 멤버·관리자 미리보기에서는 탭 자체를 그리지 않습니다 (2026-12-23) */
       if (t.id === 'review' && !adm) return false;
+      /* 2027-01-01 — '운영'(멤버·활동 이력·메일 접수·내보내기)과 '요청·회신'(자문사 요청·회신 운영 기록)은 관리자 전용 */
+      if ((t.id === 'ops' || t.id === 'requests') && !adm) return false;
       return true;
     }).map(function (t) {
       return '<a href="' + t.hash + '" class="' + (t.id === active ? 'on' : '') + (t.util ? ' util' : '') + '">' + t.label +
@@ -253,10 +264,10 @@
 
   function viewHome() {
     var c = counts();
+    var adm = admOn();
     var allItems = [].concat(M.all('shippers').filter(isCuratedShipper), M.all('tr'), M.all('lm'), M.all('props'), M.all('dev'), M.all('mpl'));
     var stale = allItems.filter(M.isStale);
     var mine = allItems.filter(isMine);
-    var act = M.activity().filter(function (a) { return a.kind !== 'login'; }).slice(0, 8);
     var inbound = M.inbound().filter(function (x) { return x.status === '검토 대기'; });
     var drafts = M.requests().filter(function (r) { return r.status === '초안'; });
     var topStale = allItems.filter(function (x) { return M.gapDays(x) !== null; }).sort(function (a, b) {
@@ -270,54 +281,45 @@
       kpi('TR·매입 수요', n(c.tr), '접수 ' + n(M.all('tr').length) + ' · 매입 ' + n(M.all('buys').length), 'blue', '#tr') +
       kpi('물류 물건', n(M.all('props').filter(function (x) { return !isExcluded(x); }).length), '후보 부지 ' + n(M.all('mpl').filter(function (x) { return !isExcluded(x); }).length) + ' · 임대 리스팅 ' + n(c.lease), 'green', '#props') +
       kpi('개발(인허가)', n(c.dev), '착공 전 · 공사중', 'amber', '#dev') +
-      kpi('베스타스 타겟', n(c.target), '개발(인허가) 안 필터', 'gold', '#vestas') +
+      (adm ? kpi('베스타스 타겟', n(c.target), '개발(인허가) 안 필터', 'gold', '#vestas') : '') +
       kpi('경공매', n(c.auction), '경매·공매 진행 건', '', '#auction') +
-      kpi('내 담당', n(mine.length), '등록·관리 중인 건', '', '#shippers') +
+      (adm ? kpi('내 담당', n(mine.length), '등록·관리 중인 건', '', '#shippers') : '') +
       '</div>';
 
     html += hmkHTML();
 
-    html += '<div class="grid2">';
-    html += '<div>';
-    html += '<div class="panel"><header><h2>오늘 확인할 것</h2><span class="sp"></span><span class="muted">활동 공백 ' + (CFG.gapDays) + '일 기준</span></header><div class="body">';
-    var noDate = allItems.filter(function (x) { return M.gapDays(x) === null; });
-    html += '<div class="stat-row">' +
-      '<div class="stat"><b>' + n(stale.length) + '</b><span>활동 공백 (' + CFG.gapDays + '일+)</span></div>' +
-      '<div class="stat"><b>' + n(noDate.length) + '</b><span>갱신 기록 없음</span></div>' +
-      '<div class="stat"><b>' + n(drafts.length) + '</b><span>요청 초안(발송 전)</span></div>' +
-      '<div class="stat"><b>' + n(inbound.length) + '</b><span>메일 검토 대기</span></div>' +
-      '<div class="stat"><b>' + n(M.requests().filter(function (r) { return r.status === '회신 접수'; }).length) + '</b><span>회신 접수</span></div>' +
-      '</div>';
-    if (topStale.length) {
-      html += '<div class="sectitle">최근 갱신이 오래된 건 — 담당·갱신일 확인</div><table><tbody>';
-      topStale.forEach(function (x) {
-        html += '<tr ' + (x._type === 'shippers' ? 'data-shipdetail="' + esc(x.id) + '"' : 'data-open="' + esc(x._type) + ':' + esc(x.id) + '"') + '><td class="c-name">' + esc(x.company || x.name || x.title) +
-          '<span class="sub">' + esc(x.region || '') + ' · ' + typeLabel(x._type) + '</span></td>' +
-          '<td class="num">' + ageCell(x) + '</td><td style="width:110px">' + ownerChip(x.owner) + '</td></tr>';
-      });
-      html += '</tbody></table>';
-    } else html += '<p class="empty-inline">갱신 이력이 있는 건이 없습니다.</p>';
-    html += '</div></div>';
-    html += '</div>';
+    /* 2027-01-01 — 홈의 '최근 활동' 패널은 뺐습니다(준오님 지시). 활동 이력은 운영 탭에 그대로 있습니다.
+       '오늘 확인할 것' 과 '데이터 원본' 은 운영성 내용이라 관리자 화면에만 보입니다(일반 모드 숨김). */
+    if (adm) {
+      var noDate = allItems.filter(function (x) { return M.gapDays(x) === null; });
+      var left = '<div class="panel"><header><h2>오늘 확인할 것</h2><span class="sp"></span><span class="muted">활동 공백 ' + (CFG.gapDays) + '일 기준</span></header><div class="body">' +
+        '<div class="stat-row">' +
+        '<div class="stat"><b>' + n(stale.length) + '</b><span>활동 공백 (' + CFG.gapDays + '일+)</span></div>' +
+        '<div class="stat"><b>' + n(noDate.length) + '</b><span>갱신 기록 없음</span></div>' +
+        '<div class="stat"><b>' + n(drafts.length) + '</b><span>요청 초안(발송 전)</span></div>' +
+        '<div class="stat"><b>' + n(inbound.length) + '</b><span>메일 검토 대기</span></div>' +
+        '<div class="stat"><b>' + n(M.requests().filter(function (r) { return r.status === '회신 접수'; }).length) + '</b><span>회신 접수</span></div>' +
+        '</div>';
+      if (topStale.length) {
+        left += '<div class="sectitle">최근 갱신이 오래된 건 — 담당·갱신일 확인</div><table><tbody>';
+        topStale.forEach(function (x) {
+          left += '<tr ' + (x._type === 'shippers' ? 'data-shipdetail="' + esc(x.id) + '"' : 'data-open="' + esc(x._type) + ':' + esc(x.id) + '"') + '><td class="c-name">' + esc(x.company || x.name || x.title) +
+            '<span class="sub">' + esc(x.region || '') + ' · ' + typeLabel(x._type) + '</span></td>' +
+            '<td class="num">' + ageCell(x) + '</td><td style="width:110px">' + ownerChip(x.owner) + '</td></tr>';
+        });
+        left += '</tbody></table>';
+      } else left += '<p class="empty-inline">갱신 이력이 있는 건이 없습니다.</p>';
+      left += '</div></div>';
 
-    html += '<div>';
-    html += '<div class="panel"><header><h2>최근 활동</h2><span class="sp"></span><a href="#ops" class="mini">전체 이력 →</a></header><div class="body">';
-    if (!act.length) html += '<p class="empty-inline">아직 등록된 활동이 없습니다. 멤버가 TR·물건·부지를 등록하면 여기에 쌓입니다.</p>';
-    else {
-      html += '<ul class="timeline">';
-      act.forEach(function (a) {
-        html += '<li><b>' + esc(dt(a.ts)) + ' · ' + esc(a.by) + '</b>' + esc(a.note || a.kind) + ' — ' + esc(a.label || a.target) + '</li>';
-      });
-      html += '</ul>';
+      /* '최근 활동' 패널을 뺀 뒤 오른쪽 칸이 비어 보이지 않도록, 오늘 확인할 것·데이터 원본을 각각 전체 폭 패널로 쌓습니다. */
+      html += left;
+
+      html += '<div class="panel"><header><h2>데이터 원본</h2></header><div class="body mini" style="line-height:1.9">' +
+        '원본: ' + esc(D.meta.source) + '<br>' +
+        '스냅샷: 화주·TR ' + esc(D.meta.as_of) + ' / 물류 자산 ' + esc(D.meta.as_of_assets || '') + '<br>' +
+        '화주 담당자 이름·연락처는 저장·표시·내보내기에서 제외됩니다.<br>' +
+        '등록 기능은 지금 이 브라우저에 저장됩니다(서버 배포 후 멤버 간 공유).</div></div>';
     }
-    html += '</div></div>';
-    html += '<div class="panel"><header><h2>데이터 원본</h2></header><div class="body mini" style="line-height:1.9">' +
-      '원본: ' + esc(D.meta.source) + '<br>' +
-      '스냅샷: 화주·TR ' + esc(D.meta.as_of) + ' / 물류 자산 ' + esc(D.meta.as_of_assets || '') + '<br>' +
-      '화주 담당자 이름·연락처는 저장·표시·내보내기에서 제외됩니다.<br>' +
-      '등록 기능은 지금 이 브라우저에 저장됩니다(서버 배포 후 멤버 간 공유).</div></div>';
-    html += '</div>';
-    html += '</div>';
     html += '<div class="panel"><header><h2>권역 분포</h2><span class="sp"></span><span class="muted">화주 · 물류 물건 · 부지</span><a class="mini" href="#map" style="margin-left:12px">지도로 보기 →</a></header><div class="body">' + regionBars() + '</div></div>';
     return html;
   }
@@ -352,13 +354,14 @@
       '<span class="mini" style="display:block;margin-top:2px">' + esc(sizes.slice(0, 1).join('')) + (sizes.length > 1 ? ' 외' : '') + '</span>';
   }
   function viewShippers() {
+    var adm = admOn();
     var every = M.all('shippers');
     var all = every.filter(function (x) { return F.card ? true : isCuratedShipper(x); });
     var regions = regionList(all);
     var list = all.filter(function (x) {
       if (F.region && x.region !== F.region) return false;
       if (F.role && x.role !== F.role) return false;
-      if (F.mine && !isMine(x)) return false;
+      if (adm && F.mine && !isMine(x)) return false;
       return matches([x.company, x.industry, x.region, x.expansion, x.role].join(' '));
     });
     var prof = {};
@@ -378,33 +381,35 @@
     var linked = 0;
     M.all('shippers').forEach(function (x) { if (M.demandsOf(x.company).length) linked++; });
     var html = head('물류 화주', '물류 화주(창고·물류센터를 쓰는 유통·이커머스·3PL·제조 물류)만 모았습니다. 오피스·사옥 화주는 NBL 범위가 아니어서 넣지 않습니다.',
-      '<button class="btn primary" data-new="shippers">＋ 화주 등록</button>');
+      adm ? '<button class="btn primary" data-new="shippers">＋ 화주 등록</button>' : '');
     html += '<div class="tools">' + searchBar('회사·업종·확장 권역 검색') +
       '<select id="region"><option value="">전체 권역</option>' + opts(regions, F.region) + '</select>' +
-      '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' +
+      (adm ? '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' : '') +
       '<select id="role"><option value="">전체 구분</option>' + opts(regionList(every, 'role'), F.role) + '</select>' +
       '<button class="chip ' + (F.card ? 'on' : '') + '" id="cardBtn">리멤버 명함 포함</button>' +
       '<span class="sp"></span><span class="mini">' + n(list.length) + ' / ' + n(all.length) + '건</span>' +
-      '<button class="btn sm line" id="csvBtn">CSV</button></div>';
-    html += '<div class="panel"><header><h2>채움률</h2><span class="sp"></span><span class="muted">수요 ' + linked + '개사 연결 · 수요 ' + n(demandsAll.length) + '건 · 점선은 미확보</span></header><div class="body">' +
+      (adm ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '') + '</div>';
+    /* 채움률(컨택·이메일·활동·빈 칸 집계)은 운영 지표라 관리자 화면에만 보입니다 (2027-01-01). */
+    if (adm) html += '<div class="panel"><header><h2>채움률</h2><span class="sp"></span><span class="muted">수요 ' + linked + '개사 연결 · 수요 ' + n(demandsAll.length) + '건 · 점선은 미확보</span></header><div class="body">' +
       fillBar(stats, all.length) + '<p class="mini" style="margin:8px 0 0">칸별 채움/전체. 빈 칸은 회색 사유가 붙은 자리표시(미확보)로 두고 추정으로 채우지 않습니다. 목록은 <b>수요가 있는 화주 → 최근 접촉 → 최근 갱신</b> 순입니다.</p></div></div>';
     html += '<div class="panel"><div class="tbl-wrap"><table class="fx shp"><thead><tr>' +
-      '<th>화주</th><th>업종</th><th>주 권역</th><th class="num">사용센터</th><th>확장·부족 권역</th><th>수요</th><th>컨택</th><th>활동</th><th class="num">채움</th><th>담당</th></tr></thead><tbody>';
-    if (!list.length) html += '<tr><td colspan="10" class="empty">조건에 맞는 화주가 없습니다.</td></tr>';
+      '<th>화주</th><th>업종</th><th>주 권역</th><th class="num">사용센터</th><th>확장·부족 권역</th><th>수요</th>' +
+      (adm ? '<th>컨택</th><th>활동</th><th class="num">채움</th><th>담당</th>' : '') + '</tr></thead><tbody>';
+    if (!list.length) html += '<tr><td colspan="' + (adm ? 10 : 6) + '" class="empty">조건에 맞는 화주가 없습니다.</td></tr>';
     list.forEach(function (x) {
       var p = prof[x.id];
       var ctag = p.contactStat.n ? '<span class="tag done">' + p.contactStat.n + '명</span><span class="mini" style="display:block;margin-top:2px">이메일 ' + p.contactStat.mail + '</span>' : '<span class="miss" title="비공개 컨택 미등록 — 운영 탭에서 컨택 묶음을 불러오면 채워집니다">미확보</span>';
       var st = p.stage;
-      html += '<tr data-shipdetail="' + esc(x.id) + '" title="누르면 화주 상세가 열립니다 — 컨택·수요·활동·센터">' +
+      html += '<tr data-shipdetail="' + esc(x.id) + '" title="누르면 화주 상세가 열립니다">' +
         '<td class="c-name"><button type="button" class="linkish" data-shipdetail="' + esc(x.id) + '">' + esc(x.company) + '</button>' + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.role || '') + '</span></td>' +
         '<td>' + miss(x.industry) + '</td><td>' + miss(x.region) + (p.regionFrom ? ' <span class="mini">(센터 ' + p.regionFrom.n + ')</span>' : '') + '</td>' +
         '<td class="num">' + (p.sites.length ? p.sites.length + '곳' : '<span class="miss">미확보</span>') + '</td>' +
         '<td>' + miss(x.expansion) + '</td>' +
         '<td>' + demandChip(p) + '</td>' +
-        '<td class="mini">' + ctag + '</td>' +
+        (adm ? '<td class="mini">' + ctag + '</td>' +
         '<td>' + (st.n ? '<span class="tag ' + (st.n >= 4 ? 'done' : (st.n >= 2 ? 'tr' : '')) + '">' + esc(st.label) + '</span><span class="mini" style="display:block;margin-top:2px">' + (st.last ? esc(st.last.date) : '') + '</span>' : '<span class="miss">미확보</span>') + '</td>' +
         '<td class="num">' + p.filled + '/' + p.total + '</td>' +
-        '<td>' + ownerChip(x.owner || (M.assignees('shippers', x.id)[0] || '')) + '</td></tr>';
+        '<td>' + ownerChip(x.owner || (M.assignees('shippers', x.id)[0] || '')) + '</td>' : '') + '</tr>';
     });
     html += '</tbody></table></div></div>';
     return html;
@@ -527,28 +532,30 @@
   }
 
   function viewTR() {
+    var adm = admOn();
     var trs = M.all('tr'), buys = M.all('buys');
     var tab = F.tab || 'tr';
     var base = tab === 'tr' ? trs : buys;
     var sectors = regionList(base, 'sector');
     var list = base.filter(function (x) {
       if (F.sector && trSectorOf(x) !== F.sector) return false;
-      if (F.mine && !isMine(x)) return false;
+      if (adm && F.mine && !isMine(x)) return false;
       return matches([x.no, x.title, x.company, x.region, x.memo, x.sector].join(' '));
     });
     list = sortByUpdated(list);
     var html = head('TR·매입 수요', '물류센터 임차(TR)·매입 수요만 표시합니다. 오피스·리테일·데이터센터 등 비물류 자산 수요는 NBL에서 제외했습니다.',
-      '<button class="btn primary" data-new="tr">＋ TR 등록</button>');
+      adm ? '<button class="btn primary" data-new="tr">＋ TR 등록</button>' : '');
     html += '<div class="tools">' + searchBar('접수번호·고객사·권역 검색') +
       '<button class="chip ' + (tab === 'tr' ? 'on' : '') + '" data-trtab="tr">임차 ' + n(trs.length) + '</button>' +
       '<button class="chip ' + (tab === 'buys' ? 'on' : '') + '" data-trtab="buys">매입 ' + n(buys.length) + '</button>' +
       '<select id="sector"><option value="">전체 섹터</option>' + opts(sectors, F.sector) + '</select>' +
-      '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' +
+      (adm ? '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' : '') +
       '<span class="sp"></span><span class="mini">' + n(list.length) + '건</span>' +
-      '<button class="btn sm line" id="csvBtn">CSV</button></div>';
+      (adm ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '') + '</div>';
     html += '<div class="panel"><div class="tbl-wrap"><table class="trt fx"><thead><tr>' +
-      '<th>접수</th><th>섹터</th><th>고객사</th><th>권역</th><th class="num">면적</th><th>임대료·예산</th><th>입주 시기</th><th>🤖 매칭</th><th>담당</th></tr></thead><tbody>';
-    if (!list.length) html += '<tr><td colspan="9" class="empty">조건에 맞는 수요가 없습니다.</td></tr>';
+      '<th>접수</th><th>섹터</th><th>고객사</th><th>권역</th><th class="num">면적</th><th>임대료·예산</th><th>입주 시기</th>' +
+      (adm ? '<th>🤖 매칭</th><th>담당</th>' : '') + '</tr></thead><tbody>';
+    if (!list.length) html += '<tr><td colspan="' + (adm ? 9 : 7) + '" class="empty">조건에 맞는 수요가 없습니다.</td></tr>';
     list.forEach(function (x) {
       var reqs = M.requests().filter(function (r) { return r.trId === x.id; });
       var rep = reqs.reduce(function (a, r) { return a + (r.replies || []).length; }, 0);
@@ -559,9 +566,9 @@
         '<td>' + esc(x.region || '—') + '</td>' +
         '<td class="num">' + esc(x.area || '—') + '</td>' +
         '<td>' + esc(x.rent || x.price || '—') + '</td>' +
-        '<td>' + esc(x.timeline || '—') + (reqs.length ? ' <span class="tag tr">요청 ' + reqs.length + '</span>' : '') + '</td>' +
-        '<td>' + trMatchCell(x) + '</td>' +
-        '<td>' + ownerChip(x.owner) + '</td></tr>';
+        '<td>' + esc(x.timeline || '—') + (adm && reqs.length ? ' <span class="tag tr">요청 ' + reqs.length + '</span>' : '') + '</td>' +
+        (adm ? '<td>' + trMatchCell(x) + '</td>' +
+        '<td>' + ownerChip(x.owner) + '</td>' : '') + '</tr>';
     });
     html += '</tbody></table></div></div>';
     return html;
@@ -575,21 +582,23 @@
     var props = M.all('props').filter(function (x) { return !isExcluded(x); });
     var mplAll = M.all('mpl').filter(function (x) { return !isExcluded(x); });
     var tab = F.tab || 'props';
-    var admLM = !!(M.isAdmin && M.isAdmin());
+    var admLM = admOn();              /* 운영 도구(등록·CSV·담당 열·내 담당만) — 미리보기에서는 숨김 */
+    var admFlyer = realAdminOn();     /* 플라이어·렌트롤 칩·화면 — 실제 관리자 세션이면 미리보기 중에도 보임 */
     if (['props', 'mpl', 'lm', 'lease', 'flyer'].indexOf(tab) < 0) tab = 'props';
     var head1 = head('물류 물건', '물류센터 자산과 후보 부지, 라스트마일 물건, 임대 리스팅을 한 탭에서 봅니다. 경매·공매로 나온 건은 [경공매] 탭에 따로 모읍니다.',
-      '<button class="btn primary" data-new="lm">＋ 공실·임대 자료 등록</button>');
+      admLM ? '<button class="btn primary" data-new="lm">＋ 공실·임대 자료 등록</button>' : '');
     var chips = '<div class="tools">' + (tab === 'flyer' ? '' : searchBar('물건·주소 검색')) +
       '<button class="chip ' + (tab === 'props' ? 'on' : '') + '" data-lmtab="props">물류 물건 ' + n(props.length) + '</button>' +
       '<button class="chip ' + (tab === 'mpl' ? 'on' : '') + '" data-lmtab="mpl">후보 부지 ' + n(mplAll.length) + '</button>' +
       '<button class="chip ' + (tab === 'lm' ? 'on' : '') + '" data-lmtab="lm">라스트마일 ' + n(lm.length) + '</button>' +
       '<button class="chip ' + (tab === 'lease' ? 'on' : '') + '" data-lmtab="lease">임대 리스팅 ' + n(leases.length) + '</button>' +
-      /* 2026-12-31 — 임대현황 업로더·플라이어(매입원가·수익률 포함)는 관리자 전용. 일반 모드 미리보기에서는 칩 자체를 그리지 않습니다. */
-      (admLM ? '<button class="chip ' + (tab === 'flyer' ? 'on' : '') + '" data-lmtab="flyer">플라이어·렌트롤</button>' : '');
+      /* 2026-12-31 — 임대현황 업로더·플라이어(매입원가·수익률 포함)는 관리자 전용.
+         2027-01-01 — 실제 관리자 세션(미리보기 중 포함)이면 보입니다. 비관리자 멤버에게는 칩 자체를 그리지 않습니다. */
+      (admFlyer ? '<button class="chip ' + (tab === 'flyer' ? 'on' : '') + '" data-lmtab="flyer">플라이어·렌트롤</button>' : '');
 
     if (tab === 'flyer') {
-      var hf = head1 + chips + (admLM ? '<span class="sp"></span><span class="mini">렌트롤·임대현황 파일(.xlsx · .csv) 업로드 → 헤더 매핑 → 플라이어·수익률</span>' : '') + '</div>';
-      if (!admLM) return hf + '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
+      var hf = head1 + chips + (admFlyer ? '<span class="sp"></span><span class="mini">렌트롤·임대현황 파일(.xlsx · .csv) 업로드 → 헤더 매핑 → 플라이어·수익률</span>' : '') + '</div>';
+      if (!admFlyer) return hf + '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
       return hf + '<div id="nblFlyerHost" class="nblf-host"></div>';
     }
 
@@ -603,7 +612,7 @@
         '<select id="region"><option value="">전체 권역</option>' + opts(regionList(leases), F.region) + '</select>' +
         '<select id="temp"><option value="">전체 온도</option>' + opts(regionList(leases, 'temp'), F.temp) + '</select>' +
         '<span class="sp"></span><span class="mini">' + n(list.length) + '건</span>' +
-        '<button class="btn sm line" id="csvBtn">CSV</button></div>';
+        (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '') + '</div>';
       html += '<div class="panel"><div class="tbl-wrap"><table class="fx lse"><thead><tr><th>물건</th><th>권역</th><th>온도</th><th class="num">임대 가능</th><th class="num">임대료</th><th>상태</th><th>갱신</th></tr></thead><tbody>';
       if (!list.length) html += '<tr><td colspan="7" class="empty">조건에 맞는 리스팅이 없습니다.</td></tr>';
       list.slice(0, 400).forEach(function (x) {
@@ -625,7 +634,7 @@
       var open = F.mplg || order[0] || '';
       var h3 = head1 + chips +
         '<span class="sp"></span><span class="mini">' + n(ml.length) + ' / ' + n(mplAll.length) + '건 · ' + order.length + '개 권역</span>' +
-        '<button class="btn sm line" id="csvBtn">CSV</button></div>';
+        (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '') + '</div>';
       order.forEach(function (r) {
         var rows = groups[r].sort(function (a, b) { return (b.size_py || 0) - (a.size_py || 0); });
         var bands = {};
@@ -634,11 +643,11 @@
           '<span class="mini">' + Object.keys(bands).map(function (b) { return b + ' ' + bands[b]; }).join(' · ') + '</span>' +
           '<span class="n">' + n(rows.length) + '건 ' + (open === r ? '▾' : '▸') + '</span></button>';
         if (open === r) {
-          h3 += '<div class="inside"><table class="fx mpl"><thead><tr><th>부지</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>갱신</th><th>담당</th></tr></thead><tbody>';
+          h3 += '<div class="inside"><table class="fx mpl"><thead><tr><th>부지</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>갱신</th>' + (admLM ? '<th>담당</th>' : '') + '</tr></thead><tbody>';
           rows.forEach(function (x) {
             h3 += '<tr data-open="mpl:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
               '<td>' + esc(x.zone || '—') + '</td><td class="num">' + py(x.size_py) + '</td>' +
-              '<td><span class="tag mpl">' + esc(x.status || '') + '</span></td><td>' + ageCell(x) + '</td><td>' + ownerChip(x.owner) + '</td></tr>';
+              '<td><span class="tag mpl">' + esc(x.status || '') + '</span></td><td>' + ageCell(x) + '</td>' + (admLM ? '<td>' + ownerChip(x.owner) + '</td>' : '') + '</tr>';
           });
           h3 += '</tbody></table></div>';
         }
@@ -652,25 +661,25 @@
     var list2 = base.filter(function (x) {
       if (F.region && x.region !== F.region) return false;
       if (F.pzone && (x.zone_cls || '') !== F.pzone) return false;
-      if (F.mine && !isMine(x)) return false;
+      if (admLM && F.mine && !isMine(x)) return false;
       return matches([x.name, x.address, x.status, x.sub, x.owner, x.zone, x.zone_jigu].join(' '));
     });
     list2 = sortByUpdated(list2);
     var html2 = head1 + chips +
       '<select id="region"><option value="">전체 권역</option>' + opts(regionList(props), F.region) + '</select>' +
       '<select id="pzone"><option value="">전체 용도지역</option>' + opts(['관리지역', '도시지역'], F.pzone) + '</select>' +
-      '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' +
+      (admLM ? '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' : '') +
       '<span class="sp"></span><span class="mini">' + n(list2.length) + '건</span>' +
-      '<button class="btn sm line" id="csvBtn">CSV</button></div>';
-    html2 += '<div class="panel"><div class="tbl-wrap"><table class="fx prp"><thead><tr><th>물건</th><th>구분</th><th>권역</th><th class="num">규모</th><th>상태</th><th>갱신</th><th>담당</th></tr></thead><tbody>';
-    if (!list2.length) html2 += '<tr><td colspan="7" class="empty">등록된 물건이 없습니다.</td></tr>';
+      (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '') + '</div>';
+    html2 += '<div class="panel"><div class="tbl-wrap"><table class="fx prp"><thead><tr><th>물건</th><th>구분</th><th>권역</th><th class="num">규모</th><th>상태</th><th>갱신</th>' + (admLM ? '<th>담당</th>' : '') + '</tr></thead><tbody>';
+    if (!list2.length) html2 += '<tr><td colspan="' + (admLM ? 7 : 6) + '" class="empty">등록된 물건이 없습니다.</td></tr>';
     list2.forEach(function (x) {
       var isLm = (x._type === 'lm') || /임대/.test(x.status || '');
-      html2 += '<tr data-gomap="' + (x._type === 'lm' ? 'lm' : 'props') + ':' + esc(x.id) + '" title="누르면 지도에서 이 물건의 위치를 엽니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.address || '') + (x.zone ? ' · ' + esc(x.zone) : '') + '</span></td>' +
+      html2 += '<tr data-open="' + (x._type === 'lm' ? 'lm' : 'props') + ':' + esc(x.id) + '" title="누르면 오른쪽 상세 패널이 열립니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.address || '') + (x.zone ? ' · ' + esc(x.zone) : '') + '</span></td>' +
         '<td><span class="tag ' + (isLm ? 'lm' : 'dev') + '">' + esc(isLm ? '임대' : (x.sub || '물류센터')) + '</span></td>' +
         '<td>' + esc(x.region || '') + '</td>' +
         '<td class="num">' + esc(shortScale(x) || py(x.size_py) || '') + '</td><td title="' + esc(x.status || '') + '">' + esc(x.status || '') + '</td>' +
-        '<td>' + ageCell(x) + '</td><td>' + ownerChip(x.owner) + '</td></tr>';
+        '<td>' + ageCell(x) + '</td>' + (admLM ? '<td>' + ownerChip(x.owner) + '</td>' : '') + '</tr>';
     });
     html2 += '</tbody></table></div></div>';
     var zc = {}, zCount = 0;
@@ -695,7 +704,7 @@
     if (F.vtarget) {
       var vb = targetBody();
       var vh = head('개발(인허가)', '물류 인허가 진행 건과 목표 고객(베스타스자산운용) 수요에 맞춘 후보를 한 탭에서 봅니다. 위 칩으로 인허가 건과 베스타스 타겟을 전환합니다.',
-        '<button class="btn primary" data-new="dev">＋ 인허가 건 등록</button>');
+        admOnly('<button class="btn primary" data-new="dev">＋ 인허가 건 등록</button>'));
       vh += '<div class="tools">' + searchBar('후보명·권역·소재지 검색') + vchip +
         '<span class="sp"></span><span class="mini">' + n(vb.shown) + ' / ' + n(vb.count) + '건</span></div>';
       return vh + vb.html;
@@ -709,16 +718,16 @@
     });
     list = sortByUpdated(list);
     var html = head('개발(인허가)', '물류 인허가 진행 건과 목표 고객(베스타스자산운용) 수요에 맞춘 후보를 한 탭에서 봅니다. 위 칩으로 인허가 건과 베스타스 타겟을 전환합니다.',
-      '<button class="btn primary" data-new="dev">＋ 인허가 건 등록</button>');
+      admOnly('<button class="btn primary" data-new="dev">＋ 인허가 건 등록</button>'));
     html += '<div class="tools">' + searchBar('물건·소재지·용도 검색') + vchip +
       '<select id="stage"><option value="">전체 단계</option>' + opts(stages, F.stage) + '</select>' +
       '<select id="region"><option value="">전체 용도지역</option>' + opts(zones, F.region) + '</select>' +
       '<span class="sp"></span><span class="mini">' + n(list.length) + ' / ' + n(all.length) + '건</span>' +
-      '<button class="btn sm line" id="csvBtn">CSV</button></div>';
+      admOnly('<button class="btn sm line" id="csvBtn">CSV</button>') + '</div>';
     html += '<div class="panel"><div class="tbl-wrap"><table class="fx devt"><thead><tr><th>물건</th><th>소재지</th><th>용도지역</th><th>주용도</th><th>단계</th><th>허가일</th><th class="num">연면적</th><th>갱신</th></tr></thead><tbody>';
     if (!list.length) html += '<tr><td colspan="8" class="empty">조건에 맞는 건이 없습니다.</td></tr>';
     list.forEach(function (x) {
-      html += '<tr data-gomap="dev:' + esc(x.id) + '" title="누르면 지도에서 이 건의 위치를 엽니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '</td>' +
+      html += '<tr data-open="dev:' + esc(x.id) + '" title="누르면 오른쪽 상세 패널이 열립니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '</td>' +
         '<td class="mini">' + esc(x.address || '') + '</td><td>' + esc(x.zone || '—') + '</td><td>' + esc(x.use || '—') + '</td>' +
         '<td><span class="tag ' + (x.stage === '공사중' ? 'dev' : 'warn') + '">' + esc(x.stage || x.status) + '</span></td>' +
         '<td class="mini">' + esc(x.permit || '—') + '</td><td class="num">' + esc(x.gfa || x.scale || '') + '</td><td>' + ageCell(x) + '</td></tr>';
@@ -1416,12 +1425,13 @@
     if (x.status) badges.push('<span class="mbadge" style="background:' + kmapStatusColor(x.status) + '">' + esc(x.status) + '</span>');
     if (x.sub && x.sub !== x.status) badges.push('<span class="mbadge type">' + esc(x.sub) + '</span>');
     if (t === 'tr' && x.deal) badges.push('<span class="mbadge type">' + esc(x.deal) + '</span>');
-    if (M.isStale && M.isStale(x)) badges.push('<span class="mbadge warn">' + M.gapDays(x) + '일 미갱신</span>');
+    if (admOn() && M.isStale && M.isStale(x)) badges.push('<span class="mbadge warn">' + M.gapDays(x) + '일 미갱신</span>');
     var note = x.notes || x.memo || x.expansion || '';
     var url = kmapKakaoUrl(x);
     var html = '';
     html += '<div class="mp-head"><span class="mp-dot" style="background:' + L.c + '"></span>' +
       '<div class="mp-tt"><h2>' + esc(name) + '</h2><div class="mp-sub">' + esc(sub) + '</div></div>' +
+      '<button type="button" class="mp-x mp-exp" data-mexp="1" title="전체 화면으로 넓히기" aria-label="전체 화면으로 넓히기" aria-pressed="false"><span class="mp-exp-i">⤢</span></button>' +
       '<button type="button" class="mp-x" data-kclose aria-label="닫기">×</button></div>';
     html += '<div class="mp-scroll">';
     html += '<div class="mp-addr">' + esc(x.address || '주소 미기재') + '</div>';
@@ -1650,16 +1660,20 @@
     function rw(k, v) { if (v) h += '<div class="vr2"><span>' + k + '</span><b>' + esc(v) + '</b></div>'; }
     rw('업종', sh.industry); rw('역할', sh.role); rw('권역', sh.region);
     rw('사용 센터', (sh.centers ? sh.centers + '곳' : '미확인')); rw('온도', sh.temp);
-    rw('확장·부족 권역', sh.expansion); rw('담당', sh.owner || '미지정');
+    rw('확장·부족 권역', sh.expansion);
+    if (admOn()) rw('담당', sh.owner || '미지정');
     h += '</div></section>';
-    h += '<section class="vsec"><h4>컨택 포인트 <span class="mini">공개된 회사 단위 정보만</span></h4><div class="vkv">';
-    rw('담당 부서·직책', sh.contact_dept || '컨택 미확인');
-    rw('업무 법위', sh.contact_scope || '');
-    rw('회사 대표번호', sh.contact_phone || '컨택 미확인');
-    rw('홈페이지', sh.contact_site || '');
-    rw('최근 접촉', sh.contact_last || '컨택 미확인');
-    if (sh.contact_note) h += '</div><p class="vnote">' + esc(sh.contact_note) + '</p></section>';
-    else h += '</div><p class="vnote">개인 휴대폰·개인 메일은 수집하지 않습니다. 담당자가 확인되지 않은 화주는 <b>컨택 미확인</b>으로 둡니다.</p></section>';
+    /* 컨택 포인트(담당 부서·연락처·최근 접촉)는 운영 정보라 관리자 화면에만 보입니다 (2027-01-01). */
+    if (admOn()) {
+      h += '<section class="vsec"><h4>컨택 포인트 <span class="mini">공개된 회사 단위 정보만</span></h4><div class="vkv">';
+      rw('담당 부서·직책', sh.contact_dept || '컨택 미확인');
+      rw('업무 법위', sh.contact_scope || '');
+      rw('회사 대표번호', sh.contact_phone || '컨택 미확인');
+      rw('홈페이지', sh.contact_site || '');
+      rw('최근 접촉', sh.contact_last || '컨택 미확인');
+      if (sh.contact_note) h += '</div><p class="vnote">' + esc(sh.contact_note) + '</p></section>';
+      else h += '</div><p class="vnote">개인 휴대폰·개인 메일은 수집하지 않습니다. 담당자가 확인되지 않은 화주는 <b>컨택 미확인</b>으로 둡니다.</p></section>';
+    }
     h += '<section class="vsec"><h4>사용 센터 <span class="mini">' + n(centers.length) + '곳 · 좌표 확인 ' + n(withC.length) + '곳</span></h4>';
     if (!centers.length) {
       h += '<p class="vnote">표시할 센터 없음 — 이 화주와 연결된 사용센터가 데이터에 없습니다(회사명 불일치 포함). 추정으로 연결하지 않았습니다.</p>';
@@ -4750,6 +4764,7 @@
 
   /* ── 요청·회신 ───────────────────────────────────── */
   function viewRequests() {
+    if (!admOn()) return ADMIN_ONLY_HTML;
     var reqs = M.requests();
     var html = head('요청·회신', 'TR 니즈로 외부 파트너에게 요청서를 만들고, 받은 회신을 건별로 남깁니다.',
       '<button class="btn primary" data-new="request">＋ 요청서 작성</button>');
@@ -4970,6 +4985,7 @@
 
   /* ── 운영 ───────────────────────────────────────── */
   function viewOps() {
+    if (!admOn()) return ADMIN_ONLY_HTML;
     var admin = M.isAdmin();
     var html = head('운영', '멤버·파트너·메일 접수·활동 이력. 계정과 이름은 이 화면에서만 바꿉니다.');
     html += '<div class="grid2"><div>';
@@ -5264,7 +5280,8 @@
   }
   function entitySections(type, it) {
     var h = '';
-    var can = M.canEditEntity(type, it.id);
+    var adm = admOn();
+    var can = adm && M.canEditEntity(type, it.id);   /* 2027-01-01 — 편집 도구는 관리자 전용 */
     if (type === 'shippers') {
       var p = M.shipProfile(it);
       h += '<div class="sectitle">사용 센터 · 주 이용 권역</div>';
@@ -5277,15 +5294,16 @@
       h += '<div class="sectitle">수요 (TR·매입) ' + (p.demands.length ? '<span class="mini">' + p.demands.length + '건</span>' : '') + '</div>';
       h += demandsHTML(p.demands, { empty: '이 화주에 연결되는 TR·매입 수요가 NBL 데이터에 없습니다(미확보).' });
       h += matchedPropHTML(p);
-      h += '<div class="sectitle">채움률 <span class="mini">' + p.filled + '/' + p.total + '</span></div>';
-      h += '<div class="fills">' + p.cells.map(function (c) {
-        return '<span class="fc ' + (c.ok ? 'ok' : 'no') + '" title="' + esc(c.why) + '">' + esc(c.label) + '</span>';
-      }).join('') + '</div>';
+      if (adm) {
+        h += '<div class="sectitle">채움률 <span class="mini">' + p.filled + '/' + p.total + '</span></div>';
+        h += '<div class="fills">' + p.cells.map(function (c) {
+          return '<span class="fc ' + (c.ok ? 'ok' : 'no') + '" title="' + esc(c.why) + '">' + esc(c.label) + '</span>';
+        }).join('') + '</div>';
+      }
       h += '<div class="sectitle">메모</div>';
       h += can ? '<div class="inl-row">' + inlineField(type, it, 'memo-in', '이 화주 메모', it.memo) + '<button class="btn sm primary" data-memosave="' + esc(type + ':' + it.id) + '">저장</button></div>'
         : '<p class="mini">' + (it.memo ? esc(it.memo) : '<span class="miss">미확보</span>') + '</p>';
-      h += contactsHTML('shippers', it);
-      h += activityHTML('shippers', it);
+      if (adm) { h += contactsHTML('shippers', it); h += activityHTML('shippers', it); }
       return h;
     }
     if (type === 'props' || type === 'lm' || type === 'dev' || type === 'mpl') {
@@ -5296,11 +5314,12 @@
       h += '<div class="sectitle">메모</div>';
       h += can ? '<div class="inl-row">' + inlineField(type, it, 'memo-in', '메모', it.notes || it.memo) + '<button class="btn sm primary" data-memosave="' + esc(type + ':' + it.id) + '">저장</button></div>'
         : '<p class="mini">' + (it.notes ? esc(it.notes) : '<span class="miss">미확보</span>') + '</p>';
-      h += contactsHTML(type, it);
-      h += activityHTML(type, it);
+      if (adm) { h += contactsHTML(type, it); h += activityHTML(type, it); }
       return h;
     }
     if (type === 'tr' || type === 'buys') {
+      /* TR 자동 매칭·고객사 컨택·활동 기록은 운영·분석 도구라 관리자 화면에만 보입니다 (2027-01-01). */
+      if (!adm) return h;
       /* 소개 물건 — 기존 TR 자동 매칭 결과(40점 이상, 상위 12건)를 상세에서도 그대로 보여 줍니다. */
       var trRows = [];
       try { trRows = trMatches(it).filter(function (r) { return r.score >= 40; }); } catch (e) { trRows = []; }
@@ -5335,14 +5354,18 @@
     var sh = findItem('shippers', id);
     if (!sh) { toast('화주를 찾지 못했습니다.'); return; }
     var p = M.shipProfile(sh);
+    var adm = admOn();
+    var srows = [['업종', sh.industry], ['역할', sh.role], ['권역', sh.region], ['사용 센터', (p.sites.length ? p.sites.length + '곳' : (sh.centers ? sh.centers + '곳' : ''))],
+      ['온도', sh.temp], ['최근 갱신', sh.updated]];
+    if (adm) srows.push(['담당', M.assignees('shippers', sh.id).join(', ') || sh.owner]);
     var body = '<div class="sd-kv">' +
-      [['업종', sh.industry], ['역할', sh.role], ['권역', sh.region], ['사용 센터', (p.sites.length ? p.sites.length + '곳' : (sh.centers ? sh.centers + '곳' : ''))],
-        ['온도', sh.temp], ['최근 갱신', sh.updated], ['담당', M.assignees('shippers', sh.id).join(', ') || sh.owner]]
-        .map(function (r) { return '<div class="sd-k"><span>' + r[0] + '</span><b>' + (r[1] ? esc(r[1]) : '<span class="miss">미확보</span>') + '</b></div>'; }).join('') +
+      srows.map(function (r) { return '<div class="sd-k"><span>' + r[0] + '</span><b>' + (r[1] ? esc(r[1]) : '<span class="miss">미확보</span>') + '</b></div>'; }).join('') +
       '</div>' + entitySections('shippers', sh) ;
     F.detail = { type: 'shippers', id: sh.id };
-    openModal('화주 — ' + sh.company, body,
-      '<button class="btn line sm" data-goship="' + esc(sh.id) + '">지도로 보기</button><button class="btn primary sm" data-close-modal>닫기</button>', true);
+    F.drawer = { type: 'shippers', id: sh.id };
+    openPanel('화주 — ' + sh.company, body,
+      '<button class="btn line sm" data-goship="' + esc(sh.id) + '">지도로 보기</button><button class="btn primary sm" data-close-drawer>닫기</button>',
+      { sub: '물류 화주', key: 'shippers:' + sh.id });
   }
 
   /* ═════════════════════════════════════════════════════════════════════
@@ -5548,10 +5571,18 @@
     if (kbOpen) type = 'props';
     var it = findItem(type, id);
     if (!it) { toast('건을 찾지 못했습니다.'); return; }
-    F.detailLabel = it.company || it.name || it.title || it.id;
+    var title = it.company || it.name || it.title || it.id;
+    F.detailLabel = title;
+    F.drawer = { type: type, id: it.id };
+    F.detail = { type: type, id: it.id };
+    openPanel(title, detailBodyHTML(type, it, kbOpen), detailFootHTML(type, it), { sub: typeLabel(type) + (kbOpen ? ' · KB 물건' : ''), key: type + ':' + it.id });
+  }
+  function detailBodyHTML(type, it, kbOpen) {
+    var adm = admOn();
     var html = '<div style="margin-bottom:10px">' + (kbOpen ? '<span class="tag kb">KB 물건</span> ' : '') + '<span class="tag">' + typeLabel(type) + '</span> ' +
-      (it._local ? '<span class="tag local">직접 등록</span>' : '') +
-      (M.isStale(it) ? ' <span class="tag warn">' + M.gapDays(it) + '일 미갱신</span>' : '') + '</div>';
+      (adm && it._local ? '<span class="tag local">직접 등록</span>' : '') +
+      (adm && M.isStale(it) ? ' <span class="tag warn">' + M.gapDays(it) + '일 미갱신</span>' : '') + '</div>';
+    html += detailLinksHTML(type, it);
     html += '<dl class="kv">';
     function row(k, v) { if (v) html += '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>'; }
     if (type === 'shippers') { row('업종', it.industry); row('구분', it.role); row('권역', it.region); row('사용 센터', it.centers); row('온도', it.temp); row('확장·부족 권역', it.expansion); }
@@ -5561,7 +5592,7 @@
     else if (type === 'lease') { row('소재지', it.address); row('권역', it.region); row('온도', it.temp); row('임대 가능', py(it.avail)); row('임대료', money(it.rent)); row('상태', it.status); }
     else if (type === 'sites') { row('화주', it.co); row('소재지', it.address); row('규모', it.scale); row('상태', it.status); }
     else if (type === 'request') { row('연결 TR', it.trId); row('상태', it.status); row('회신 기한', it.due); row('내용', it.body); }
-    if (type === 'request') {
+    if (type === 'request' && adm) {
       var pr = (it.partners || []).map(function (id) { var q = M.partners().filter(function (x) { return x.id === id; })[0]; return q ? q.name : id; }).join(', ');
       html += '<div class="sectitle">요청 대상</div><p class="mini">' + esc(pr || '미지정') + '</p>';
       html += '<div class="sectitle">회신 ' + (it.replies || []).length + '건</div>';
@@ -5573,7 +5604,7 @@
       }
     }
     row('갱신', it.updated || it.created);
-    row('담당', it.owner || '미지정');
+    if (adm) row('담당', it.owner || '미지정');
     html += '</dl>';
     if (window.NBL_NLIC) { try { html += nlicTenantsHTML(it); } catch (eNlic) { /* noop */ } }
     if ((type === 'props' || type === 'lm') && it.zone_src) {
@@ -5583,11 +5614,11 @@
     html += entitySections(type, it);
 
     /* 🔐 개략설계(용적률 4행 카드·매스·사업수지) + 📊 밸류에이션 — 관리자 전용 (일반 모드 미리보기에서도 숨김) */
-    if ((type === 'props' || type === 'lm' || type === 'mpl') && M.isAdmin && M.isAdmin()) {
+    if ((type === 'props' || type === 'lm' || type === 'mpl') && adm) {
       try { html += propAdminValHTML(it); } catch (eVA) { /* noop */ }
     }
 
-    if (type === 'tr' || type === 'buys') {
+    if ((type === 'tr' || type === 'buys') && adm) {
       var reqs = M.requests().filter(function (r) { return r.trId === it.id; });
       html += '<div class="sectitle">요청 · 회신 ' + reqs.length + '건</div>';
       if (!reqs.length) html += '<p class="empty-inline">아직 외부 요청이 없습니다. 아래 <b>요청서 만들기</b>로 초안을 만듭니다.</p>';
@@ -5600,28 +5631,180 @@
           '<button class="btn sm line" data-reply="' + esc(r.id) + '">회신 기록</button></div></div>';
       });
     }
-
-    F.drawer = { type: type, id: it.id };
-    F.detail = { type: type, id: it.id };
-    var foot = '<button class="btn line sm" data-touch="' + esc(type) + ':' + esc(it.id) + '">확인 표시</button>';
-    if (type === 'tr' || type === 'buys') foot += '<button class="btn primary sm" data-makereq="' + esc(it.id) + '">요청서 만들기</button>';
-    if (type === 'request') foot += '<button class="btn primary sm" data-reply="' + esc(it.id) + '">회신 기록</button>';
+    return html;
+  }
+  function detailFootHTML(type, it) {
+    var adm = admOn();
+    var foot = '';
+    if (adm) foot += '<button class="btn line sm" data-touch="' + esc(type) + ':' + esc(it.id) + '">확인 표시</button>';
+    if (adm && (type === 'tr' || type === 'buys')) foot += '<button class="btn primary sm" data-makereq="' + esc(it.id) + '">요청서 만들기</button>';
+    if (adm && type === 'request') foot += '<button class="btn primary sm" data-reply="' + esc(it.id) + '">회신 기록</button>';
     if (it.address) foot += '<button class="btn line sm" data-gomap="' + esc(type + ':' + it.id) + '">지도에서 보기</button>';
     if (hasCoord(it) && ['props', 'dev', 'mpl', 'lm'].indexOf(type) >= 0) foot += '<button class="btn line sm" data-3dopen="' + esc(type + ':' + it.id) + '">🧊 3D로 보기</button>';
-    foot += '<button class="btn primary sm" data-close-modal>닫기</button>';
-    openModal((it.company || it.name || it.title || it.id), html, foot, true);
+    foot += '<button class="btn primary sm" data-close-drawer>닫기</button>';
+    return foot;
   }
-  function closeDrawer() { $('#drawer').classList.remove('open'); }
+
+  /* ── 우측 상세 패널(2027-01-01 개편) ────────────────────────────────────
+     · 상세는 중앙 모달이 아니라 #drawer 우측 패널로 엽니다(딜브릿지 우측 상세 패널과 같은 방식).
+     · 머리의 ⤢(data-drexp)로 전체 화면 ↔ 우측 패널.
+     · 패널 안에서 바로 다음 화면으로:
+         신축·개발 검토 물건 → 📐 개략 설계(#review, 그 물건을 선택한 상태로)
+         기존 물류센터      → 🏗 층별 현황 · 도면 3D 시뮬레이션 / 📄 임대 현황(렌트롤·플라이어) — 이 패널 안 하위 화면
+         (둘 다 관리자 전용 기능이라 일반 모드에서는 버튼을 그리지 않습니다) */
+  var PANEL = { sub: '', key: '', mod3d: null, modFlyer: null };
+  function destroyPanelMods() {
+    if (PANEL.mod3d) { try { PANEL.mod3d.destroy(); } catch (e) { /* noop */ } PANEL.mod3d = null; }
+    PANEL.modFlyer = null;
+  }
+  function syncDrawerExpand() {
+    var d = $('#drawer'), b = $('#drawerExp');
+    if (!d || !b) return;
+    var on = d.classList.contains('expanded');
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.title = on ? '우측 패널로 되돌리기' : '전체 화면으로 넓히기';
+    b.setAttribute('aria-label', b.title);
+    var ic = b.querySelector('.dr-exp-i'); if (ic) ic.textContent = on ? '⤡' : '⤢';
+    var lb = b.querySelector('.dr-exp-l'); if (lb) lb.textContent = on ? '패널로' : '넓게 보기';
+    document.body.classList.toggle('dr-expanded', on && d.classList.contains('open'));
+  }
+  function toggleDrawerExpand() {
+    var d = $('#drawer'); if (!d || !d.classList.contains('open')) return;
+    d.classList.toggle('expanded');
+    syncDrawerExpand();
+    setTimeout(function () { try { window.dispatchEvent(new Event('resize')); } catch (e) { /* noop */ } }, 280);
+  }
+  function openPanel(title, body, foot, o) {
+    o = o || {};
+    var d = $('#drawer');
+    if (!d) { openModal(title, body, foot, true); return; }
+    destroyPanelMods();
+    closeModal();
+    var tt = $('#drawerTitle'); if (tt) tt.textContent = title || '';
+    var sb = $('#drawerSub'); if (sb) sb.textContent = o.sub || '';
+    var bd = $('#drawerBody'); if (bd) bd.innerHTML = body || '';
+    var ft = $('#drawerFoot'); if (ft) ft.innerHTML = foot || '';
+    d.classList.add('open'); d.classList.remove('expanded');
+    PANEL = { sub: '', key: o.key || '', mod3d: null, modFlyer: null };
+    document.body.classList.add('dr-open');
+    syncDrawerExpand();
+    if (bd) bd.scrollTop = 0;
+  }
+  function closeDrawer() {
+    var d = $('#drawer'); if (!d) return;
+    d.classList.remove('open'); d.classList.remove('expanded');
+    document.body.classList.remove('dr-open');
+    document.body.classList.remove('dr-expanded');
+    destroyPanelMods();
+    PANEL.sub = '';
+    syncDrawerExpand();
+  }
+  function massCandOf(key) {
+    try { return (window.NBL_MASS && window.NBL_MASS.cands) ? ((window.NBL_MASS.cands() || []).filter(function (c) { return c.key === key; })[0] || null) : null; }
+    catch (e) { return null; }
+  }
+  function detailLinksHTML(type, it) {
+    if (['props', 'lm', 'dev', 'mpl'].indexOf(type) < 0) return '';
+    var adm = admOn();
+    var real = realAdminOn();
+    var key = (type === 'lm' ? 'props' : type) + ':' + it.id;
+    var h = '';
+    if (adm && massCandOf(key)) h += '<button type="button" class="dlink primary" data-massgo="' + esc(key) + '" title="개략 설계 화면에서 이 물건을 선택한 상태로 엽니다">📐 개략 설계로</button>';
+    if (type === 'props' || type === 'lm') {
+      /* 2027-01-01 지시 — 물건별 티저(TM)·플라이어·IM 생성 (관리자 전용 · 캐마 cm-teaser 양식 이식) */
+      if (real) {
+        h += '<button type="button" class="dlink" data-deck="tm" title="이 물건 데이터로 티저(TM)를 만들고 인쇄·PDF로 저장합니다">🧾 티저·플라이어</button>';
+        h += '<button type="button" class="dlink" data-deck="im" title="이 물건 데이터로 IM(투자설명서)을 만들고 인쇄·PDF로 저장합니다">📋 IM</button>';
+      }
+      h += '<button type="button" class="dlink" data-drview="floors" title="층별 현황과 도면 3D 시뮬레이션을 이 패널에서 엽니다">🏗 층별 현황 · 3D</button>';
+      if (real) h += '<button type="button" class="dlink" data-drview="rent" title="임대 현황(렌트롤·플라이어)을 이 패널에서 엽니다">📄 임대 현황 (렌트롤·플라이어)</button>';
+    }
+    return h ? '<div class="dlinks" role="group" aria-label="바로 가기">' + h + '</div>' : '';
+  }
+  function openDeck(kind) {
+    if (!realAdminOn()) { toast('티저·플라이어·IM은 관리자 전용입니다.'); return; }
+    var d = F.detail; if (!d) return;
+    var it = findItem(d.type === 'lm' ? 'props' : d.type, d.id) || findItem(d.type, d.id);
+    if (!it) { toast('물건을 찾지 못했습니다.'); return; }
+    if (!window.NBLDeck) { toast('문서 모듈을 불러오지 못했습니다 — 새로 고침해 주세요.'); return; }
+    window.NBLDeck.open(it, kind, { external: false, theme: 'C' });
+  }
+  /* 개략 설계(#review)로 이동 — 그 물건을 후보로 선택한 상태로 엽니다. */
+  function goMass(key) {
+    if (!admOn()) { toast('개략 설계는 관리자 전용입니다.'); return; }
+    var c = massCandOf(key);
+    if (!c) { toast('개략 설계 후보 목록에 없는 건입니다.'); return; }
+    if (!(window.NBL_MASS && window.NBL_MASS.state)) { toast('개략 설계를 불러오지 못했습니다.'); return; }
+    var st = window.NBL_MASS.state;
+    st.sel = key; st.q = ''; st.mreg = ''; st.only = false; st.filter = 'all';
+    closeDrawer();
+    if (String(location.hash || '') === '#review') render(true);
+    else location.hash = '#review';
+    toast('개략 설계 — ' + (c.name || key) + ' 선택');
+  }
+  function fmtN(v) { return (v == null || !isFinite(+v)) ? '—' : Math.round(+v).toLocaleString('ko-KR'); }
+  function openDetailView(view) {
+    var d = F.detail; if (!d) return;
+    var it = findItem(d.type, d.id); if (!it) return;
+    if (view === 'rent' && !realAdminOn()) { toast('임대 현황·플라이어는 관리자 전용입니다.'); return; }
+    if (view === 'floors') renderFloorsView(d.type, it);
+    else if (view === 'rent') renderRentView(d.type, it);
+  }
+  function subHeadHTML(title) {
+    return '<div class="dr-sub-head"><button type="button" class="dr-back" data-drback="1">← 상세로</button><h4>' + title + '</h4></div>';
+  }
+  /* 층별 현황 — 물건 스펙(연면적·층수·층고·온도)에서 층을 나눠 보여 주고, 도면 3D 시뮬레이션을 이 패널에 붙입니다. */
+  function renderFloorsView(type, it) {
+    destroyPanelMods();
+    var spec = null;
+    try { spec = window.NBL_3DSPEC ? window.NBL_3DSPEC.fromAsset(it, type === 'lm' ? 'lm' : 'props') : null; } catch (e) { spec = null; }
+    var h = subHeadHTML('🏗 층별 현황 · 도면 3D');
+    h += '<div class="dr-links" style="margin-bottom:10px"><span class="mini">' + esc(it.name || it.id) + (it.address ? ' · ' + esc(it.address) : '') + '</span></div>';
+    if (!spec) { h += '<p class="dr-note">이 물건의 스펙을 읽지 못해 3D 모델을 만들 수 없습니다.</p>'; $('#drawerBody').innerHTML = h; PANEL.sub = 'floors'; return; }
+    var fa = spec.floorsAbove || 0, fb = spec.floorsBelow || 0, fh = spec.fh, gfaPy = spec.gfaPy, temp = spec.temp || '';
+    h += '<table class="fx" style="margin-bottom:6px"><thead><tr><th>층</th><th class="num">면적(추정)</th><th>층고</th><th>용도</th></tr></thead><tbody>';
+    var perFloor = (gfaPy && fa) ? (gfaPy / fa) : null;
+    for (var i = fb; i >= 1; i--) h += '<tr><td class="c-name">지하 ' + i + '층</td><td class="num">미확인</td><td>' + (fh ? fh.toFixed(1) + 'm' : '—') + '</td><td>주차·기계</td></tr>';
+    for (var k = fa; k >= 1; k--) h += '<tr><td class="c-name">' + k + '층</td><td class="num">' + (perFloor ? fmtN(perFloor) + '평' : '미확인') + '</td><td>' + (fh ? fh.toFixed(1) + 'm' : '—') + '</td><td>' + esc(temp || '—') + '</td></tr>';
+    if (!fa && !fb) h += '<tr><td colspan="4" class="empty">층수 정보가 없습니다 — 임의 수치를 만들지 않습니다.</td></tr>';
+    h += '</tbody></table>';
+    h += '<p class="dr-note">층별 면적은 <b>연면적 ÷ 지상 층수</b>로 나눈 추정값입니다(실제 층별 면적은 도면·렌트롤 확인). 층수·층고·면적 등급과 근거는 아래 3D 모델 배지에 그대로 표시됩니다. <b>층별 임대현황(렌트롤)</b>은 이 패널의 「임대 현황 (렌트롤·플라이어)」에서 확인합니다.</p>';
+    if (spec.basis && spec.basis.length) h += '<p class="mini" style="margin:0 0 4px">근거: ' + esc(spec.basis.join(' · ')) + '</p>';
+    if (spec.assumed && spec.assumed.length) h += '<p class="mini" style="margin:0 0 4px">가정: ' + esc(spec.assumed.join(' · ')) + '</p>';
+    h += '<div class="dr3d-host" id="dr3dHost"></div>';
+    var bd = $('#drawerBody');
+    bd.innerHTML = h; bd.scrollTop = 0;
+    PANEL.sub = 'floors';
+    if (spec.footprintM2 > 0 && window.NBL3DSim) {
+      try { PANEL.mod3d = window.NBL3DSim.mount('#dr3dHost', { spec: spec }); }
+      catch (e3) { var h3 = document.getElementById('dr3dHost'); if (h3) h3.innerHTML = '<div class="mini" style="padding:16px">3D 모듈을 불러오지 못했습니다.</div>'; }
+    } else {
+      var h4 = document.getElementById('dr3dHost'); if (h4) h4.innerHTML = '<div class="mini" style="padding:16px">면적·층수 미확인 — 이 물건은 3D 모델을 만들 수 없습니다(임의 수치를 만들지 않음).</div>';
+    }
+  }
+  /* 임대 현황 — 렌트롤·임대현황 파일을 올려 플라이어·수익률을 이 패널 안에서 봅니다(관리자 전용). */
+  function renderRentView(type, it) {
+    destroyPanelMods();
+    var h = subHeadHTML('📄 임대 현황 · 렌트롤·플라이어');
+    h += '<div class="dr-links" style="margin-bottom:10px"><span class="mini">' + esc(it.name || it.id) + (it.address ? ' · ' + esc(it.address) : '') + '</span></div>';
+    h += '<p class="dr-note">렌트롤·임대차 현황 파일(.xlsx · .csv)을 올리면 이 자리에서 임대현황 플라이어와 수익률이 만들어집니다. 업로드·매핑 결과는 이 브라우저에만 임시 저장됩니다(서버 저장 없음). 같은 자료는 [물류 물건 → 플라이어·렌트롤] 탭에서도 이어서 봅니다.<br><b>여기서 올린 렌트롤·매입원가는 같은 물건명의 티저·플라이어·IM(임대율·WALE·렌트롤·만기·NOI 섹션)에 자동 반영됩니다.</b></p>';
+    h += '<div class="drflyer-host" id="drFlyerHost"></div>';
+    var bd = $('#drawerBody');
+    bd.innerHTML = h; bd.scrollTop = 0;
+    PANEL.sub = 'rent';
+    var host = document.getElementById('drFlyerHost');
+    if (host && window.NBLFlyer) {
+      try {
+        PANEL.modFlyer = window.NBLFlyer.mount(host, { storageKey: 'nbl:flyer:v1' });
+        labelFlyerTables(host);
+      } catch (eF) { host.innerHTML = '<div class="mini" style="padding:16px">플라이어 모듈을 불러오지 못했습니다.</div>'; }
+    } else if (host) host.innerHTML = '<div class="mini" style="padding:16px">플라이어 모듈을 불러오지 못했습니다.</div>';
+  }
 
   /* ── 모달 · 등록 폼 ─────────────────────────────── */
   function openModal(title, body, foot, wide) {
-    /* 지도 물건 상세 패널(#mapDetail, .mpanel)이 열려 있으면 먼저 닫습니다 —
-       둘을 겹쳐 두면 상세 모달이 지도 패널 아래로 가려지는 문제가 있어(2026-12-27 수정) 열 때 정리합니다. */
-    var mp0 = document.getElementById('mapDetail');
-    if (mp0 && mp0.classList.contains('on')) {
-      if (typeof kmapCloseDetail === 'function') kmapCloseDetail();
-      else { mp0.classList.remove('on'); mp0.innerHTML = ''; }
-    }
+    /* 2027-01-01 — 지도 상세(#mapDetail)는 우측 패널, 상세는 #drawer 패널로 분리되어
+       모달(z 92)이 두 패널 위에 뜹니다. 지도 패널을 일부러 닫지 않습니다(닫으면 보던 상세가 사라짐). */
     $('#modalTitle').textContent = title;
     $('#modalBody').innerHTML = body;
     $('#modalFoot').innerHTML = foot || '';
@@ -5805,7 +5988,7 @@
     };
     var r = cid ? M.updateContact(cid, o) : M.addContact(o);
     if (!r.ok) { toast(r.error); return; }
-    closeModal(); toast('저장했습니다.'); reopenDrawer(); render(true);
+    closeModal(); toast('저장했습니다.'); reopenDetail(); render(true);
   }
   function openActForm(entId) {
     var p = splitEnt(entId), it = findItem(p.ent, p.id) || {};
@@ -5828,14 +6011,14 @@
       nextAction: $('#acNext').value.trim(), nextDate: $('#acNextDate').value
     });
     if (!r.ok) { toast(r.error); return; }
-    closeModal(); toast('활동을 기록했습니다.'); reopenDrawer(); render(true);
+    closeModal(); toast('활동을 기록했습니다.'); reopenDetail(); render(true);
   }
   function saveAssign(entId) {
     var p = splitEnt(entId);
     var names = $$('[data-asg]').filter(function (i) { return i.checked; }).map(function (i) { return i.getAttribute('data-asg'); });
     var r = M.setAssignees(p.ent, p.id, names);
     if (!r.ok) { toast(r.error); return; }
-    toast('담당 배정을 저장했습니다.'); reopenDrawer(); render(true);
+    toast('담당 배정을 저장했습니다.'); reopenDetail(); render(true);
   }
 
   /* ── 내보내기 ───────────────────────────────────── */
@@ -5897,6 +6080,7 @@
   }
   function mountExtras(cur) {
     var adm = !!(M.isAdmin && M.isAdmin());
+    var admFlyer = realAdminOn();   /* 플라이어·렌트롤은 실제 관리자 세션이면 미리보기 중에도 마운트 */
     /* ① 도면 3D 시뮬레이션 — 개략 설계 하단 */
     destroyRv3d();
     if (cur === 'review' && adm) {
@@ -5919,7 +6103,7 @@
     }
     /* ② 물류 물건 > 플라이어·렌트롤 — 관리자만 마운트(일반 모드 미리보기·직접 진입은 viewLM 에서 🔐) */
     destroyFlyer();
-    var fh = (cur === 'props' && F.tab === 'flyer' && adm) ? document.getElementById('nblFlyerHost') : null;
+    var fh = (cur === 'props' && F.tab === 'flyer' && admFlyer) ? document.getElementById('nblFlyerHost') : null;
     if (fh && window.NBLFlyer) {
       try {
         EXT.flyerInst = window.NBLFlyer.mount(fh, { storageKey: 'nbl:flyer:v1' });
@@ -5967,11 +6151,11 @@
     else if (current === 'dev') view.innerHTML = viewDev();
     else if (current === 'auction') view.innerHTML = viewAuction();
     else if (current === 'tr') view.innerHTML = viewTR();
-    else if (current === 'review') view.innerHTML = (M.isAdmin && M.isAdmin()) ? ((window.NBL_MASS && window.NBL_MASS.view) ? window.NBL_MASS.view() : viewReview()) : '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
-    else if (current === 'requests') view.innerHTML = viewRequests();
+    else if (current === 'review') view.innerHTML = admOn() ? ((window.NBL_MASS && window.NBL_MASS.view) ? window.NBL_MASS.view() : viewReview()) : ADMIN_ONLY_HTML;
+    else if (current === 'requests') view.innerHTML = admOn() ? viewRequests() : ADMIN_ONLY_HTML;
     else if (current === 'advisors') view.innerHTML = viewAdvisors();
     else if (current === 'entity') view.innerHTML = viewEntity(entq);
-    else view.innerHTML = viewOps();
+    else view.innerHTML = admOn() ? viewOps() : ADMIN_ONLY_HTML;
     wire();
     if (current === 'review' && window.NBL_MASS && window.NBL_MASS.mount) window.NBL_MASS.mount();
     /* 2026-12-31 통합 모듈 — 개략 설계 도면 3D · 물류 물건 플라이어·렌트롤 */
@@ -6171,8 +6355,10 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-auctab],[data-vtf],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-3dopen],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-mktheme],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist],[data-brf],[data-brfarch],[data-relgo],[data-relmap],[data-advgo],[data-entback]')
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-auctab],[data-vtf],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-3dopen],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-mktheme],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist],[data-brf],[data-brfarch],[data-relgo],[data-relmap],[data-advgo],[data-entback],[data-drexp],[data-mexp],[data-drview],[data-drback],[data-massgo],[data-deck]')
     if (!t) return;
+    /* 2027-01-01 — 운영·관리 도구는 일반 모드 화면에 아예 그리지 않지만, 남은 경로로 눌려도 동작하지 않게 한 번 더 막습니다. */
+    if (!admOn() && (t.hasAttribute('data-new') || t.hasAttribute('data-touch') || t.hasAttribute('data-makereq') || t.hasAttribute('data-reply') || t.hasAttribute('data-savereq') || t.hasAttribute('data-savereply') || t.hasAttribute('data-rqreview') || t.hasAttribute('data-trmatch') || t.hasAttribute('data-trpick') || t.hasAttribute('data-trpickall') || t.hasAttribute('data-ctadd') || t.hasAttribute('data-ctedit') || t.hasAttribute('data-ctdel') || t.hasAttribute('data-ctorsave') || t.hasAttribute('data-ctsave') || t.hasAttribute('data-ctcancel') || t.hasAttribute('data-actadd') || t.hasAttribute('data-actsave') || t.hasAttribute('data-actinline') || t.hasAttribute('data-asgsave') || t.hasAttribute('data-memosave') || t.hasAttribute('data-expsave') || t.hasAttribute('data-csv') || t.hasAttribute('data-copy') || t.hasAttribute('data-advsave'))) { toast('관리자 전용 기능입니다.'); return; }
     /* 관련 물건 · 매도자 · 매수자 칩 (2026-12-29) — 현재 모달을 닫고 NBL 안에서 이동합니다. */
     if (t.hasAttribute('data-relgo')) {
       var rv = String(t.getAttribute('data-relgo') || '');
@@ -6454,6 +6640,12 @@
     if (t.hasAttribute('data-mplgroup')) { F.mplg = F.mplg === t.getAttribute('data-mplgroup') ? '' : t.getAttribute('data-mplgroup'); render(true); return; }
     if (t.hasAttribute('data-close-drawer')) { closeDrawer(); return; }
     if (t.hasAttribute('data-close-modal')) { closeModal(); return; }
+    if (t.hasAttribute('data-drexp')) { toggleDrawerExpand(); return; }
+    if (t.hasAttribute('data-mexp')) { var mpx = $('#mapDetail'); if (mpx) { mpx.classList.toggle('expanded'); var mbx = t.querySelector('.mp-exp-i'); if (mbx) mbx.textContent = mpx.classList.contains('expanded') ? '⤡' : '⤢'; t.title = mpx.classList.contains('expanded') ? '우측 패널로 되돌리기' : '전체 화면으로 넓히기'; t.setAttribute('aria-label', t.title); } return; }
+    if (t.hasAttribute('data-drview')) { openDetailView(t.getAttribute('data-drview')); return; }
+    if (t.hasAttribute('data-drback')) { reopenDetail(); return; }
+    if (t.hasAttribute('data-massgo')) { goMass(t.getAttribute('data-massgo')); return; }
+    if (t.hasAttribute('data-deck')) { openDeck(t.getAttribute('data-deck')); return; }
     if (t.hasAttribute('data-touch')) {
       var q = t.getAttribute('data-touch').split(':');
       M.touch(q[0], q.slice(1).join(':'), (F.detailLabel || ''), '확인 표시');
@@ -6524,9 +6716,15 @@
     if (m && m.classList.contains('open') && e.target === m) closeModal();
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { var m2 = document.getElementById('modal'); if (m2 && m2.classList.contains('open')) { closeModal(); return; } }
     if (e.key !== 'Escape') return;
     var mo0 = $('#modal'); if (mo0 && mo0.classList.contains('open')) { closeModal(); return; }
+    var dr0 = $('#drawer');
+    if (dr0 && dr0.classList.contains('open')) {
+      if (dr0.classList.contains('expanded')) { toggleDrawerExpand(); return; }
+      closeDrawer(); return;
+    }
+    var mpx0 = $('#mapDetail');
+    if (mpx0 && mpx0.classList.contains('on') && mpx0.classList.contains('expanded')) { mpx0.classList.remove('expanded'); var ei0 = mpx0.querySelector('.mp-exp-i'); if (ei0) ei0.textContent = '⤢'; return; }
     var sn0 = $('#syncNot'); if (sn0) sn0.classList.add('hide');
     if (KMAP.selected) kmapCloseDetail();
   });
@@ -6706,7 +6904,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20270101j';
+    var VER = '20270101k';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {

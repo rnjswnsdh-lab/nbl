@@ -23,10 +23,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NBL</title>
-<link rel="stylesheet" href="assets/nbl.css?v=20270101e">
+<link rel="stylesheet" href="assets/nbl.css?v=20270101f">
 <link rel="stylesheet" href="assets/nbl_mass.css?v=20261231b">
 <link rel="stylesheet" href="assets/flyer/nbl_flyer.css?v=20261231g">
 <link rel="stylesheet" href="assets/nbl_3d_sim.css?v=20270101e">
+<link rel="stylesheet" href="assets/nbl_deck.css?v=20270101a">
 </head>
 <body>
 <header class="top">
@@ -46,8 +47,14 @@
 
 <main id="view"><div class="bootmsg" style="padding:56px 20px;text-align:center;color:#5b6b7d;font-size:14px;line-height:1.7">화면을 불러오는 중입니다…<br><span style="font-size:12px;color:#93a1b1">데이터가 많아 처음 한 번만 시간이 조금 걸립니다.</span></div></main>
 
-<div class="drawer" id="drawer">
-  <header><h3 id="drawerTitle"></h3><button class="x" data-close-drawer>×</button></header>
+<!-- 2027-01-01 상세 패널 개편 — 중앙 모달 대신 화면 오른쪽 패널(#drawer)로 상세를 엽니다.
+     머리의 ⤢ 버튼(data-drexp)으로 전체 화면 확장 ↔ 우측 패널 복귀. -->
+<div class="drawer" id="drawer" role="dialog" aria-labelledby="drawerTitle">
+  <header>
+    <div class="dr-tt"><div class="dr-kicker" id="drawerSub"></div><h3 id="drawerTitle"></h3></div>
+    <button type="button" class="dr-exp" id="drawerExp" data-drexp="1" aria-pressed="false" title="전체 화면으로 넓히기" aria-label="전체 화면으로 넓히기"><span class="dr-exp-i">⤢</span><span class="dr-exp-l">넓게 보기</span></button>
+    <button type="button" class="x" data-close-drawer aria-label="닫기">×</button>
+  </header>
   <div class="content" id="drawerBody"></div>
   <div class="foot" id="drawerFoot"></div>
 </div>
@@ -87,8 +94,9 @@
 <script src="assets/nbl_3d_sim.js?v=20270101r" defer></script>
 <script src="assets/flyer/nbl_flyer.js?v=20261231g" defer></script>
 <script src="assets/flyer/sample_kmtc_gimpo.js?v=20261231g" defer></script>
-<script src="assets/ui.js?v=20270101j" defer></script>
-<script src="assets/nbl_fixes_ui.js?v=20261231f" defer></script>
+<script src="assets/nbl_deck.js?v=20270101a" defer></script>
+<script src="assets/ui.js?v=20270101k" defer></script>
+<script src="assets/nbl_fixes_ui.js?v=20270101a" defer></script>
 <script>
 /* 첫 화면이 12초 안에 그려지지 않으면 안내 문구를 바꿉니다(스크립트 지연·실패 시 빈 화면 방지) */
 setTimeout(function () {

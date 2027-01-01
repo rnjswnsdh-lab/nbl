@@ -156,14 +156,53 @@ tbody tr:last-child td{border-bottom:0}
 .maplg i{width:11px;height:11px;border-radius:50%;display:inline-block}
 .mtip{position:fixed;background:#12263a;color:#fff;padding:8px 11px;border-radius:7px;font-size:13px;pointer-events:none;z-index:80;max-width:320px;line-height:1.45;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 
-/* ── 드로어 ─────────────────────────────── */
-.drawer{position:fixed;top:0;right:0;height:100vh;width:min(620px,94vw);background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(15,39,67,.12);transform:translateX(102%);transition:transform .18s ease;z-index:60;display:flex;flex-direction:column}
+/* ── 드로어 = 우측 상세 패널 ───────────────────────────────
+   2027-01-01 개편: 상세를 중앙 모달이 아니라 화면 오른쪽 패널로 엽니다(딜브릿지 우측 상세 패널과 같은 방식).
+   · 머리 ⤢ 버튼(전체 화면 확장) ↔ 다시 우측 패널.
+   · 넓은 화면에서는 패널이 열린 만큼 본문 오른쪽을 비워 목록을 보면서 옆에서 상세를 같이 봅니다. */
+.drawer{position:fixed;top:0;right:0;height:100vh;width:min(660px,47vw);background:#fff;border-left:1px solid var(--line);box-shadow:-10px 0 34px rgba(15,39,67,.14);transform:translateX(102%);transition:transform .2s ease,width .2s ease;z-index:86;display:flex;flex-direction:column}
 .drawer.open{transform:none}
-.drawer header{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;gap:12px}
-.drawer header h3{margin:0;font-size:19px;line-height:1.35}
-.drawer header .x{margin-left:auto;background:none;border:0;font-size:24px;line-height:1;color:#7b8794;cursor:pointer}
-.drawer .content{padding:18px 20px;overflow:auto;flex:1}
-.drawer .foot{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;background:#fbfcfd}
+.drawer.expanded{width:100vw;border-left:0;box-shadow:none}
+.drawer header{padding:14px 18px 12px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;gap:10px}
+.drawer header .dr-tt{flex:1;min-width:0}
+.drawer header .dr-kicker{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.01em;margin-bottom:2px}
+.drawer header .dr-kicker:empty{display:none}
+.drawer header h3{margin:0;font-size:19px;line-height:1.35;word-break:break-word}
+.drawer header .dr-exp{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:5px;border:1px solid #d5dbe3;background:#fff;color:#41556b;border-radius:8px;padding:5px 9px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.drawer header .dr-exp:hover{background:#f4f7fb}
+.drawer header .dr-exp-i{font-size:14px;line-height:1}
+.drawer header .dr-exp[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.drawer header .x{flex:none;background:none;border:0;font-size:24px;line-height:1;color:#7b8794;cursor:pointer;padding:0 2px}
+.drawer .content{padding:16px 20px 24px;overflow:auto;flex:1}
+.drawer .foot{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;background:#fbfcfd}
+body.dr-open{overflow-x:hidden}
+/* 넓은 화면: 패널이 열려도 목록 표 폭을 그대로 두도록 본문을 밀지 않고 오른쪽에 겹쳐 띄웁니다
+   (표는 고정 % 열 폭이라 좁히면 열이 눌려 읽기 나빠짐 · 딜브릿지 우측 패널과 같은 방식). */
+@media(max-width:900px){
+  .drawer{width:100vw;border-left:0}
+  .drawer header .dr-exp-l{display:none}
+}
+/* 상세 패널 머리의 바로가기(개략 설계 · 층별 현황 · 임대 현황) */
+.dlinks{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px;padding:10px 12px;background:#f6f9fc;border:1px solid #dfe7f0;border-radius:10px}
+.dlink{border:1px solid #cfd9e5;background:#fff;color:#1c3552;border-radius:8px;padding:7px 11px;font-size:12.5px;font-weight:800;cursor:pointer;line-height:1.2}
+.dlink:hover{background:#eef4fb;border-color:#9fb6cf}
+.dlink.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.dlink.primary:hover{background:#17395f}
+/* 패널 안 하위 화면(층별 현황 · 임대 현황) */
+.dr-sub-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.dr-sub-head h4{margin:0;font-size:16px;font-weight:800;color:#12263a}
+.dr-sub-head .sp{flex:1}
+.dr-back{border:1px solid #cfd9e5;background:#fff;color:#1c3552;border-radius:8px;padding:6px 10px;font-size:12.5px;font-weight:700;cursor:pointer}
+.dr-back:hover{background:#eef4fb}
+.dr-note{font-size:12px;line-height:1.65;color:#5b6b7d;background:#f7f9fb;border:1px solid #e6ebf1;border-radius:8px;padding:9px 11px;margin:10px 0}
+.dr3d-host{height:540px;min-height:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f4f6f9;margin-top:10px}
+.dr3d-host .n3d{min-height:0}
+.drflyer-host{margin-top:6px}
+.drawer.expanded .dr3d-host{height:calc(100vh - 330px);min-height:360px}
+/* 전체 화면(확장) — 본문은 가운데 정렬해 줄이 너무 길어지지 않게 */
+.drawer.expanded .content,.drawer.expanded .foot{padding-left:max(20px,calc((100vw - 1240px)/2));padding-right:max(20px,calc((100vw - 1240px)/2))}
+.drawer.expanded .kv{grid-template-columns:170px 1fr}
+.drawer table.fx{width:100%}
 .kv{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;font-size:14.5px;margin-bottom:18px}
 .kv dt{color:var(--muted);font-weight:700}
 .kv dd{margin:0;color:#1b2a3a}
@@ -175,7 +214,7 @@ tbody tr:last-child td{border-bottom:0}
 .empty-inline{color:var(--muted);font-size:14px;padding:8px 0}
 
 /* ── 모달 ─────────────────────────────── */
-.modal{position:fixed;inset:0;background:rgba(15,39,67,.42);display:none;align-items:center;justify-content:center;z-index:85;padding:24px}
+.modal{position:fixed;inset:0;background:rgba(15,39,67,.42);display:none;align-items:center;justify-content:center;z-index:92;padding:24px}
 .modal.open{display:flex}
 .modal .card{background:#fff;border-radius:12px;width:min(760px,100%);max-height:92vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.25)}
 .modal .card header{display:flex;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
@@ -186,7 +225,7 @@ tbody tr:last-child td{border-bottom:0}
 .formgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .formgrid .wide{grid-column:1/-1}
 @media(max-width:720px){.formgrid{grid-template-columns:1fr}}
-.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#12263a;color:#fff;padding:12px 18px;border-radius:9px;font-size:14.5px;opacity:0;transition:opacity .2s;z-index:90;pointer-events:none}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#12263a;color:#fff;padding:12px 18px;border-radius:9px;font-size:14.5px;opacity:0;transition:opacity .2s;z-index:96;pointer-events:none}
 .toast.on{opacity:1}
 .mini{font-size:12.5px;color:var(--muted)}
 .stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
@@ -297,17 +336,20 @@ body.mapmode main{padding:0;max-width:none;flex:1 1 auto;min-height:0;display:fl
 .lg-hint{font-size:11.5px;color:#2f4459}
 .lg-ring{width:11px;height:11px;border-radius:50%;background:#fff;border:3px solid #111827}
 .mloading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(233,238,245,.78);color:#41556b;font-size:13px;font-weight:700;z-index:9}
-/* 우측 상세 패널 */
-/* 팝업 레이어 순서(2026-12-27 정리): .drawer(60) < .mpanel(70) < .mtip(80) < .modal(85) < .toast(90) */
-.mpanel{position:fixed;inset:0;width:auto;max-width:none;background:rgba(15,39,67,.42);border:0;box-shadow:none;z-index:70;display:none;align-items:center;justify-content:center;padding:24px;transform:none;transition:none}
-.mpanel.on{display:flex}
-.mpanel .mpcard{background:#fff;border-radius:12px;width:min(900px,100%);max-height:92vh;overflow-y:auto;overflow-x:hidden;box-shadow:0 20px 50px rgba(0,0,0,.25);display:block;padding:6px 22px 20px}
+/* 우측 상세 패널 — 지도에서 고른 자산(2027-01-01: 중앙 팝업 → 우측 사이드 패널 · 머리 확장 버튼) */
+/* 팝업 레이어 순서(2027-01-01): .mpanel(70) < .mtip(80) < .drawer(86) < .modal(92) < .toast(96) */
+.mpanel{position:fixed;top:0;right:0;height:100vh;width:min(460px,94vw);background:#fff;border-left:1px solid var(--line);box-shadow:-10px 0 34px rgba(15,39,67,.14);z-index:70;display:block;transform:translateX(102%);transition:transform .2s ease,width .2s ease;padding:0}
+.mpanel.on{transform:none}
+.mpanel.expanded{width:100vw;border-left:0;box-shadow:none}
+.mpanel .mpcard{width:100%;height:100%;overflow-y:auto;overflow-x:hidden;padding:0 0 18px;background:#fff}
 .mp-head{display:flex;align-items:flex-start;gap:8px;padding:14px 14px 10px;border-bottom:1px solid #eef1f5}
 .mp-dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
 .mp-tt{flex:1;min-width:0}
 .mp-tt h2{margin:0;font-size:16px;font-weight:800;line-height:1.35;color:#12263a;letter-spacing:-.01em}
 .mp-sub{font-size:12px;color:var(--muted);margin-top:2px}
 .mp-x{border:0;background:#f4f6f9;color:#7b8794;width:28px;height:28px;border-radius:50%;font-size:17px;line-height:1;cursor:pointer;flex:none}
+.mp-exp{font-size:14px;margin-right:2px}
+.mpanel.expanded .mp-exp{background:var(--navy);color:#fff}
 .mp-scroll{overflow-y:auto;flex:1}
 .mp-scroll::-webkit-scrollbar{width:10px}
 .mp-scroll::-webkit-scrollbar-thumb{background:#cfd8e3;border-radius:8px;border:3px solid #fff}
