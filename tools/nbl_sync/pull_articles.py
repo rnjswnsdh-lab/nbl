@@ -16,9 +16,11 @@ NBL 물류 아티클 수집 — append only
   · NBL은 물류만 — 물류 단서가 없는 순수 데이터센터·AIDC·GPU 기사는 넣지 않는다
     (is_non_logistics_dc · 2026-12-25 준오님 지시. 물류센터·공장의 DC 전환·리모델링 기사는 유지).
 
+· 원문 주소: 구글뉴스 RSS 래퍼(news.google.com/rss/articles/…)는 googlenewsdecoder 로 풀어
+  final_url·url_final 에 원문 주소를 저장한다(실패하면 비워 두고 다음 실행에서 재시도).
 정기 갱신: 하루 1~2회 실행하면 된다(예: 06:15 일일 점검 뒤). 스케줄은 메인이 건다.
 """
-import json, os, re, sys, subprocess, datetime, urllib.parse
+import json, os, re, sys, subprocess, datetime, time, urllib.parse
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -59,7 +61,8 @@ TOPIC = {
 HEAD = ('/* NBL 물류 아티클 — append only. pull_articles.py 가 추가하며 기존 기사는 지우지 않습니다.\n'
         '   저장 항목(스키마): {\n'
         '     id, title, publisher, published_at(YYYY-MM-DD), collected_at(YYYY-MM-DD HH:MM),\n'
-        '     summary(2줄 이내, RSS 설명이 있을 때만), url(원문 링크), publisher_url, tags[], source_query\n'
+        '     summary(2줄 이내, RSS 설명이 있을 때만), url(수집 RSS 링크), publisher_url, tags[], source_query,\n'
+        '     final_url · url_final(원문 주소 — 구글뉴스 RSS 래퍼를 푼 링크, 화면 "원문에서 보기"에 사용)\n'
         '   } — 기사 전문은 저장하지 않습니다(제목·매체·날짜·요약·링크만).\n'
         '   화면은 물류 아티클을 테마별로 묶고 월별 아카이브로 보여줍니다. (2026-12-25: 순수 데이터센터·AIDC 기사 제외)\n'
         '   ※ NBL은 물류만 다룹니다 — 순수 데이터센터 기사는 넣지 않습니다. */\n')
@@ -140,6 +143,89 @@ def key(it):
     return (it.get('url') or '').strip() or (str(it.get('publisher')) + '|' + str(it.get('title')))
 
 
+# ── 원문 주소(final_url·url_final) 채우기 — 2027-01-01 추가 ────────────────────────────────
+#   구글뉴스 RSS 링크(news.google.com/rss/articles/…)는 원문 기사가 아니라 래퍼 주소라서
+#   그대로 두면 화면의 "원문에서 보기"가 원문이 아닌 래퍼로 간다.
+#   새로 추가한 기사와, 아직 final_url 이 없는 기존 기사(손으로 append 한 항목 포함)의
+#   래퍼를 googlenewsdecoder 로 풀어 final_url·url_final 에 원문 주소를 넣는다.
+#   url(수집 RSS 링크)은 중복 판정에 쓰이므로 건드리지 않는다(append only).
+def is_wrapper(u):
+    return 'news.google.com' in (u or '')
+
+
+_DECODER = None
+_DECODER_TRIED = False
+
+
+def _load_decoder():
+    """googlenewsdecoder 를 불러온다. 없으면 pip 로 한 번 설치해 본다(실패하면 None)."""
+    global _DECODER, _DECODER_TRIED
+    if _DECODER is not None or _DECODER_TRIED:
+        return _DECODER
+    _DECODER_TRIED = True
+    try:
+        from googlenewsdecoder import gnewsdecoder
+        _DECODER = gnewsdecoder
+        return _DECODER
+    except Exception:
+        pass
+    try:
+        r = subprocess.run([sys.executable, '-m', 'pip', 'install', '--quiet', '--disable-pip-version-check',
+                            'googlenewsdecoder==0.2.2'], capture_output=True, text=True, timeout=180)
+        if r.returncode != 0:
+            return None
+        from googlenewsdecoder import gnewsdecoder
+        _DECODER = gnewsdecoder
+    except Exception:
+        _DECODER = None
+    return _DECODER
+
+
+def decode_wrapper(u):
+    """구글뉴스 RSS 래퍼 링크 → 원문 주소. 실패하면 '' (추측 URL 을 넣지 않는다)."""
+    if not is_wrapper(u):
+        return u or ''
+    gnewsdecoder = _load_decoder()
+    if gnewsdecoder is None:
+        return ''
+    # 첫 시도는 링크에 붙은 로케일 그대로, 실패하면 한국어·영문 로케일로 다시 시도한다.
+    for suffix in ('', '&hl=ko&gl=KR&ceid=KR:ko', '&hl=en-US&gl=US&ceid=US:en'):
+        try:
+            r = gnewsdecoder(u + suffix, interval=1)
+        except Exception:
+            r = None
+        if r and r.get('success') and r.get('decoded_url') and not is_wrapper(r['decoded_url']):
+            return r['decoded_url']
+        time.sleep(1)
+    return ''
+
+
+def fill_final_urls(items, limit=80):
+    """final_url 이 없는 항목에 원문 주소를 채운다. 이미 값이 있는 항목은 건드리지 않는다."""
+    filled = 0
+    tried = 0
+    for it in items:
+        if it.get('final_url') or it.get('url_final'):
+            continue
+        u = (it.get('url') or '').strip()
+        if not u:
+            continue
+        if is_wrapper(u):
+            if tried >= limit:
+                continue
+            tried += 1
+            final = decode_wrapper(u)
+            if not final:
+                continue
+            time.sleep(0.5)
+        else:
+            final = u   # 이미 원문(또는 매체) 주소 — 그대로 원문 주소로 기록
+        it['final_url'] = final
+        it['url_final'] = final
+        filled += 1
+    return filled
+
+
 def main():
     dry = '--dry-run' in sys.argv
     max_add = 80
@@ -210,6 +296,9 @@ def main():
             have.add(key(it)); have_title.add((it['publisher'], it['title']))
             added.append(it)
 
+    # 3) 원문 주소 — 새로 추가한 기사와 final_url 이 비어 있는 기존 기사의 래퍼를 푼다
+    filled_urls = fill_final_urls(items)
+
     items.sort(key=lambda x: (x.get('published_at') or '', x.get('collected_at') or ''), reverse=True)
 
     months = sorted(set((x.get('published_at') or '')[:7] for x in items if x.get('published_at')), reverse=True)
@@ -222,7 +311,10 @@ def main():
         'summary_note': 'RSS에 설명문이 없는 기사는 summary 가 비어 있습니다(요약을 만들지 않음).',
     }
 
-    print('[%s] 새로 추가 %d건 / 전체 %d건' % (stamp, len(added), len(items)))
+    print('[%s] 새로 추가 %d건 / 전체 %d건 · 원문 주소 채움 %d건' % (stamp, len(added), len(items), filled_urls))
+    still = sum(1 for x in items if not (x.get('final_url') or x.get('url_final')))
+    if still:
+        print('  · final_url 미채움 %d건 — 다음 실행에서 다시 시도' % still)
     for a in added[:15]:
         print('  +', a['published_at'], a['publisher'], '|', a['title'][:60])
     if dry:
