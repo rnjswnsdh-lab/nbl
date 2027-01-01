@@ -18,6 +18,9 @@
 (function () {
   var out = document.getElementById('out'), lines = [];
   function log(k, v) { lines.push((k ? k + ': ' : '') + (typeof v === 'string' ? v : JSON.stringify(v))); out.textContent = lines.join('\n'); }
+  window.__errs = [];
+  window.addEventListener('error', function (e) { try { window.__errs.push(String(e.message || '') + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno); } catch (x) { } });
+  window.addEventListener('unhandledrejection', function (e) { try { window.__errs.push('rej:' + String((e.reason && e.reason.message) || e.reason)); } catch (x) { } });
   var K = (window.NBL_CONFIG && NBL_CONFIG.terrain && NBL_CONFIG.terrain.vworldKey) || '';
   var DOMAIN = (window.NBL_CONFIG && NBL_CONFIG.terrain && NBL_CONFIG.terrain.vworldDomain) || '';
   var LAT = 37.47420278, LNG = 127.1236212, SPAN = 240, N = 7;
@@ -53,8 +56,18 @@
       var t0 = Date.now();
       var s = document.createElement('script');
       s.src = 'https://map.vworld.kr/js/webglMapInit.js.do?version=3.0&apiKey=' + encodeURIComponent(K);
-      s.onload = function () { res({ ms: Date.now() - t0, vw: typeof window.vw, ws3d: typeof window.ws3d, Cesium: typeof window.Cesium }); };
-      s.onerror = function () { res({ error: 'script onerror', ms: Date.now() - t0 }); };
+      s.onload = function () {
+        var t1 = Date.now() - t0, tries = 0;
+        var iv = setInterval(function () {
+          tries++;
+          var ready = (typeof window.vw !== 'undefined' && window.vw && typeof window.vw.Map !== 'undefined');
+          if (ready || tries > 100) {
+            clearInterval(iv);
+            res({ onloadMs: t1, waitMs: Date.now() - t0, vw: typeof window.vw, vwMap: !!(window.vw && window.vw.Map), ws3d: typeof window.ws3d, Cesium: typeof window.Cesium, scripts: Array.prototype.slice.call(document.scripts).map(function (x) { return String(x.src || '').replace(/^https?:\/\//, '').slice(0, 90); }).slice(-12), errs: window.__errs.slice(0, 6) });
+          }
+        }, 300);
+      };
+      s.onerror = function () { res({ error: 'script onerror', ms: Date.now() - t0, errs: window.__errs.slice(0, 4) }); };
       document.head.appendChild(s);
     }), 40000, 'script');
   });
