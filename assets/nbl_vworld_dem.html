@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <title>NBL · 브이월드 3D 지형 표고</title>
 <style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff}#vmap{position:absolute;left:0;top:0;width:100%;height:100%}</style>
+<script>
+/* 브이월드 3D 엔진 로더(webglMapInit.js.do)는 document.write 로 하위 스크립트를 붙입니다.
+   → 파싱 중에 document.write 로 넣어야 vw·Cesium·ws3d 가 생깁니다(동적 appendChild 로는 vw 가 정의되지 않음 — 2027-01-01 실측).
+   · domain 파라미터(키에 등록한 서비스 URL 전체)가 없으면 엔진이 로드되지 않습니다(실측).
+   · 키는 부모 창의 NBL_CONFIG.terrain 에서만 읽습니다. */
+(function () {
+  var cfg = {};
+  try { cfg = (window.parent && window.parent.NBL_CONFIG && window.parent.NBL_CONFIG.terrain) || {}; } catch (e) { cfg = {}; }
+  var src = 'https://map.vworld.kr/js/webglMapInit.js.do?version=3.0&apiKey=' + encodeURIComponent(String(cfg.vworldKey || '')) + '&domain=' + encodeURIComponent(String(cfg.vworldDomain || ''));
+  document.write('<scr' + 'ipt src="' + src + '"><\/scr' + 'ipt>');
+})();
+</script>
 </head>
 <body>
 <div id="vmap"></div>
@@ -30,21 +42,10 @@
   var cfg = {};
   try { cfg = (host.NBL_CONFIG && host.NBL_CONFIG.terrain) || {}; } catch (e) { cfg = {}; }
   var KEY = String(cfg.vworldKey || '');
-  var DOMAIN = String(cfg.vworldDomain || '');
-  var ENGINE = 'https://map.vworld.kr/js/webglMapInit.js.do?version=3.0&apiKey=' + encodeURIComponent(KEY) + '&domain=' + encodeURIComponent(DOMAIN);
-  var scriptSent = false, mapStarted = false, job = null;
+  var mapStarted = false, job = null;
 
   function send(res) { try { res.nblVwDem = true; host.postMessage(res, location.origin); } catch (e) { } }
   function fail(error) { if (!job) return; var id = job.id; job = null; send({ id: id, ok: false, error: String(error || '브이월드 3D 지형 조회 실패') }); }
-
-  function loadEngine() {
-    if (scriptSent || window.vw) return;
-    scriptSent = true;
-    var s = document.createElement('script');
-    s.src = ENGINE;
-    s.onerror = function () { fail('브이월드 3D 엔진 스크립트 로드 실패'); };
-    document.head.appendChild(s);
-  }
 
   function waitFor(test, ms, tick, cb) {
     var t0 = Date.now();
@@ -57,7 +58,6 @@
   function startMap() {
     if (mapStarted || !job) return;
     if (typeof window.vw === 'undefined' || !window.vw || !window.vw.Map) {
-      loadEngine();
       waitFor(function () { return window.vw && window.vw.Map; }, 9000, 150, function (err) {
         if (err) { fail('브이월드 3D 엔진을 불러오지 못했습니다'); return; }
         startMap();
@@ -141,8 +141,6 @@
     startMap();
   });
 
-  /* 엔진 스크립트는 메시지를 기다리는 동안 미리 받아 둡니다. */
-  loadEngine();
 })();
 </script>
 </body>

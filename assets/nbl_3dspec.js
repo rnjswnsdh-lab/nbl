@@ -387,7 +387,7 @@
        숨은 iframe(assets/nbl_vworld_dem.html)에서 띄워 엔진의 지형 표고 샘플러로 격자 표고를 읽습니다.
        로더에는 domain(키에 등록한 서비스 URL 전체)을 함께 보내야 합니다 — 없으면 vw 가 정의되지 않음(실측).
      · 엔진 준비·조회가 12초를 넘거나 값이 오류면 iframe 을 지우고 다음 공개 DEM(terrarium → open-meteo)으로 넘어갑니다. */
-  var VWDEM_SRC = 'assets/nbl_vworld_dem.html?v=20270101w';
+  var VWDEM_SRC = 'assets/nbl_vworld_dem.html?v=20270101x';
   function provVworld(lat, lng, span, n, cb) {
     var cfg = terrConfig();
     if (!cfg.vworldKey) { cb({ ok: false, error: '브이월드 키 미설정', skip: true }); return; }
