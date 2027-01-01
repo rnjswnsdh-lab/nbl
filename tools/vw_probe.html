@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>VWorld 3D 지형 조회 시험 v5 (숨은 iframe)</title>
+<style>
+  body { margin: 0; font: 12px/1.5 -apple-system, 'Malgun Gothic', sans-serif; }
+  #out { white-space: pre-wrap; padding: 6px 10px; }
+</style>
+</head>
+<body>
+<pre id="out">준비 중…</pre>
+<div id="stage"></div>
+<script src="../assets/config.js"></script>
+<script>
+(function () {
+  var out = document.getElementById('out'), lines = [];
+  function log(k, v) { lines.push((k ? k + ': ' : '') + (typeof v === 'string' ? v : JSON.stringify(v))); out.textContent = lines.join('\n'); }
+  var T = (window.NBL_CONFIG && NBL_CONFIG.terrain) || {};
+  log('keyLen', (T.vworldKey || '').length); log('시작', new Date().toISOString());
+  var LAT = 37.47420278, LNG = 127.1236212, SPAN = 240, N = 7;
+
+  var variants = [
+    ['A 앱과 같은 숨김(off-screen left:-10000, opacity .01, 320x220)', 'position:fixed;left:-10000px;top:0;width:320px;height:220px;border:0;opacity:0.01;pointer-events:none;'],
+    ['B 화면 안(우하단, opacity .01, 320x220)', 'position:fixed;right:0;bottom:0;width:320px;height:220px;border:0;opacity:0.01;pointer-events:none;z-index:1;'],
+    ['C 보임(420x260)', 'position:relative;width:420px;height:260px;border:1px solid #ccc;']
+  ];
+
+  function runVariant(label, style, done) {
+    log('▶ ' + label);
+    var f = document.createElement('iframe');
+    f.style.cssText = style;
+    var t0 = Date.now(), id = 'p' + Math.floor(Math.random() * 1e9), got = null, last = '';
+    function onMsg(ev) {
+      var d = ev.data || {};
+      if (d && d.nblVwDem === true && d.id === id) { got = d; }
+    }
+    window.addEventListener('message', onMsg);
+    document.getElementById('stage').appendChild(f);
+    f.onload = function () {
+      var w = f.contentWindow;
+      try { w.postMessage({ nblVwDem: true, id: id, lat: LAT, lng: LNG, span: SPAN, n: N }, location.origin); } catch (e) { log('postMessage 실패', e.message); }
+      var iv = setInterval(function () {
+        var o = { ms: Date.now() - t0 };
+        try {
+          o.vw = typeof w.vw; o.ws3d = typeof w.ws3d; o.viewer = !!(w.ws3d && w.ws3d.viewer);
+          o.valid = w.vworldIsValid; o.canv = w.document.querySelectorAll('canvas').length;
+          o.vmap = !!w.document.getElementById('vmap');
+        } catch (e) { o.err = e.message; }
+        if (got) { o.reply = got.ok ? { ok: true, engine: got.engine, n: (got.elev || []).length, first: (got.elev || []).slice(0, 3) } : { ok: false, error: got.error }; }
+        var sig = o.vw + '|' + o.viewer + '|' + o.canv + '|' + (got ? (got.ok ? 'ok' : 'fail:' + got.error) : '-');
+        if (sig !== last) { last = sig; log('  ' + o.ms + 'ms', o); }
+        if (got || Date.now() - t0 > 18000) {
+          clearInterval(iv); window.removeEventListener('message', onMsg);
+          if (!got) log('  결과 없음', o);
+          if (f.parentNode) f.parentNode.removeChild(f);
+          done();
+        }
+      }, 400);
+    };
+    f.src = '../assets/nbl_vworld_dem.html?v=20270101w';
+  }
+
+  (function next(i) {
+    if (i >= variants.length) { log('END', new Date().toISOString()); return; }
+    runVariant(variants[i][0], variants[i][1], function () { next(i + 1); });
+  })(0);
+})();
+</script>
+</body>
+</html>
