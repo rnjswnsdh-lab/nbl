@@ -318,6 +318,7 @@
     if (spec.gfaM2) add('연면적', fmtInt(spec.gfaPy) + '평 (' + fmtInt(spec.gfaM2) + '㎡)');
     if (parcel) add('필지(지적)', parcel.jibun + ' · ' + fmtInt(A / PY) + '평 (' + fmtInt(A) + '㎡)' + (parcel.npar > 1 ? ' · 같은 본번 ' + parcel.npar + '필지 합' : ''));
     else if (spec.landM2) add('대지면적', fmtInt(spec.landPy) + '평 (' + fmtInt(spec.landM2) + '㎡)');
+    add('토지 형상', parcel ? ('연속지적도 필지 도형(' + (parcel.rings && parcel.rings[0] ? parcel.rings[0].length : 0) + '각) — 건축면적만큼 ' + (F > 0 && A > 0 ? (Math.round(Math.sqrt(F / A) * 1000) / 10) + (F <= A ? '% 축소' : '% 확대(d>100% — 다필지 대지 가능)') + '해 그 모양 그대로 매스' : '축소')) : '필지 미확인·추정 형상(직사각형 정방형 가정)');
     var flTxt = spec.floorsAbove ? ('지상 ' + spec.floorsAbove + '층' + (spec.floorsBelow ? ' / 지하 ' + spec.floorsBelow + '층' : '') + (spec.grades && spec.grades.floors === '가정' ? ' (가정)' : '')) : '미확인';
     add('층수', flTxt);
     var asm = (spec.assumed || []).join(' ');
