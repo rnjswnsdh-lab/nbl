@@ -246,8 +246,11 @@
                    高 = (R*256 + G + B/256) − 32768 (m)
      · open-meteo  Open-Meteo Elevation (Copernicus GLO-90 · 90m · 키 없음 · CORS 허용)
                    https://api.open-meteo.com/v1/elevation?latitude=..&longitude=..
-     · vworld      브이월드 DEM/WMTS 슬롯 — rnjswnsdh-lab.github.io 용 키가 발급되면
-                   설정에 키·도메인만 넣으면 이 provider 가 먼저 호출됩니다(키 미설정 시 자동 건너뜀).
+     · vworld      브이월드 3D 지도(WebGL) 엔진의 지형(DEM) 표고 — 키 있을 때 먼저 시도
+                   (브이월드 오픈API에는 표고 값만 주는 REST 엔드포인트가 없어, 키가 등록된
+                    3D 지도 API 3.0 엔진 webglMapInit.js.do?version=3.0&apiKey=..&domain=.. 를
+                    숨은 iframe assets/nbl_vworld_dem.html 에서 띄워 격자 표고를 받습니다. domain 은
+                    키에 등록한 서비스 URL 전체여야 합니다 — 없으면 엔진이 로드되지 않습니다)
                    ※ 다른 도메인 전용 키는 넣지 않습니다.
      · 모두 실패하면 ok:false — 경사를 꾸미지 않고 평지(Δh=0)로 둡니다.
      ══════════════════════════════════════════════════════════════════════ */
@@ -377,13 +380,53 @@
     });
   }
 
-  /* ── provider 슬롯: 브이월드 (키 발급 후 연결) ──
-     rnjswnsdh-lab.github.io 용 브이월드 키가 생기면 config 의 terrain.vworldKey 에 넣으면
-     이 provider 가 먼저 시도됩니다. 지금은 키 미설정 → 건너뛰고 공개 DEM 으로 자동 폴백. */
+  /* ── provider: 브이월드 3D 지도(WebGL) 엔진의 지형(DEM) 표고 ──
+     · 브이월드 오픈API에는 고도(DEM) 값만 돌려주는 REST 엔드포인트가 없습니다(3D 데이터 API 는 2019년 폐쇄,
+       2D 데이터·WMS/WFS 는 브라우저 직접 호출(CORS) 비허용 — 2027-01-01 실측).
+     · 키가 등록된 「3D 지도 API 3.0」 엔진(webglMapInit.js.do?version=3.0&apiKey=..&domain=..)을
+       숨은 iframe(assets/nbl_vworld_dem.html)에서 띄워 엔진의 지형 표고 샘플러로 격자 표고를 읽습니다.
+       로더에는 domain(키에 등록한 서비스 URL 전체)을 함께 보내야 합니다 — 없으면 vw 가 정의되지 않음(실측).
+     · 엔진 준비·조회가 12초를 넘거나 값이 오류면 iframe 을 지우고 다음 공개 DEM(terrarium → open-meteo)으로 넘어갑니다. */
+  var VWDEM_SRC = 'assets/nbl_vworld_dem.html?v=20270101w';
   function provVworld(lat, lng, span, n, cb) {
     var cfg = terrConfig();
     if (!cfg.vworldKey) { cb({ ok: false, error: '브이월드 키 미설정', skip: true }); return; }
-    cb({ ok: false, error: '브이월드 DEM 연동 슬롯 — 키 등록 후 사용' });
+    if (typeof document === 'undefined' || !document.body || typeof window === 'undefined') { cb({ ok: false, error: '브라우저 아님' }); return; }
+    var done = false, ifr = null, to = null, onMsg = null;
+    function finish(res) {
+      if (done) return; done = true;
+      if (to) { clearTimeout(to); to = null; }
+      try { window.removeEventListener('message', onMsg); } catch (e) { }
+      try { if (ifr && ifr.parentNode) ifr.parentNode.removeChild(ifr); } catch (e) { }
+      cb(res);
+    }
+    var id = 'vw' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    onMsg = function (ev) {
+      if (ev.origin !== location.origin) return;
+      var d = ev.data || {};
+      if (!d || d.nblVwDem !== true || d.id !== id) return;
+      if (!d.ok) { finish({ ok: false, error: d.error || '브이월드 표고 조회 실패' }); return; }
+      var el = d.elev || [];
+      if (el.length !== n * n) { finish({ ok: false, error: '표고 개수 불일치' }); return; }
+      var g = gridOffsets(span, n);
+      var s = summarize(el, n, g.xs, g.zs, span);
+      if (!s) { finish({ ok: false, error: '표고 해석 실패' }); return; }
+      s.ok = true; s.provider = 'vworld'; s.providerLabel = '브이월드 3D 지도 DEM';
+      s.xs = g.xs; s.zs = g.zs; s.span = span; s.at = Date.now();
+      finish(s);
+    };
+    window.addEventListener('message', onMsg);
+    ifr = document.createElement('iframe');
+    ifr.setAttribute('aria-hidden', 'true');
+    ifr.tabIndex = -1;
+    ifr.title = '브이월드 3D 지형 표고 조회';
+    ifr.style.cssText = 'position:fixed;left:-10000px;top:0;width:320px;height:220px;border:0;opacity:0.01;pointer-events:none;';
+    ifr.onload = function () {
+      try { ifr.contentWindow.postMessage({ nblVwDem: true, id: id, lat: lat, lng: lng, span: span, n: n }, location.origin); } catch (e) { }
+    };
+    ifr.src = VWDEM_SRC;
+    document.body.appendChild(ifr);
+    to = setTimeout(function () { finish({ ok: false, error: '브이월드 3D 지형 응답 시간 초과' }); }, 12000);
   }
 
   var TERR_PROVIDERS = { terrarium: provTerrarium, 'open-meteo': provOpenMeteo, vworld: provVworld };
@@ -405,7 +448,7 @@
     var chain = cfg.provider === 'auto' || !cfg.provider ? ['vworld', 'terrarium', 'open-meteo'] : [cfg.provider, 'terrarium', 'open-meteo'];
     var seenP = {};
     chain = chain.filter(function (p) { if (!TERR_PROVIDERS[p] || seenP[p]) return false; seenP[p] = 1; return true; });
-    var key = 'g|' + la.toFixed(5) + ',' + ln.toFixed(5) + '|' + span + '|' + n + '|' + cfg.provider + '|' + (cfg.vworldKey ? 'vw' : '');
+    var key = 'g|' + la.toFixed(5) + ',' + ln.toFixed(5) + '|' + span + '|' + n + '|' + cfg.provider + '|' + (cfg.vworldKey ? 'vw2' : '');
     var hit = demCacheGet(key);
     if (hit && hit.ok) { hit.cached = true; setTimeout(function () { cb(hit); }, 0); return; }
     var idx = 0, errs = [];

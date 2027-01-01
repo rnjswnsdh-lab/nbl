@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>NBL · 브이월드 3D 지형 표고</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff}#vmap{position:absolute;left:0;top:0;width:100%;height:100%}</style>
+</head>
+<body>
+<div id="vmap"></div>
+<script>
+/* =============================================================================
+   NBL — 브이월드 3D 지도(WebGL) 엔진으로 대지 표고(DEM) 격자를 받아오는 숨은 창 (2027-01-01)
+   -----------------------------------------------------------------------------
+   · 브이월드 오픈API에는 표고(DEM) 값만 돌려주는 REST 엔드포인트가 없습니다.
+     (3D 데이터 API는 2019년 폐쇄, 2D 데이터·WMS/WFS 는 브라우저 직접 호출(CORS) 비허용)
+   · 대신 키에 등록된 「3D 지도 API 3.0」 엔진(webglMapInit.js.do)을 이 창에서 띄워
+     엔진의 지형 표고 샘플러(ws3d.viewer.map.terrain.sampleTerrainByPointArray)로
+     대지 주변 격자 표고를 읽습니다. 엔진에 그 샘플러가 없으면 Cesium 공식
+     sampleTerrain(고정 레벨 13)으로 시도합니다.
+   · 엔진 로더는 domain 파라미터(키에 등록한 서비스 URL 전체, 예: https://rnjswnsdh-lab.github.io)를
+     함께 보내야 로드됩니다 — 없으면 vw 가 정의되지 않고 아무것도 띄우지 않습니다(2027-01-01 실측).
+   · 부모(assets/nbl_3dspec.js provVworld)가 이 창을 잠깐 만들고 postMessage 로
+     { nblVwDem:true, id, lat, lng, span, n } 을 보내면, { nblVwDem:true, id, ok, elev:[n*n] } 을 돌려줍니다.
+     표고는 z행 우선(북→남 행, 서→동 열) 절대 해발(m).
+   · 키는 부모의 NBL_CONFIG.terrain(vworldKey·vworldDomain)에서만 읽고 이 파일에는 넣지 않습니다.
+   ========================================================================== */
+(function () {
+  'use strict';
+  var host = window.parent || window;
+  var cfg = {};
+  try { cfg = (host.NBL_CONFIG && host.NBL_CONFIG.terrain) || {}; } catch (e) { cfg = {}; }
+  var KEY = String(cfg.vworldKey || '');
+  var DOMAIN = String(cfg.vworldDomain || '');
+  var ENGINE = 'https://map.vworld.kr/js/webglMapInit.js.do?version=3.0&apiKey=' + encodeURIComponent(KEY) + '&domain=' + encodeURIComponent(DOMAIN);
+  var scriptSent = false, mapStarted = false, job = null;
+
+  function send(res) { try { res.nblVwDem = true; host.postMessage(res, location.origin); } catch (e) { } }
+  function fail(error) { if (!job) return; var id = job.id; job = null; send({ id: id, ok: false, error: String(error || '브이월드 3D 지형 조회 실패') }); }
+
+  function loadEngine() {
+    if (scriptSent || window.vw) return;
+    scriptSent = true;
+    var s = document.createElement('script');
+    s.src = ENGINE;
+    s.onerror = function () { fail('브이월드 3D 엔진 스크립트 로드 실패'); };
+    document.head.appendChild(s);
+  }
+
+  function waitFor(test, ms, tick, cb) {
+    var t0 = Date.now();
+    var iv = setInterval(function () {
+      if (test()) { clearInterval(iv); cb(null); return; }
+      if (Date.now() - t0 > ms) { clearInterval(iv); cb(new Error('시간 초과')); }
+    }, tick || 150);
+  }
+
+  function startMap() {
+    if (mapStarted || !job) return;
+    if (typeof window.vw === 'undefined' || !window.vw || !window.vw.Map) {
+      loadEngine();
+      waitFor(function () { return window.vw && window.vw.Map; }, 9000, 150, function (err) {
+        if (err) { fail('브이월드 3D 엔진을 불러오지 못했습니다'); return; }
+        startMap();
+      });
+      return;
+    }
+    mapStarted = true;
+    try {
+      var opts = {
+        mapId: 'vmap',
+        initPosition: new window.vw.CameraPosition(new window.vw.CoordZ(job.lng, job.lat, 1200), new window.vw.Direction(0, -90, 0)),
+        logo: false, navigation: false
+      };
+      var map = new window.vw.Map();
+      map.setOption(opts);
+      map.start();
+    } catch (e) { fail('브이월드 3D 지도 생성 실패 — ' + ((e && e.message) || e)); return; }
+    waitFor(function () { return window.ws3d && window.ws3d.viewer; }, 10000, 150, function (err) {
+      if (err) { fail('브이월드 3D 지도 준비 시간 초과'); return; }
+      sampleGrid();
+    });
+  }
+
+  /* 격자 표고 — z행 우선(행: 북→남, 열: 서→동), 길이 n*n */
+  function sampleGrid() {
+    if (!job) return;
+    var n = job.n, span = job.span, lat = job.lat, lng = job.lng;
+    var g = [], half = span / 2, i, r, c;
+    for (i = 0; i < n; i++) g.push(-half + span * i / (n - 1));
+    var dLat = 1 / 110574, dLng = 1 / (111320 * Math.cos(lat * Math.PI / 180));
+    var pts = [];
+    for (r = 0; r < n; r++) for (c = 0; c < n; c++) pts.push({ x: lng + g[c] * dLng, y: lat - g[r] * dLat });
+
+    function valid(vals) {
+      if (!vals || vals.length !== pts.length) return false;
+      for (var k = 0; k < vals.length; k++) { var v = +vals[k]; if (!isFinite(v) || v < -100 || v > 2600) return false; }
+      return true;
+    }
+    function num(x) { return (x && typeof x === 'object') ? x.altitude : x; }
+    function done(vals, engine) { if (!job) return; var id = job.id; job = null; send({ id: id, ok: true, elev: vals, engine: engine }); }
+
+    function viaCesium() {
+      try {
+        var tp = window.ws3d.viewer.scene.globe.terrainProvider;
+        if (!window.Cesium || !window.Cesium.sampleTerrain || !tp) { fail('브이월드 지형 샘플러 없음'); return; }
+        var cartos = pts.map(function (p) { return window.Cesium.Cartographic.fromDegrees(p.x, p.y); });
+        var lv = Math.min(13, (typeof tp.maximumLevel === 'number' && tp.maximumLevel > 0) ? tp.maximumLevel : 13);
+        Promise.resolve(window.Cesium.sampleTerrain(tp, lv, cartos)).then(function (arr) {
+          var vals = arr.map(function (p) { return p.height; });
+          if (!valid(vals)) { fail('브이월드 표고 값 오류'); return; }
+          done(vals, 'cesium');
+        }).catch(function (e) { fail('브이월드 표고 조회 실패 — ' + ((e && e.message) || e)); });
+      } catch (e) { fail('브이월드 표고 조회 실패 — ' + ((e && e.message) || e)); }
+    }
+
+    var tries = 0;
+    function viaEngine() {
+      try {
+        var terrain = window.ws3d.viewer.map && window.ws3d.viewer.map.terrain;
+        if (!terrain || typeof terrain.sampleTerrainByPointArray !== 'function' || !window.ws3d.common || !window.ws3d.common.OgcPoint) { viaCesium(); return; }
+        var ogc = pts.map(function (p) { return new window.ws3d.common.OgcPoint(p.x, p.y, 10); });
+        Promise.resolve(terrain.sampleTerrainByPointArray(ogc)).then(function (v) {
+          var vals = Array.prototype.slice.call(v || []).map(num);
+          if (valid(vals)) { done(vals, 'engine'); return; }
+          tries++;
+          if (tries < 6) { setTimeout(viaEngine, 400); return; }
+          viaCesium();
+        }).catch(function () { viaCesium(); });
+      } catch (e) { viaCesium(); }
+    }
+    viaEngine();
+  }
+
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== location.origin) return;
+    var d = ev.data || {};
+    if (!d || d.nblVwDem !== true || d.id === undefined) return;
+    job = { id: d.id, lat: +d.lat, lng: +d.lng, span: +d.span, n: Math.max(3, Math.min(15, +d.n || 7)) };
+    if (!KEY) { fail('브이월드 키 미설정'); return; }
+    if (!isFinite(job.lat) || !isFinite(job.lng) || !(job.span > 0)) { fail('좌표 오류'); return; }
+    startMap();
+  });
+
+  /* 엔진 스크립트는 메시지를 기다리는 동안 미리 받아 둡니다. */
+  loadEngine();
+})();
+</script>
+</body>
+</html>
