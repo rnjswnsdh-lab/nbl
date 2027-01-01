@@ -3,177 +3,106 @@
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex">
-<title>VWorld 3D 지형 조회 시험</title>
+<title>VWorld 3D 지형 조회 시험 v3</title>
 <style>
-  body { margin: 0; font: 13px/1.5 -apple-system, 'Malgun Gothic', sans-serif; }
-  #vmapProbe { width: 480px; height: 320px; position: absolute; left: 0; top: 0; }
-  #out { position: absolute; left: 0; top: 330px; right: 0; bottom: 0; overflow: auto; padding: 8px 12px; background: #fff; white-space: pre-wrap; }
+  body { margin: 0; font: 12px/1.5 -apple-system, 'Malgun Gothic', sans-serif; }
+  #out { white-space: pre-wrap; padding: 6px 10px; }
+  #stage { display: flex; flex-wrap: wrap; gap: 6px; }
+  #stage iframe { width: 420px; height: 260px; border: 1px solid #ccc; }
 </style>
 </head>
 <body>
-<div id="vmapProbe"></div>
 <pre id="out">준비 중…</pre>
+<div id="stage"></div>
 <script src="../assets/config.js"></script>
 <script>
 (function () {
   var out = document.getElementById('out'), lines = [];
   function log(k, v) { lines.push((k ? k + ': ' : '') + (typeof v === 'string' ? v : JSON.stringify(v))); out.textContent = lines.join('\n'); }
-  window.__errs = [];
-  window.addEventListener('error', function (e) { try { window.__errs.push(String(e.message || '') + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno); } catch (x) { } });
-  window.addEventListener('unhandledrejection', function (e) { try { window.__errs.push('rej:' + String((e.reason && e.reason.message) || e.reason)); } catch (x) { } });
-  var K = (window.NBL_CONFIG && NBL_CONFIG.terrain && NBL_CONFIG.terrain.vworldKey) || '';
-  var DOMAIN = (window.NBL_CONFIG && NBL_CONFIG.terrain && NBL_CONFIG.terrain.vworldDomain) || '';
+  var T = (window.NBL_CONFIG && NBL_CONFIG.terrain) || {};
+  var K = T.vworldKey || '', DOMAIN = T.vworldDomain || '';
   var LAT = 37.47420278, LNG = 127.1236212, SPAN = 240, N = 7;
-  log('keyLen', K.length); log('domain', DOMAIN); log('date', new Date().toISOString());
+  log('keyLen', K.length); log('domain', DOMAIN); log('시작', new Date().toISOString());
 
-  function withTimeout(p, ms, tag) {
-    return Promise.race([p, new Promise(function (res) { setTimeout(function () { res({ timeout: tag }); }, ms); })]);
+  function enc(s) { return encodeURIComponent(s); }
+  var BASE = 'https://map.vworld.kr/js/webglMapInit.js.do';
+  var attempts = [
+    ['A apiKey만', BASE + '?version=3.0&apiKey=' + enc(K)],
+    ['B apiKey+domain(전체 URL)', BASE + '?version=3.0&apiKey=' + enc(K) + '&domain=' + enc(DOMAIN)],
+    ['C apiKey+domain(호스트만)', BASE + '?version=3.0&apiKey=' + enc(K) + '&domain=' + enc('rnjswnsdh-lab.github.io')]
+  ];
+
+  function innerDoc(url) {
+    var S = '<' + 'script>';
+    var E = '<' + '/script>';
+    return '<!doctype html><html><head><meta charset="utf-8">' + S + '\n' +
+      'window.__errs=[];window.__probe={stage:"boot"};' +
+      'addEventListener("error",function(e){__errs.push(String(e.message||"")+" @"+String(e.filename||"").split("/").pop()+":"+e.lineno)});' + E +
+      '<script src="' + url + '">' + E + '</head><body><div id="vmap" style="width:420px;height:260px"></div>' +
+      S + '\n' +
+      '(function(){var P=window.__probe;var LAT=' + LAT + ',LNG=' + LNG + ',SPAN=' + SPAN + ',N=' + N + ';' +
+      'P.afterLoad={valid:window.vworldIsValid,errMsg:window.vworldErrMsg,vw:typeof window.vw,Cesium:typeof window.Cesium,ws3d:typeof window.ws3d};' +
+      'P.globals=Object.keys(window).filter(function(k){return /vworld|^vw$|ws3d|Cesium|W3D/i.test(k)});' +
+      'P.stage="loaded";' +
+      'if(typeof window.vw==="undefined"){P.stage="no-vw";return;}' +
+      'P.t0=Date.now();' +
+      'try{window.vw.ws3dInitCallBack=function(){P.initCbMs=Date.now()-P.t0;};' +
+      'var opts={mapId:"vmap",initPosition:new vw.CameraPosition(new vw.CoordZ(LNG,LAT,1200),new vw.Direction(0,-90,0)),logo:false,navigation:false};' +
+      'P.map=new vw.Map();P.map.setOption(opts);P.map.start();P.stage="map-start";}catch(e){P.stage="map-throw "+e.message;return;}' +
+      'var tries=0;var iv=setInterval(function(){tries++;' +
+      'if(window.ws3d&&ws3d.viewer){clearInterval(iv);P.stage="viewer";P.viewerMs=Date.now()-P.t0;sample();}' +
+      'else if(tries>90){clearInterval(iv);P.stage="viewer-timeout";}},500);' +
+      'function grid(){var dLat=1/110574,dLng=1/(111320*Math.cos(LAT*Math.PI/180));var a=[];for(var r=0;r<N;r++)for(var c=0;c<N;c++){var zs=-SPAN/2+SPAN*r/(N-1),xs=-SPAN/2+SPAN*c/(N-1);a.push(Cesium.Cartographic.fromDegrees(LNG+xs*dLng,LAT-zs*dLat));}return a;}' +
+      'function sample(){try{var g=ws3d.viewer.scene.globe,tp=g.terrainProvider;P.tp=tp?tp.constructor.name:null;P.tpReady=tp?tp.ready:null;P.tpAvail=!!(tp&&tp.availability);' +
+      'P.api={globeGetHeight:typeof g.getHeight,most:!!(window.Cesium&&Cesium.sampleTerrainMostDetailed),st:!!(window.Cesium&&Cesium.sampleTerrain)};' +
+      'P.mapTerrain=(ws3d.viewer.map&&ws3d.viewer.map.terrain)?Object.keys(ws3d.viewer.map.terrain):null;' +
+      'var carto=Cesium.Cartographic.fromDegrees(LNG,LAT),ht=0,seq=[];' +
+      'var iv2=setInterval(function(){var h=g.getHeight(carto);seq.push(h);ht++;' +
+      'if((h!==undefined&&h!==null&&isFinite(h)&&Math.abs(h)>0.01)||ht>40){clearInterval(iv2);P.getHeight={tries:ht,val:h,seq:seq.slice(-5)};runMost();}},500);' +
+      '}catch(e){P.stage="sample-throw "+e.message;}}' +
+      'function runMost(){try{var g=ws3d.viewer.scene.globe,tp=g.terrainProvider,pts=grid();var t=Date.now();' +
+      'Promise.resolve(Cesium.sampleTerrainMostDetailed(tp,pts)).then(function(arr){P.most={ms:Date.now()-t,hs:arr.map(function(p){return p.height})};runByPoint();}).catch(function(e){P.most={err:String(e&&e.message)};runByPoint();});' +
+      '}catch(e){P.most={throw:e.message};runByPoint();}}' +
+      'function runByPoint(){try{var t=ws3d.viewer.map&&ws3d.viewer.map.terrain;' +
+      'if(!t||typeof t.sampleTerrainByPointArray!=="function"){P.byPoint={none:true};P.stage="done";return;}' +
+      'var dLat=1/110574,dLng=1/(111320*Math.cos(LAT*Math.PI/180));var arr=[];for(var r=0;r<N;r+=3)for(var c=0;c<N;c+=3){var zs=-SPAN/2+SPAN*r/(N-1),xs=-SPAN/2+SPAN*c/(N-1);arr.push(new ws3d.common.OgcPoint(LNG+xs*dLng,LAT-zs*dLat,10));}' +
+      'var t0=Date.now();Promise.resolve(t.sampleTerrainByPointArray(arr)).then(function(v){var a=Array.prototype.slice.call(v||[]);P.byPoint={ms:Date.now()-t0,len:a.length,sample:a.slice(0,5).map(function(x){return (x&&typeof x==="object")?JSON.stringify(x).slice(0,100):x})};P.stage="done";}).catch(function(e){P.byPoint={rej:String(e&&e.message)};P.stage="done";});' +
+      '}catch(e){P.byPoint={throw:e.message};P.stage="done";}}' +
+      '})();' + E + '</body></html>';
   }
-  function tileUrl(z, x, y) { return 'https://api.vworld.kr/req/wmts/1.0.0/' + encodeURIComponent(K) + '/Base/' + z + '/' + y + '/' + x + '.png'; }
 
-  var steps = [];
-  function step(name, fn) { steps.push([name, fn]); }
-  step('1 WMTS 타일(Base 11/793/1746)', function () {
-    return withTimeout(new Promise(function (res) {
-      var im = new Image();
-      im.onload = function () { res('ok ' + im.naturalWidth + 'x' + im.naturalHeight); };
-      im.onerror = function () { res('error'); };
-      im.src = tileUrl(11, 1746, 793);
-    }), 12000, 'wmts');
-  });
-  step('2 WMS fetch(CORS)', function () {
-    return withTimeout(fetch('https://api.vworld.kr/req/wms?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=lt_c_landinfobasemap&STYLES=&FORMAT=image/png&CRS=EPSG:4326&BBOX=37.49,126.99,37.51,127.01&WIDTH=128&HEIGHT=128&KEY=' + encodeURIComponent(K), { mode: 'cors' })
-      .then(function (r) { return r.type + ' ' + r.status + ' ' + (r.headers.get('content-type') || ''); })
-      .catch(function (e) { return 'fail ' + e.message; }), 12000, 'wms');
-  });
-  step('3 2D 데이터 API(연속지적도) fetch(CORS)', function () {
-    var u = 'https://api.vworld.kr/req/data?service=data&request=GetFeature&data=LP_PA_CBND_BUBUN&key=' + encodeURIComponent(K) + '&domain=' + encodeURIComponent(DOMAIN) + '&geomFilter=' + encodeURIComponent('POINT(' + LNG + ' ' + LAT + ')') + '&size=1&format=json';
-    return withTimeout(fetch(u, { mode: 'cors' }).then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) { } var st = j && j.response && j.response.status, ec = j && j.response && j.response.error && j.response.error.code; return r.type + ' ' + r.status + ' status=' + st + ' err=' + ec; }); })
-      .catch(function (e) { return 'fail ' + e.message; }), 12000, 'data');
-  });
-  step('4 3D 엔진 스크립트(webglMapInit 3.0)', function () {
-    return withTimeout(new Promise(function (res) {
-      var t0 = Date.now();
-      var s = document.createElement('script');
-      s.src = 'https://map.vworld.kr/js/webglMapInit.js.do?version=3.0&apiKey=' + encodeURIComponent(K);
-      s.onload = function () {
-        var t1 = Date.now() - t0, tries = 0;
-        var iv = setInterval(function () {
-          tries++;
-          var ready = (typeof window.vw !== 'undefined' && window.vw && typeof window.vw.Map !== 'undefined');
-          if (ready || tries > 100) {
+  function runAttempt(label, url) {
+    return new Promise(function (resolve) {
+      var f = document.createElement('iframe');
+      document.getElementById('stage').appendChild(f);
+      var w = null, t0 = Date.now();
+      f.onload = function () {
+        w = f.contentWindow;
+        var last = '', iv = setInterval(function () {
+          var P = w && w.__probe;
+          if (!P) { if (Date.now() - t0 > 20000) { clearInterval(iv); resolve({ stage: 'no-probe-obj', ms: Date.now() - t0 }); } return; }
+          var sig = P.stage + '|' + (P.most ? 1 : 0) + '|' + (P.byPoint ? 1 : 0);
+          if (sig !== last) { last = sig; log('  ' + label + ' · ' + sig); }
+          if (P.stage === 'done' || P.stage === 'no-vw' || /throw|timeout/.test(P.stage) || (P.stage === 'loaded' && P.afterLoad && P.afterLoad.vw === 'undefined' && Date.now() - t0 > 9000)) {
             clearInterval(iv);
-            res({ onloadMs: t1, waitMs: Date.now() - t0, vw: typeof window.vw, vwMap: !!(window.vw && window.vw.Map), ws3d: typeof window.ws3d, Cesium: typeof window.Cesium, scripts: Array.prototype.slice.call(document.scripts).map(function (x) { return String(x.src || '').replace(/^https?:\/\//, '').slice(0, 90); }).slice(-12), errs: window.__errs.slice(0, 6) });
+            var o = { stage: P.stage, afterLoad: P.afterLoad, globals: P.globals, errs: P.errs };
+            if (P.globals && P.globals.indexOf('__probe') >= 0) { }
+            o.errs = (w.__errs || []).slice(0, 5);
+            if (P.stage === 'no-vw' || P.stage === 'loaded') { o.ms = Date.now() - t0; }
+            ['initCbMs', 'viewerMs', 'tp', 'tpReady', 'tpAvail', 'api', 'mapTerrain', 'getHeight', 'most', 'byPoint'].forEach(function (k) { if (P[k] !== undefined) o[k] = P[k]; });
+            resolve(o);
           }
-        }, 300);
-      };
-      s.onerror = function () { res({ error: 'script onerror', ms: Date.now() - t0, errs: window.__errs.slice(0, 4) }); };
-      document.head.appendChild(s);
-    }), 40000, 'script');
-  });
-  step('5 3D 지도 생성', function () {
-    return withTimeout(new Promise(function (res) {
-      try {
-        if (typeof window.vw === 'undefined') { res('vw 없음'); return; }
-        var t0 = Date.now();
-        window.__vwReady = null;
-        var prev = window.vw.ws3dInitCallBack;
-        window.vw.ws3dInitCallBack = function () { window.__vwReady = Date.now() - t0; if (typeof prev === 'function') { try { prev(); } catch (e) { } } };
-        var opts = { mapId: 'vmapProbe', initPosition: new vw.CameraPosition(new vw.CoordZ(LNG, LAT, 1200), new vw.Direction(0, -90, 0)), logo: false, navigation: false };
-        window.__vm = new vw.Map();
-        window.__vm.setOption(opts);
-        window.__vm.start();
-        var tries = 0;
-        var iv = setInterval(function () {
-          tries++;
-          if (window.ws3d && ws3d.viewer) { clearInterval(iv); res({ msInitCallback: window.__vwReady, msViewer: Date.now() - t0 }); }
-          else if (tries > 80) { clearInterval(iv); res({ timeout: true, vw: typeof vw, ws3d: typeof window.ws3d, cb: window.__vwReady }); }
         }, 500);
-      } catch (e) { res('throw ' + e.message); }
-    }), 45000, 'map');
-  });
-  step('6 엔진 구조', function () {
-    try {
-      var v = window.ws3d.viewer, g = v.scene && v.scene.globe, tp = g && g.terrainProvider;
-      var o = {
-        CesiumVer: (window.Cesium && (Cesium.VERSION || Cesium.version)) || null,
-        hasSampleTerrainMostDetailed: !!(window.Cesium && Cesium.sampleTerrainMostDetailed),
-        hasSampleTerrain: !!(window.Cesium && Cesium.sampleTerrain),
-        globeGetHeight: typeof (g && g.getHeight),
-        terrainProvider: tp ? tp.constructor.name : null,
-        tpReady: tp ? tp.ready : null,
-        tpAvailability: !!(tp && tp.availability),
-        ws3dKeys: Object.keys(window.ws3d || {}),
-        viewerMap: !!(v.map), mapKeys: v.map ? Object.keys(v.map) : null,
-        mapTerrain: v.map && v.map.terrain ? Object.keys(v.map.terrain) : null
       };
-      return o;
-    } catch (e) { return 'throw ' + e.message; }
-  });
-  step('7 globe.getHeight(중심) — 타일 로드 대기', function () {
-    return new Promise(function (res) {
-      try {
-        var g = ws3d.viewer.scene.globe, carto = Cesium.Cartographic.fromDegrees(LNG, LAT);
-        var vals = [], tries = 0;
-        var iv = setInterval(function () {
-          var h = g.getHeight(carto); vals.push(h); tries++;
-          if ((h !== undefined && h !== null && isFinite(h) && Math.abs(h) > 0.01) || tries > 40) { clearInterval(iv); res({ tries: tries, last: h, seq: vals.slice(-6) }); }
-        }, 500);
-      } catch (e) { res('throw ' + e.message); }
+      f.srcdoc = innerDoc(url);
+      setTimeout(function () { if (Date.now() - t0 > 120000) resolve({ stage: 'hard-timeout' }); }, 120000);
     });
-  });
-  step('8 grid 7×7 좌표', function () { return { lat: LAT, lng: LNG, span: SPAN }; });
-  var gridCartos = null;
-  step('9 sampleTerrainMostDetailed(7×7)', function () {
-    return withTimeout(new Promise(function (res) {
-      try {
-        var g = ws3d.viewer.scene.globe, tp = g.terrainProvider;
-        var dLat = 1 / 110574, dLng = 1 / (111320 * Math.cos(LAT * Math.PI / 180));
-        var pts = [];
-        for (var r = 0; r < N; r++) for (var c = 0; c < N; c++) {
-          var zs = -SPAN / 2 + SPAN * r / (N - 1), xs = -SPAN / 2 + SPAN * c / (N - 1);
-          pts.push(Cesium.Cartographic.fromDegrees(LNG + xs * dLng, LAT - zs * dLat));
-        }
-        gridCartos = pts;
-        var t0 = Date.now();
-        Promise.resolve(Cesium.sampleTerrainMostDetailed(tp, pts)).then(function (arr) {
-          res({ ms: Date.now() - t0, hs: arr.map(function (p) { return p.height; }) });
-        }).catch(function (e) { res('reject ' + (e && e.message)); });
-      } catch (e) { res('throw ' + e.message); }
-    }), 30000, 'mostDetailed');
-  });
-  step('10 ws3d.viewer.map.terrain.sampleTerrainByPointArray', function () {
-    return withTimeout(new Promise(function (res) {
-      try {
-        var t = ws3d.viewer.map && ws3d.viewer.map.terrain;
-        if (!t || typeof t.sampleTerrainByPointArray !== 'function') { res('no function'); return; }
-        var dLat = 1 / 110574, dLng = 1 / (111320 * Math.cos(LAT * Math.PI / 180));
-        var arr = [];
-        for (var r = 0; r < N; r += 3) for (var c = 0; c < N; c += 3) {
-          var zs = -SPAN / 2 + SPAN * r / (N - 1), xs = -SPAN / 2 + SPAN * c / (N - 1);
-          arr.push(new ws3d.common.OgcPoint(LNG + xs * dLng, LAT - zs * dLat, 10));
-        }
-        var t0 = Date.now();
-        Promise.resolve(t.sampleTerrainByPointArray(arr)).then(function (v) {
-          var arrv = Array.prototype.slice.call(v || []);
-          res({ ms: Date.now() - t0, type: typeof v, len: arrv.length, sample: arrv.slice(0, 5).map(function (x) { return (x && typeof x === 'object') ? JSON.stringify(x).slice(0, 120) : x; }) });
-        }).catch(function (e) { res('reject ' + (e && e.message)); });
-      } catch (e) { res('throw ' + e.message); }
-    }), 25000, 'sampleByPointArray');
-  });
-  step('11 리소스 전송량', function () {
-    try {
-      var es = performance.getEntriesByType('resource'), tot = 0, vw = 0, vwn = 0, byHost = {};
-      es.forEach(function (e) { var s = e.transferSize || 0; tot += s; if (/vworld/.test(e.name)) { vw += s; vwn++; } var h = ''; try { h = new URL(e.name).host; } catch (x) { } byHost[h] = (byHost[h] || 0) + s; });
-      var hosts = Object.keys(byHost).sort(function (a, b) { return byHost[b] - byHost[a]; }).slice(0, 8).map(function (h) { return h + ' ' + Math.round(byHost[h] / 1024) + 'KB'; });
-      return { count: es.length, totalKB: Math.round(tot / 1024), vworldKB: Math.round(vw / 1024), vworldN: vwn, hosts: hosts };
-    } catch (e) { return 'throw ' + e.message; }
-  });
+  }
 
-  (function run(i) {
-    if (i >= steps.length) { log('END', new Date().toISOString()); return; }
-    log('— ' + steps[i][0]);
-    Promise.resolve().then(steps[i][1]).then(function (r) { log(steps[i][0], r); run(i + 1); });
+  (function next(i) {
+    if (i >= attempts.length) { log('END', new Date().toISOString()); return; }
+    log('▶ ' + attempts[i][0]);
+    runAttempt(attempts[i][0], attempts[i][1]).then(function (r) { log('◀ ' + attempts[i][0], r); next(i + 1); });
   })(0);
 })();
 </script>
