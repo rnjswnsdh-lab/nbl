@@ -123,6 +123,57 @@
     return 0;
   }
 
+  /* ── 용도지역 법정 상한(건폐율·용적률) — 국토의 계획 및 이용에 관한 법률 시행령 제84조·제85조 ──
+     실제 적용 비율은 시·군·구 도시계획조례(더 낮게 정할 수 있음)·지구단위계획·개발진흥지구 특례로 달라집니다.
+     그래서 이 표에서 나온 값은 언제나 '용도지역 기준 추정'으로만 표시합니다. */
+  var ZONE_LIMITS = [
+    [/제1종전용주거/, '제1종전용주거지역', 50, 100], [/제2종전용주거/, '제2종전용주거지역', 50, 150],
+    [/제1종일반주거/, '제1종일반주거지역', 60, 200], [/제2종일반주거/, '제2종일반주거지역', 60, 250],
+    [/제3종일반주거/, '제3종일반주거지역', 50, 300], [/준주거/, '준주거지역', 70, 500],
+    [/중심상업/, '중심상업지역', 90, 1500], [/일반상업/, '일반상업지역', 80, 1300],
+    [/근린상업/, '근린상업지역', 70, 900], [/유통상업/, '유통상업지역', 80, 1100],
+    [/전용공업/, '전용공업지역', 70, 300], [/일반공업/, '일반공업지역', 70, 350], [/준공업/, '준공업지역', 70, 400],
+    [/보전녹지/, '보전녹지지역', 20, 80], [/생산녹지/, '생산녹지지역', 20, 100], [/자연녹지/, '자연녹지지역', 20, 100],
+    [/보전관리/, '보전관리지역', 20, 80], [/생산관리/, '생산관리지역', 20, 80], [/계획관리/, '계획관리지역', 40, 100],
+    [/농림/, '농림지역', 20, 80], [/자연환경보전|자연보전/, '자연환경보전지역', 20, 80]
+  ];
+  function zoneLimit(zoneText) {
+    var t = String(zoneText == null ? '' : zoneText).replace(/\s+/g, '');
+    if (!t) return null;
+    for (var i = 0; i < ZONE_LIMITS.length; i++) if (ZONE_LIMITS[i][0].test(t)) return { name: ZONE_LIMITS[i][1], bcr: ZONE_LIMITS[i][2], far: ZONE_LIMITS[i][3] };
+    return null;
+  }
+  function pctOf(s) { var m = String(s == null ? '' : s).match(/([\d.]+)\s*%/); return m ? parseFloat(m[1]) : null; }
+
+  /* ── 연속지적도 필지 폴리곤 — assets/nbl_parcels.js(NBL_PARCELS) ──
+     NBL_PARCELS.rows['props:log-003'] = [pnu,…] → parcels[pnu] = [지번, 주소, 면적㎡, [ring…], 필지수]
+     ring 좌표는 [lng, lat] 입니다. */
+  function parcelOf(key) {
+    try {
+      var P = window.NBL_PARCELS; if (!P || !P.rows || !P.parcels) return null;
+      var pnu = (P.rows[key] || [])[0]; if (!pnu) return null;
+      var r = P.parcels[pnu]; if (!r || !r[3] || !r[3].length) return null;
+      return { pnu: pnu, jibun: r[0] || '', addr: r[1] || '', areaM2: +r[2] || 0, rings: r[3], npar: r[4] || 1 };
+    } catch (e) { return null; }
+  }
+
+  /* ── 지형 경사 분류 — 램프 유형(평지 인공 램프 / 경사지 자연 램프) 자동 분기 기준 ──
+     추정 기준: 대지 평균 경사 5% 이상 그리고 고저차 5m 이상이면 경사지(자연 램프),
+     그 미만은 평지(인공 램프). 물류센터 설계 관행(부지 성토·절토 여유, 램프 경사 10% 이하)을
+     참고해 정한 NBL 자체 기준이며, 인허가·설계 기준이 아닙니다. */
+  var SLOPE_MIN_PCT = 5, SLOPE_MIN_DH = 5;
+  function slopeClass(slopePct, dh) {
+    var sp = +slopePct || 0, d = +dh || 0;
+    var isSlope = (sp >= SLOPE_MIN_PCT && d >= SLOPE_MIN_DH);
+    return {
+      kind: isSlope ? 'slope' : 'flat',
+      slopePct: sp, dh: d, minPct: SLOPE_MIN_PCT, minDh: SLOPE_MIN_DH,
+      ramp: isSlope ? 'natural' : 'artificial',
+      rampLabel: isSlope ? '자연 램프(경사지 단차 직결 접안)' : '인공 램프(평지 — 측면 램프·교각)',
+      basis: '추정 기준 — 대지 평균 경사 ' + SLOPE_MIN_PCT + '% 이상 그리고 고저차 ' + SLOPE_MIN_DH + 'm 이상이면 경사지(자연 램프), 그 미만은 평지(인공 램프)'
+    };
+  }
+
   /* ── 물건 행 → 스펙 ─────────────────────────────────────────────────────
      type: 'props' | 'dev' | 'mpl' | 'lease' | 'lm' 등 (지도 레이어 키) */
   function fromAsset(raw, type) {
@@ -136,6 +187,8 @@
       landM2: null, landPy: null, gfaM2: null, gfaPy: null, basementM2: null,
       footprintM2: null, floorsAbove: null, floorsBelow: 0, fh: null, clearH: null,
       bcr: null, far: null, zoneName: x.zone || '',
+      bcrSrc: '', farSrc: '', bcrGrade: '', farGrade: '', farLegalTxt: '',
+      parcel: null, siteBoundary: null, parcelFull: false, envelope: null, gfaDesignM2: null,
       temp: '', coldRatio: 0,
       docks: null, dockPitch: 3.8, apronD: 32,
       rampNeeded: false, rampLen: null, rampType: '', rampWidth: 9, rampLevels: 0,
@@ -172,10 +225,40 @@
     if (spec.landM2 === null && ty === 'mpl' && num(x.size_py) > 0) { spec.landM2 = num(x.size_py) * PY; landSrc = '대지 평수(DB)'; }
     if (spec.landM2 !== null) spec.landPy = spec.landM2 / PY;
 
+    /* ── 토지 형상 — 연속지적도 필지 폴리곤(assets/nbl_parcels.js NBL_PARCELS) ──
+       대지 경계 도형(siteBoundary, [lng,lat] 링)을 3D 모델의 실제 대지 외곽으로 씁니다.
+       행의 대지면적과 필지 면적이 15% 넘게 다르면 그 도형은 대지 일부(다필지·좌표 오차)일 수 있어
+       parcelFull=false 로 두고 배지에 알립니다. */
+    var pKey = ty + ':' + (x.id || '');
+    var pr = parcelOf(pKey);
+    if (pr) {
+      spec.parcel = { pnu: pr.pnu, jibun: pr.jibun, addr: pr.addr, areaM2: pr.areaM2, npar: pr.npar };
+      spec.siteBoundary = pr.rings[0];
+      spec.parcelFull = !(spec.landM2 && pr.areaM2 > 0 && Math.abs(spec.landM2 - pr.areaM2) / Math.max(spec.landM2, pr.areaM2) > 0.15);
+      if (!spec.landM2 && pr.areaM2 > 0) { spec.landM2 = pr.areaM2; spec.landPy = pr.areaM2 / PY; landSrc = '연속지적도 필지'; }
+      else if (!spec.parcelFull) spec.assumed.push('연속지적도 필지 도형(' + fmtInt(pr.areaM2) + '㎡)이 대지면적(' + fmtInt(spec.landM2) + '㎡)과 달라 — 도형은 대지 일부(다필지)일 수 있음');
+    }
+
     /* 층수 — 규모 → 연면적 문구 순서 */
     var fl = parseFloors(x.scale || '');
     if (fl.above === null && fl.below === null) fl = parseFloors(x.gfa || '');
     spec.floorsAbove = fl.above; spec.floorsBelow = fl.below || 0;
+    spec.grades.floors = spec.floorsAbove ? '확인(DB 표기)' : '미확인';
+
+    /* ── 허용 건폐율·용적률 — ① 조사본 확인(NBL_FAR: 토지이음·조례) → ② 토지이음 적용 용적률(행 값) → ③ 용도지역 법정 상한(추정) ── */
+    var fd = (window.NBL_FAR && NBL_FAR.items && NBL_FAR.items[x.id]) || null;
+    var zoneTxt = String(x.zone || (fd && fd.zone) || '');
+    if (!spec.zoneName && zoneTxt) spec.zoneName = zoneTxt;
+    var zl = zoneLimit(zoneTxt);
+    var appFar = pctOf(x.zone_far_applied);
+    if (!(appFar > 0) && fd && fd.curFar > 0) appFar = +fd.curFar;
+    if (fd && fd.allowFar > 0) { spec.far = +fd.allowFar; spec.farSrc = '허용 용적률 확인 — ' + (fd.allowBasis || '토지이음·조례 조사본'); spec.farGrade = '확인'; }
+    else if (appFar > 0) { spec.far = appFar; spec.farSrc = '토지이음 적용 용적률' + (x.zone_far_legal ? ' (법정 ' + String(x.zone_far_legal) + ')' : ''); spec.farGrade = '확인(토지이음 적용값)'; }
+    else if (zl) { spec.far = zl.far; spec.farSrc = '용도지역 법정 상한(' + zl.name + ' ' + zl.far + '%) — 시행령 제85조'; spec.farGrade = '용도지역 기준 추정'; }
+    if (fd && fd.bcr > 0) { spec.bcr = +fd.bcr; spec.bcrSrc = '허용 건폐율 확인 — ' + (fd.allowBasis || '조례·성장관리방안'); spec.bcrGrade = '확인'; }
+    else if (pctOf(x.zone_bcr) > 0) { spec.bcr = pctOf(x.zone_bcr); spec.bcrSrc = '건폐율(DB·토지이음 값)'; spec.bcrGrade = '확인'; }
+    else if (zl) { spec.bcr = zl.bcr; spec.bcrSrc = '용도지역 법정 상한(' + zl.name + ' ' + zl.bcr + '%) — 시행령 제84조' + (x.zone_jigu ? ' · ' + String(x.zone_jigu) + ' 별도 완화 가능' : ''); spec.bcrGrade = '용도지역 기준 추정'; }
+    spec.farLegalTxt = x.zone_far_legal || '';
 
     /* 온도 */
     var tp = tempOf([x.temp, x.use, x.scale].join(' '));
@@ -202,27 +285,50 @@
     if (spec.fh) spec.basis.push('층고 ' + fmt1(spec.fh) + 'm · 표기값');
     if (tp) spec.basis.push(tp + ' · 표기값');
 
-    /* 풋프린트 추정 — 연면적 ÷ 지상 층수. 층수·대지가 없으면 가정을 남깁니다. */
-    if (spec.gfaM2) {
-      var fa = spec.floorsAbove;
-      if (!fa) {
-        if (spec.landM2) {
-          fa = clamp(Math.ceil(spec.gfaM2 / Math.max(1, spec.landM2 * 0.5) - 1e-6), 1, 15);
-          spec.assumed.push('층수 미기재 — 대지의 50% 건폐 가정으로 ' + fa + '층 역산');
-        } else {
-          fa = 1;
-          spec.assumed.push('층수 미기재 — 1층 가정');
-        }
-        spec.floorsAbove = fa;
-        spec.grades.floors = '가정';
-      }
-      var fp = spec.gfaM2 / fa;
-      if (spec.landM2 && fp > spec.landM2 * 0.95) {
-        fp = spec.landM2 * 0.95;
-        spec.assumed.push('건축면적이 대지의 95%를 넘어 대지 기준으로 제한');
-      }
-      spec.footprintM2 = fp;
+    /* ── 용적률·건폐율 적용 설계값 (2027-01-01) ──────────────────────────────
+       건축면적 ≤ 대지면적 × 허용 건폐율, 지상 연면적 ≤ 대지면적 × 허용 용적률.
+       층수·건축면적을 이 한도 안에서 산출하고, DB 연면적과 비교해 남깁니다. */
+    var e = {
+      landM2: spec.landM2, bcr: spec.bcr, bcrSrc: spec.bcrSrc, bcrGrade: spec.bcrGrade,
+      far: spec.far, farSrc: spec.farSrc, farGrade: spec.farGrade, farLegalTxt: spec.farLegalTxt,
+      fpMax: null, gfaMax: null, footprintM2: null, gfaDesignM2: null, floorsAbove: null, gfaDbM2: spec.gfaM2,
+      bcrApplied: null, farApplied: null, floorsSrc: '', notes: []
+    };
+    if (spec.landM2 > 0 && spec.bcr > 0) e.fpMax = spec.landM2 * spec.bcr / 100;
+    if (spec.landM2 > 0 && spec.far > 0) e.gfaMax = spec.landM2 * spec.far / 100;
+    var gfaUse = spec.gfaM2;
+    if (gfaUse && e.gfaMax && gfaUse > e.gfaMax * 1.005) {
+      e.notes.push('DB 연면적 ' + fmtInt(gfaUse) + '㎡이(가) 허용 용적률 한도 ' + fmtInt(e.gfaMax) + '㎡를 넘어 한도로 줄임');
+      gfaUse = e.gfaMax;
     }
+    if (!gfaUse && e.gfaMax) { gfaUse = e.gfaMax; e.notes.push('연면적 미기재 — 허용 용적률 한도까지 채운 것으로 산출(추정)'); }
+    var fa = spec.floorsAbove, fp = null;
+    if (gfaUse) {
+      if (fa) {
+        fp = gfaUse / fa;
+        if (e.fpMax && fp > e.fpMax + 0.5) {
+          var nf = clamp(Math.ceil(gfaUse / e.fpMax - 1e-6), 1, 40);
+          e.notes.push('건폐율 한도로 지상 층수 ' + fa + '→' + nf + '층 재산정'); fa = nf; fp = gfaUse / fa; e.floorsSrc = '산출(허용 용적률·건폐율 기준)';
+        } else e.floorsSrc = spec.grades.floors === '확인(DB 표기)' ? 'DB 표기' : '';
+      } else if (e.fpMax) {
+        fa = clamp(Math.ceil(gfaUse / e.fpMax - 1e-6), 1, 40); fp = gfaUse / fa;
+        e.notes.push('층수 미기재 — 허용 건폐율 ' + fmt1(spec.bcr) + '% 한도 건축면적 기준으로 ' + fa + '층 산출'); e.floorsSrc = '산출(허용 용적률·건폐율 기준)';
+      } else if (spec.landM2) {
+        fa = clamp(Math.ceil(gfaUse / Math.max(1, spec.landM2 * 0.5) - 1e-6), 1, 15); fp = gfaUse / fa;
+        spec.assumed.push('층수·건폐율 미기재 — 대지의 50% 건폐 가정으로 ' + fa + '층 역산'); e.floorsSrc = '가정(건폐 50%)';
+      } else {
+        fa = 1; fp = gfaUse; spec.assumed.push('층수·대지 미기재 — 1층 가정'); e.floorsSrc = '가정(1층)';
+      }
+      if (spec.landM2 && fp > spec.landM2 * 0.95) { fp = spec.landM2 * 0.95; spec.assumed.push('건축면적이 대지의 95%를 넘어 대지 기준으로 제한'); }
+      spec.floorsAbove = fa; spec.footprintM2 = fp; spec.gfaDesignM2 = gfaUse;
+      if (spec.grades.floors !== '확인(DB 표기)') spec.grades.floors = e.floorsSrc || '산출';
+      e.floorsAbove = fa; e.footprintM2 = fp; e.gfaDesignM2 = gfaUse;
+      if (spec.landM2 > 0) { e.bcrApplied = fp / spec.landM2 * 100; e.farApplied = gfaUse / spec.landM2 * 100; }
+    }
+    spec.envelope = e;
+    if (spec.bcr) spec.basis.push('허용 건폐율 ' + fmt1(spec.bcr) + '% · ' + spec.bcrSrc);
+    if (spec.far) spec.basis.push('허용 용적률 ' + fmt1(spec.far) + '% · ' + spec.farSrc);
+    if (e.footprintM2) spec.basis.push('적용 건축면적 ' + fmtInt(e.footprintM2) + '㎡(' + fmt1(e.bcrApplied) + '%' + (e.fpMax ? ' ≤ 건폐 한도 ' + fmtInt(e.fpMax) + '㎡' : '') + ') · 지상 ' + e.floorsAbove + '층 · 적용 지상연면적 ' + fmtInt(e.gfaDesignM2) + '㎡(' + fmt1(e.farApplied) + '%' + (e.gfaMax ? ' ≤ 용적 한도 ' + fmtInt(e.gfaMax) + '㎡' : '') + ')');
 
     /* 설비 기본값(스펙에 없으면 가정 — 배지에 표시) */
     if (!spec.fh) {
@@ -482,6 +588,8 @@
     fmtInt: fmtInt, fmt1: fmt1, fmt2: fmt2,
     m2FromText: m2FromText, pyFromText: pyFromText, parseFloors: parseFloors, tempOf: tempOf,
     fromAsset: fromAsset,
+    parcelOf: parcelOf, zoneLimit: zoneLimit, slopeClass: slopeClass, pctOf: pctOf,
+    SLOPE_MIN_PCT: SLOPE_MIN_PCT, SLOPE_MIN_DH: SLOPE_MIN_DH,
     terrainConfig: terrConfig, fetchTerrainGrid: fetchTerrainGrid, demSpan: demSpan, syntheticGrid: syntheticGrid,
     providers: { terrarium: provTerrarium, 'open-meteo': provOpenMeteo, vworld: provVworld }
   };

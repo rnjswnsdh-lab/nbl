@@ -1675,9 +1675,14 @@
     if (!m.basis && !m.grade) assumed.push('용도지역 근거 미확인 — 입력값 기준');
     if (!m.temp) assumed.push('상·저온 미지정 — 상온 가정');
     if (m.basementAssumed) assumed.push('지하 ' + m.basement + '층 기본 포함(가정 — 지하 창고·주차·지하 램프)');
+    /* 토지 형상 — 연속지적도 필지 도형(NBL_PARCELS)이 있고 면적이 대지와 15% 안이면 3D 대지·건축면적 도형으로 넘김 */
+    var pr = (window.NBL_3DSPEC && window.NBL_3DSPEC.parcelOf) ? window.NBL_3DSPEC.parcelOf(c.key) : null;
+    var sb = null;
+    if (pr && pr.rings && pr.rings.length && pr.areaM2 > 0 && Math.abs(pr.areaM2 - (+m.landM2 || 0)) / pr.areaM2 <= 0.15) sb = pr.rings[0];
     return {
       origin: 'mass', key: c.key, name: c.name, address: c.address || '', status: c.status || '',
       lat: lat, lng: lng,
+      siteBoundary: sb, parcel: pr ? { pnu: pr.pnu, jibun: pr.jibun, areaM2: pr.areaM2 } : null, parcelFull: !!sb,
       landM2: m.landM2, landPy: m.landPy,
       gfaM2: m.aboveM2, gfaPy: m.gfaPy,
       basementM2: m.basementM2, floorsBelow: m.basement,

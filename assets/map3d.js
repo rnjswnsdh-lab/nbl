@@ -203,17 +203,87 @@
     for (var i = 0; i < rings.length; i++) feats.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [rings[i]] }, properties: { h: hM, color: color || '#2f6fed', name: name || '' } });
     return { type: 'FeatureCollection', features: feats };
   }
-  /* 대지 표고 — DEM(NBL_3DSPEC.fetchTerrainGrid)으로 대지 범위 표고를 패널에 붙입니다. */
+  /* 대지 표고 — DEM(NBL_3DSPEC.fetchTerrainGrid: 브이월드 → terrarium → open-meteo)으로 대지 범위 표고를 읽어
+     패널(표고·기준 GL·절성토·램프 유형)을 채우고, 3D 지도에 지형 블록을 세웁니다. */
   function loadElevN(item) {
-    var el = S.root ? S.root.querySelector('#p3panel [data-p3elev] b') : null; if (!el) return;
+    var root = S.root; if (!root) return;
+    var q = function (sel) { var e = root.querySelector('#p3panel ' + sel + ' b'); return e; };
     var sp = item && item.p ? item.p.spec : null; if (!sp) return;
-    if (!window.NBL_3DSPEC || !NBL_3DSPEC.fetchTerrainGrid || !isFinite(item.lat) || !isFinite(item.lng)) { el.textContent = '미확인'; return; }
-    var span = NBL_3DSPEC.demSpan(sp.landM2 || 0, sp.footprintM2 || 0);
-    NBL_3DSPEC.fetchTerrainGrid(item.lat, item.lng, span, 7, function (d) {
-      var cur = S.root ? S.root.querySelector('#p3panel [data-p3elev] b') : null; if (!cur) return;
-      if (d && d.ok) cur.textContent = '해발 ' + fmt1(d.minElev) + '~' + fmt1(d.maxElev) + 'm · 고저차 ' + fmt1(d.dh) + 'm · 평균 경사 ' + fmt1(d.slopePct) + '% (' + (d.providerLabel || d.provider) + ' · 대지 ' + Math.round(span) + 'm 범위 · 추정)';
-      else cur.textContent = '표고 미확인 — 평지 가정';
+    if (!window.NBL_3DSPEC || !NBL_3DSPEC.fetchTerrainGrid || !isFinite(item.lat) || !isFinite(item.lng)) {
+      var e0 = q('[data-p3elev]'); if (e0) e0.textContent = '미확인';
+      var e0g = q('[data-p3gl]'); if (e0g) e0g.textContent = '표고 미확인 — 평지(GL=0) 가정';
+      var e0r = q('[data-p3ramp]'); if (e0r) e0r.textContent = '표고 미확인 — 평지 가정 → 인공 램프';
+      return;
+    }
+    var span = NBL_3DSPEC.demSpan(sp.landM2 || (sp.parcel ? sp.parcel.areaM2 : 0) || 0, sp.footprintM2 || 0);
+    NBL_3DSPEC.fetchTerrainGrid(item.lat, item.lng, span, 13, function (d) {
+      var e1 = q('[data-p3elev]'), e2 = q('[data-p3gl]'), e3 = q('[data-p3ramp]');
+      if (!e1 || !S.root) return;
+      if (d && d.ok) {
+        e1.textContent = '해발 ' + fmt1(d.minElev) + '~' + fmt1(d.maxElev) + 'm · 고저차 ' + fmt1(d.dh) + 'm · 평균 경사 ' + fmt1(d.slopePct) + '% (' + (d.providerLabel || d.provider) + ' · 대지 ' + Math.round(d.span || span) + 'm 범위 · 추정)';
+        var mnR = Infinity, mxR = -Infinity;
+        for (var i = 0; i < d.hs.length; i++) { if (d.hs[i] < mnR) mnR = d.hs[i]; if (d.hs[i] > mxR) mxR = d.hs[i]; }
+        if (e2) e2.textContent = 'GL = 대지 표고 평균(해발 ' + fmt1(d.meanElev) + 'm) 기준 1F 바닥 · 최대 절토 +' + fmt1(mxR) + 'm · 최대 성토 −' + fmt1(-mnR) + 'm · 옹벽 최대 ' + fmt1(Math.max(mxR, -mnR)) + 'm(가정)';
+        var sc = (NBL_3DSPEC.slopeClass ? NBL_3DSPEC.slopeClass(d.slopePct, d.dh) : null);
+        if (e3) e3.textContent = sc ? (sc.kind === 'slope'
+          ? '자연 램프 (경사지 단차 직결 접안 · 고저차 ' + fmt1(d.dh) + 'm · 평균 경사 ' + fmt1(d.slopePct) + '% ≥ 추정 기준 5%·5m → 지형 높은 쪽 층별 직결 접안)'
+          : '인공 램프 (평지 — 고저차 ' + fmt1(d.dh) + 'm · 평균 경사 ' + fmt1(d.slopePct) + '% < 추정 기준 5%·5m → 측면 슬로프·교각 램프)') : '미확인';
+        applyTerrainBlock(d);
+      } else {
+        e1.textContent = '표고 미확인 — 평지 가정';
+        if (e2) e2.textContent = '표고 미확인 — 평지(GL=0) 가정';
+        if (e3) e3.textContent = '표고 미확인 — 평지 가정 → 인공 램프';
+      }
     });
+  }
+  /* ── DEM 지형 블록 (2027-01-01) — 단건 3D 전용
+     대지 표고 격자(n×n, 평균 기준 상대고 hs)를 셀별 fill-extrusion 으로 세웁니다.
+     바닥은 최저점(0), 꼭대기는 각 셀 표고. GL(대지 평균 표고)보다 높은 셀=절토(자연지반 높음·갈색),
+     낮은 셀=성토(채움·청회색). 대지 경계는 GL 높이까지 판(기초·성토 플랫폼)으로 세우고
+     건물 매스의 바닥(base)을 GL 에 앉힙니다. */
+  function demBlockGeo(d, lat, lng, padRings, glH) {
+    var n = d.n, hs = d.hs, span = d.span, feats = [];
+    var dLat = 1 / 110574, dLng = 1 / (111320 * Math.cos(lat * Math.PI / 180));
+    var mn = Infinity, mx = -Infinity;
+    for (var i = 0; i < hs.length; i++) { if (hs[i] < mn) mn = hs[i]; if (hs[i] > mx) mx = hs[i]; }
+    var step = span / (n - 1);
+    var padRing = (padRings && padRings.length) ? padRings[0] : null;
+    for (var r = 0; r < n - 1; r++) for (var c = 0; c < n - 1; c++) {
+      var h00 = hs[r * n + c], h10 = hs[r * n + c + 1], h11 = hs[(r + 1) * n + c + 1], h01 = hs[(r + 1) * n + c];
+      var avg = (h00 + h10 + h11 + h01) / 4;
+      var x0 = -span / 2 + c * step, x1 = x0 + step, z0 = -span / 2 + r * step, z1 = z0 + step;
+      var xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
+      var inPad = padRing ? pointInRing(lng + xm * dLng, lat - zm * dLat, padRing) : false;
+      var ring = [[lng + x0 * dLng, lat - z0 * dLat], [lng + x1 * dLng, lat - z0 * dLat], [lng + x1 * dLng, lat - z1 * dLat], [lng + x0 * dLng, lat - z1 * dLat], [lng + x0 * dLng, lat - z0 * dLat]];
+      var col, h;
+      if (inPad && glH != null) { col = '#a8b39a'; h = glH; }   /* 대지 안은 GL 로 평탄화(절토·성토한 부지 면) */
+      else { col = avg > 0.3 ? '#b07a4a' : (avg < -0.3 ? '#5f8cbb' : '#9aa87f'); h = Math.max(0, Math.round((avg - mn) * 10) / 10); }
+      feats.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { h: h, color: col } });
+    }
+    return { geo: { type: 'FeatureCollection', features: feats }, minRel: mn, maxRel: mx };
+  }
+  function applyTerrainBlock(d) {
+    var map = S.map, st = S.singleTerrain; if (!map || !st || !d || !d.ok) return;
+    var glH = Math.round(-Math.min.apply(null, d.hs) * 10) / 10;
+    var blk = demBlockGeo(d, st.lat, st.lng, st.padRings, glH);
+    try {
+      ['jk-dem-ext', 'jk-pad-ext'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
+      ['jk-dem', 'jk-pad'].forEach(function (id) { if (map.getSource(id)) map.removeSource(id); });
+      map.addSource('jk-dem', { type: 'geojson', data: blk.geo });
+      map.addLayer({ id: 'jk-dem-ext', type: 'fill-extrusion', source: 'jk-dem', paint: { 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-opacity': 0.78, 'fill-extrusion-vertical-gradient': true } });
+      if (st.padRings && st.padRings.length) {
+        var padGeo = { type: 'FeatureCollection', features: st.padRings.map(function (r) { return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [r] }, properties: { h: glH + 0.2 } }; }) };
+        map.addSource('jk-pad', { type: 'geojson', data: padGeo });
+        map.addLayer({ id: 'jk-pad-ext', type: 'fill-extrusion', source: 'jk-pad', paint: { 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-color': '#8d99a8', 'fill-extrusion-opacity': 0.95, 'fill-extrusion-vertical-gradient': true } });
+      }
+      if (st.massGeo) {
+        var mg = JSON.parse(JSON.stringify(st.massGeo));
+        mg.features.forEach(function (f) { f.properties.base = glH; f.properties.h = Math.round((glH + (+f.properties.h || 0)) * 10) / 10; });
+        if (map.getSource('jk-mass')) { map.getSource('jk-mass').setData(mg); map.setPaintProperty('jk-mass-ext', 'fill-extrusion-base', ['get', 'base']); }
+      }
+      var nt = (S.root ? S.root.querySelector('#p3note') : null);
+      if (nt) nt.textContent = '입체 = 필지 도형에 앉힌 건물 매스(허용 용적률·건폐율로 산출한 층수·높이) · 회색 판 = 기준 GL(대지 평균 표고) 대지 플랫폼 · 갈색 지형 = 절토(자연지반 높음) · 청회색 지형 = 성토(채움) · DEM 격자 ' + (d.providerLabel || d.provider) + ' · 핀·패널에서 「📐 실내외 3D 시뮬레이션」을 엽니다';
+    } catch (e) { /* noop */ }
   }
   /* ── 단건 물건 → 추정 풋프린트 정방형(fill-extrusion) — 필지 폴리곤이 없을 때만 ── */
   function massGeojson(spec, lat, lng) {
@@ -257,6 +327,15 @@
     add('상온 / 저온', spec.temp ? spec.temp : '미확인');
     add('상태', spec.status || '');
     add('규모', spec.scale || '');
+    /* 허용 건폐율·용적률과 적용 설계값 (2027-01-01) — 출처가 확인값인지 용도지역 기준 추정인지 구분해 표기 */
+    add('허용 건폐율', spec.bcr ? (fmt1(spec.bcr) + '% · ' + (spec.bcrGrade || '미확인') + ' — ' + (spec.bcrSrc || '')) : '미확인 (용도지역 없음)');
+    add('허용 용적률', spec.far ? (fmt1(spec.far) + '% · ' + (spec.farGrade || '미확인') + ' — ' + (spec.farSrc || '')) : '미확인 (용도지역 없음)');
+    if (spec.envelope && spec.envelope.footprintM2) {
+      var ev = spec.envelope;
+      add('적용 건축면적', fmtInt(ev.footprintM2) + '㎡ (' + fmtInt(ev.footprintM2 / PY) + '평) · 대지의 ' + fmt1(ev.bcrApplied) + '%' + (ev.fpMax ? ' ≤ 건폐 한도 ' + fmtInt(ev.fpMax) + '㎡' : ''));
+      add('적용 지상연면적', fmtInt(ev.gfaDesignM2) + '㎡ (' + fmtInt(ev.gfaDesignM2 / PY) + '평) · 대지의 ' + fmt1(ev.farApplied) + '%' + (ev.gfaMax ? ' ≤ 용적 한도 ' + fmtInt(ev.gfaMax) + '㎡' : '') + ' · 지상 ' + ev.floorsAbove + '층');
+      if (ev.notes && ev.notes.length) add('용적·건폐 조정', ev.notes.join(' / '));
+    }
 
     var badge = '';
     if (parcel && F > 0) badge = '<span class="p3badge mes" title="VWorld 연속지적도 필지 경계에 맞춘 스펙 기반 추정 매스(높이는 연면적·층수에서 역산)">필지 경계</span>';
@@ -282,6 +361,8 @@
     h += '<div class="p3p-rows">';
     rows.forEach(function (r) { h += '<div class="p3p-row"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>'; });
     h += '<div class="p3p-row" data-p3elev><span>대지 표고</span><b>표고 조회 중…</b></div>';
+    h += '<div class="p3p-row" data-p3gl><span>기준 GL · 절·성토</span><b>표고 조회 중…</b></div>';
+    h += '<div class="p3p-row" data-p3ramp><span>램프 유형</span><b>표고 조회 중…</b></div>';
     h += '</div>';
     h += '<div class="p3p-mass"><div class="k">🧊 3D 매스 <span class="tag">' + (F > 0 ? (parcel ? '필지' : '추정') : '불가') + '</span></div><div class="v">' + esc(massLine) + '</div>';
     if (spec.basis && spec.basis.length) h += '<div class="p3p-basis">근거: ' + esc(spec.basis.join(' · ')) + '</div>';
@@ -330,7 +411,7 @@
     document.removeEventListener('keydown', onKey);
     if (S.root && S.root.parentNode) S.root.parentNode.removeChild(S.root);
     if (S.map) { try { S.map.remove(); } catch (e) { /* noop */ } }
-    S.root = null; S.map = null; S.open = false;
+    S.root = null; S.map = null; S.open = false; S.singleTerrain = null;
     CTX.el = null; CTX.seq++; CTX.point = null;
     document.body.style.overflow = '';
   }
@@ -500,6 +581,8 @@
         if (single) {
           /* 단건 — 그 좌표로 카메라 고정: 기울기 60° · 풋프린트에 맞춘 확대 */
           try { map.jumpTo({ center: [focused.lng, focused.lat], zoom: zoom, pitch: 60, bearing: map.getBearing() || -18 }); } catch (e) { /* noop */ }
+          /* DEM 지형 블록·GL 판·매스 base 를 패널 조회 결과로 붙이기 위해 보관 */
+          S.singleTerrain = { lat: focused.lat, lng: focused.lng, massGeo: massGeo, hSingle: hSingle, padRings: (singleParcel ? singleParcel.rings : (singleMass ? singleMass.rings : null)) };
           if (focused.p.spec) showPanel(focused);
         } else if (pts.length > 1) {
           var b = new maplibregl.LngLatBounds();
