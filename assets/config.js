@@ -50,7 +50,7 @@ window.NBL_CONFIG = {
 
   /* 지형(DEM) — 2027-01-01
      provider: 'auto' → vworld(키 있을 때) → terrarium(AWS Open Data 30m급) → open-meteo(Copernicus GLO-90) 순서로 시도.
-     추후 rnjswnsdh-lab.github.io 용 브이월드 키가 발급되면 vworldKey·vworldDomain 만 채우면 됩니다.
+     rnjswnsdh-lab.github.io 용 브이월드 개발키(서비스명 'NBL 3D 물류 지도') 2027-01-01 발급 → 만료 2027-07-01.
      ※ 다른 도메인용 키는 넣지 않으며, 키가 없으면 공개 DEM을 자동으로 씁니다. */
-  terrain: { provider: 'auto', vworldKey: '', vworldDomain: '' }
+  terrain: { provider: 'auto', vworldKey: 'CDA3A4CC-8023-44A1-9D92-5B8C3AB0770C', vworldDomain: 'https://rnjswnsdh-lab.github.io' }
 };
