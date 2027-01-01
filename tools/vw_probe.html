@@ -3,11 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex">
-<title>VWorld 3D 지형 조회 시험 v3</title>
+<title>VWorld 3D 지형 조회 시험 v4</title>
 <style>
   body { margin: 0; font: 12px/1.5 -apple-system, 'Malgun Gothic', sans-serif; }
   #out { white-space: pre-wrap; padding: 6px 10px; }
-  #stage { display: flex; flex-wrap: wrap; gap: 6px; }
   #stage iframe { width: 420px; height: 260px; border: 1px solid #ccc; }
 </style>
 </head>
@@ -23,87 +22,66 @@
   var K = T.vworldKey || '', DOMAIN = T.vworldDomain || '';
   var LAT = 37.47420278, LNG = 127.1236212, SPAN = 240, N = 7;
   log('keyLen', K.length); log('domain', DOMAIN); log('시작', new Date().toISOString());
-
   function enc(s) { return encodeURIComponent(s); }
-  var BASE = 'https://map.vworld.kr/js/webglMapInit.js.do';
-  var attempts = [
-    ['A apiKey만', BASE + '?version=3.0&apiKey=' + enc(K)],
-    ['B apiKey+domain(전체 URL)', BASE + '?version=3.0&apiKey=' + enc(K) + '&domain=' + enc(DOMAIN)],
-    ['C apiKey+domain(호스트만)', BASE + '?version=3.0&apiKey=' + enc(K) + '&domain=' + enc('rnjswnsdh-lab.github.io')]
-  ];
+  var URL3D = 'https://map.vworld.kr/js/webglMapInit.js.do?version=3.0&apiKey=' + enc(K) + '&domain=' + enc(DOMAIN);
 
-  function innerDoc(url) {
-    var S = '<' + 'script>';
-    var E = '<' + '/script>';
-    return '<!doctype html><html><head><meta charset="utf-8">' + S + '\n' +
-      'window.__errs=[];window.__probe={stage:"boot"};' +
-      'addEventListener("error",function(e){__errs.push(String(e.message||"")+" @"+String(e.filename||"").split("/").pop()+":"+e.lineno)});' + E +
-      '<script src="' + url + '">' + E + '</head><body><div id="vmap" style="width:420px;height:260px"></div>' +
-      S + '\n' +
-      '(function(){var P=window.__probe;var LAT=' + LAT + ',LNG=' + LNG + ',SPAN=' + SPAN + ',N=' + N + ';' +
-      'P.afterLoad={valid:window.vworldIsValid,errMsg:window.vworldErrMsg,vw:typeof window.vw,Cesium:typeof window.Cesium,ws3d:typeof window.ws3d};' +
-      'P.globals=Object.keys(window).filter(function(k){return /vworld|^vw$|ws3d|Cesium|W3D/i.test(k)});' +
-      'P.stage="loaded";' +
-      'if(typeof window.vw==="undefined"){P.stage="no-vw";return;}' +
-      'P.t0=Date.now();' +
-      'try{window.vw.ws3dInitCallBack=function(){P.initCbMs=Date.now()-P.t0;};' +
-      'var opts={mapId:"vmap",initPosition:new vw.CameraPosition(new vw.CoordZ(LNG,LAT,1200),new vw.Direction(0,-90,0)),logo:false,navigation:false};' +
-      'P.map=new vw.Map();P.map.setOption(opts);P.map.start();P.stage="map-start";}catch(e){P.stage="map-throw "+e.message;return;}' +
-      'var tries=0;var iv=setInterval(function(){tries++;' +
-      'if(window.ws3d&&ws3d.viewer){clearInterval(iv);P.stage="viewer";P.viewerMs=Date.now()-P.t0;sample();}' +
-      'else if(tries>90){clearInterval(iv);P.stage="viewer-timeout";}},500);' +
-      'function grid(){var dLat=1/110574,dLng=1/(111320*Math.cos(LAT*Math.PI/180));var a=[];for(var r=0;r<N;r++)for(var c=0;c<N;c++){var zs=-SPAN/2+SPAN*r/(N-1),xs=-SPAN/2+SPAN*c/(N-1);a.push(Cesium.Cartographic.fromDegrees(LNG+xs*dLng,LAT-zs*dLat));}return a;}' +
-      'function sample(){try{var g=ws3d.viewer.scene.globe,tp=g.terrainProvider;P.tp=tp?tp.constructor.name:null;P.tpReady=tp?tp.ready:null;P.tpAvail=!!(tp&&tp.availability);' +
-      'P.api={globeGetHeight:typeof g.getHeight,most:!!(window.Cesium&&Cesium.sampleTerrainMostDetailed),st:!!(window.Cesium&&Cesium.sampleTerrain)};' +
-      'P.mapTerrain=(ws3d.viewer.map&&ws3d.viewer.map.terrain)?Object.keys(ws3d.viewer.map.terrain):null;' +
-      'var carto=Cesium.Cartographic.fromDegrees(LNG,LAT),ht=0,seq=[];' +
-      'var iv2=setInterval(function(){var h=g.getHeight(carto);seq.push(h);ht++;' +
-      'if((h!==undefined&&h!==null&&isFinite(h)&&Math.abs(h)>0.01)||ht>40){clearInterval(iv2);P.getHeight={tries:ht,val:h,seq:seq.slice(-5)};runMost();}},500);' +
-      '}catch(e){P.stage="sample-throw "+e.message;}}' +
-      'function runMost(){try{var g=ws3d.viewer.scene.globe,tp=g.terrainProvider,pts=grid();var t=Date.now();' +
-      'Promise.resolve(Cesium.sampleTerrainMostDetailed(tp,pts)).then(function(arr){P.most={ms:Date.now()-t,hs:arr.map(function(p){return p.height})};runByPoint();}).catch(function(e){P.most={err:String(e&&e.message)};runByPoint();});' +
-      '}catch(e){P.most={throw:e.message};runByPoint();}}' +
-      'function runByPoint(){try{var t=ws3d.viewer.map&&ws3d.viewer.map.terrain;' +
-      'if(!t||typeof t.sampleTerrainByPointArray!=="function"){P.byPoint={none:true};P.stage="done";return;}' +
-      'var dLat=1/110574,dLng=1/(111320*Math.cos(LAT*Math.PI/180));var arr=[];for(var r=0;r<N;r+=3)for(var c=0;c<N;c+=3){var zs=-SPAN/2+SPAN*r/(N-1),xs=-SPAN/2+SPAN*c/(N-1);arr.push(new ws3d.common.OgcPoint(LNG+xs*dLng,LAT-zs*dLat,10));}' +
-      'var t0=Date.now();Promise.resolve(t.sampleTerrainByPointArray(arr)).then(function(v){var a=Array.prototype.slice.call(v||[]);P.byPoint={ms:Date.now()-t0,len:a.length,sample:a.slice(0,5).map(function(x){return (x&&typeof x==="object")?JSON.stringify(x).slice(0,100):x})};P.stage="done";}).catch(function(e){P.byPoint={rej:String(e&&e.message)};P.stage="done";});' +
-      '}catch(e){P.byPoint={throw:e.message};P.stage="done";}}' +
-      '})();' + E + '</body></html>';
-  }
+  var S = '<' + 'script>', E = '<' + '/script>';
+  var doc = '<!doctype html><html><head><meta charset="utf-8">' + S + '\n' +
+    'window.__errs=[];window.__probe={stage:"boot"};' +
+    'addEventListener("error",function(e){__errs.push(String(e.message||"")+" @"+String(e.filename||"").split("/").pop()+":"+e.lineno)});' +
+    'window.__t0=Date.now();' + E +
+    '<script src="' + URL3D + '">' + E +
+    '</head><body><div id="vmap" style="width:420px;height:260px"></div>' +
+    S +
+    '(function(){var P=window.__probe;var LAT=' + LAT + ',LNG=' + LNG + ',SPAN=' + SPAN + ',N=' + N + ';' +
+    'P.loadMs=Date.now()-window.__t0;P.valid=window.vworldIsValid;P.vw=typeof window.vw;' +
+    'if(typeof window.vw==="undefined"){P.stage="no-vw";return;}' +
+    'P.t0=Date.now();' +
+    'try{window.vw.ws3dInitCallBack=function(){P.initCbMs=Date.now()-P.t0;};' +
+    'var opts={mapId:"vmap",initPosition:new vw.CameraPosition(new vw.CoordZ(LNG,LAT,1200),new vw.Direction(0,-90,0)),logo:false,navigation:false};' +
+    'P.map=new vw.Map();P.map.setOption(opts);P.map.start();P.stage="map-start";}catch(e){P.stage="map-throw "+e.message;return;}' +
+    'var tries=0;var iv=setInterval(function(){tries++;' +
+    'if(window.ws3d&&ws3d.viewer){clearInterval(iv);P.viewerMs=Date.now()-P.t0;start();}' +
+    'else if(tries>90){clearInterval(iv);P.stage="viewer-timeout";}},200);' +
+    'function grid(){var dLat=1/110574,dLng=1/(111320*Math.cos(LAT*Math.PI/180));var a=[];for(var r=0;r<N;r++)for(var c=0;c<N;c++){var zs=-SPAN/2+SPAN*r/(N-1),xs=-SPAN/2+SPAN*c/(N-1);a.push({x:LNG+xs*dLng,y:LAT-zs*dLat});}return a;}' +
+    'function start(){P.stage="viewer";' +
+    'try{var t=ws3d.viewer.map.terrain;P.terrainProto=t?Object.getOwnPropertyNames(Object.getPrototypeOf(t)):null;' +
+    'var tp=ws3d.viewer.scene.globe.terrainProvider;P.tpProto=tp?Object.getOwnPropertyNames(Object.getPrototypeOf(tp)).slice(0,40):null;P.tpCtor=tp?tp.constructor.name:null;' +
+    '}catch(e){P.protoErr=e.message;}' +
+    'var g=ws3d.viewer.scene.globe,carto=Cesium.Cartographic.fromDegrees(LNG,LAT),ht=0,seq=[];' +
+    'var iv2=setInterval(function(){var h=g.getHeight(carto);seq.push(h);ht++;' +
+    'if(ht>=24){clearInterval(iv2);P.getHeight={n:ht,seq:seq};runByPoint();}},500);' +
+    '}' +
+    'function runByPoint(){P.stage="byPoint";try{var t=ws3d.viewer.map.terrain;var pts=grid();var arr=pts.map(function(p){return new ws3d.common.OgcPoint(p.x,p.y,10);});var t0=Date.now();' +
+    'Promise.resolve(t.sampleTerrainByPointArray(arr)).then(function(v){var a=Array.prototype.slice.call(v||[]);P.byPoint={ms:Date.now()-t0,len:a.length,hs:a};runSampleTerrain();}).catch(function(e){P.byPoint={rej:String(e&&e.message)};runSampleTerrain();});' +
+    '}catch(e){P.byPoint={throw:e.message};runSampleTerrain();}}' +
+    'function runSampleTerrain(){P.stage="sampleTerrain";try{var tp=ws3d.viewer.scene.globe.terrainProvider;var pts=grid().map(function(p){return Cesium.Cartographic.fromDegrees(p.x,p.y);});var t0=Date.now();' +
+    'Promise.resolve(Cesium.sampleTerrain(tp,13,pts)).then(function(a){P.sampleTerrain={ms:Date.now()-t0,hs:a.map(function(p){return p.height})};fin();}).catch(function(e){P.sampleTerrain={rej:String(e&&e.message)};fin();});' +
+    '}catch(e){P.sampleTerrain={throw:e.message};fin();}}' +
+    'function fin(){P.stage="done";P.doneMs=Date.now()-P.t0;var es=performance.getEntriesByType("resource");P.res={n:es.length,vw:es.filter(function(e){return /vworld/.test(e.name)}).length};}' +
+    '})();' + E + '</body></html>';
 
-  function runAttempt(label, url) {
-    return new Promise(function (resolve) {
-      var f = document.createElement('iframe');
-      document.getElementById('stage').appendChild(f);
-      var w = null, t0 = Date.now();
-      f.onload = function () {
-        w = f.contentWindow;
-        var last = '', iv = setInterval(function () {
-          var P = w && w.__probe;
-          if (!P) { if (Date.now() - t0 > 20000) { clearInterval(iv); resolve({ stage: 'no-probe-obj', ms: Date.now() - t0 }); } return; }
-          var sig = P.stage + '|' + (P.most ? 1 : 0) + '|' + (P.byPoint ? 1 : 0);
-          if (sig !== last) { last = sig; log('  ' + label + ' · ' + sig); }
-          if (P.stage === 'done' || P.stage === 'no-vw' || /throw|timeout/.test(P.stage) || (P.stage === 'loaded' && P.afterLoad && P.afterLoad.vw === 'undefined' && Date.now() - t0 > 9000)) {
-            clearInterval(iv);
-            var o = { stage: P.stage, afterLoad: P.afterLoad, globals: P.globals, errs: P.errs };
-            if (P.globals && P.globals.indexOf('__probe') >= 0) { }
-            o.errs = (w.__errs || []).slice(0, 5);
-            if (P.stage === 'no-vw' || P.stage === 'loaded') { o.ms = Date.now() - t0; }
-            ['initCbMs', 'viewerMs', 'tp', 'tpReady', 'tpAvail', 'api', 'mapTerrain', 'getHeight', 'most', 'byPoint'].forEach(function (k) { if (P[k] !== undefined) o[k] = P[k]; });
-            resolve(o);
-          }
-        }, 500);
-      };
-      f.srcdoc = innerDoc(url);
-      setTimeout(function () { if (Date.now() - t0 > 120000) resolve({ stage: 'hard-timeout' }); }, 120000);
-    });
-  }
-
-  (function next(i) {
-    if (i >= attempts.length) { log('END', new Date().toISOString()); return; }
-    log('▶ ' + attempts[i][0]);
-    runAttempt(attempts[i][0], attempts[i][1]).then(function (r) { log('◀ ' + attempts[i][0], r); next(i + 1); });
-  })(0);
+  var f = document.createElement('iframe');
+  document.getElementById('stage').appendChild(f);
+  var t0 = Date.now(), last = '';
+  f.onload = function () {
+    var w = f.contentWindow;
+    var iv = setInterval(function () {
+      var P = w && w.__probe; if (!P) return;
+      var sig = P.stage + '|' + (P.byPoint ? 1 : 0) + '|' + (P.sampleTerrain ? 1 : 0);
+      if (sig !== last) { last = sig; log('  · ' + sig); }
+      if (P.stage === 'done' || P.stage === 'no-vw' || /throw|timeout/.test(P.stage)) {
+        clearInterval(iv);
+        var o = {};
+        for (var k in P) { if (k !== 'map' && k !== 'getHeight' && k !== 'byPoint' || true) o[k] = P[k]; }
+        o.errs = (w.__errs || []).slice(0, 5);
+        o.totalMs = Date.now() - t0;
+        log('결과', o);
+        log('END', new Date().toISOString());
+      }
+    }, 300);
+  };
+  f.srcdoc = doc;
 })();
 </script>
 </body>
