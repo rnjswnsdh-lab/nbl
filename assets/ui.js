@@ -3274,7 +3274,7 @@
       '상온': { v: 525, src: '물류센터 상온 450~600만원/평 중앙값 — Newmark 1H26(valuation.js 단가 주석)', grade: '추정(근거)' },
       '저온': { v: 850, src: '물류센터 저온 700~1,000만원/평 중앙값 — Newmark 1H26(valuation.js 단가 주석)', grade: '추정(근거)' }
     },
-    profiles: [{ k: '코어 앤 코어플러스', irr: 7.0 }, { k: '밸류애드', irr: 12.0 }, { k: '오퍼튜닉', irr: 18.0 }],
+    profiles: [{ k: '코어 앤 코어플러스', irr: 10.0 }, { k: '밸류애드', irr: 12.0 }, { k: '오퍼튜닉', irr: 18.0 }],
     acqPct: 4.6, designPct: 6, reservePct: 5, opexPct: 8, effPct: 92,
     devYears: 2, holdYears: 5, growthPct: 2, stabMonths: 12,
     ltv: 60, finRate: 5.2, exitCostPct: 0.5, basement: 0, fh: 10
@@ -3800,7 +3800,7 @@
     as.push(['운영비율', cD1(inp.opexPct) + '%', '출처 없음 — 사내 물류 사업수지 기본값', '', '미확인']);
     as.push(['보유·개발기간 / NOI 상승 / 안정화', m.H + '년 / ' + m.Td + '년 / ' + cD1(inp.growthPct) + '% / ' + inp.stabMonths + '개월', '출처 없음 — 사내 사업수지 기본값', '', '미확인']);
     as.push(['조달 (LTV / 금리 / 개발기)', cN(inp.ltv) + '% / ' + cD1(inp.finRate) + '% / ' + m.Td + '년', '출처 없음 — 조달 조건 입력 필요(레버리지 IRR·CoC·DSCR에만 반영)', '', '미확인']);
-    as.push(['목표 수익률', cD1(target) + '%', '사내 기준 VA_PROFILE(코어 앤 코어플러스 7.0 · 밸류애드 12.0 · 오퍼튜닉 18.0)', '2026-12', '확정(사내 기준)']);
+    as.push(['목표 수익률', cD1(target) + '%', '사내 기준 VA_PROFILE(코어 앤 코어플러스 10.0 · 밸류애드 12.0 · 오퍼튜닉 18.0)', '2026-12-28', '확정(사내 기준)']);
     h += '<div class="case-sub">⑤ 가정치 · 출처 · 등급</div><div class="case-scroll"><table class="case-tbl"><thead><tr><th>항목</th><th>값</th><th>출처</th><th>기준시점</th><th>등급</th></tr></thead><tbody>';
     as.forEach(function (r) {
       if (/미확인/.test(String(r[4]))) unk++;
@@ -5376,7 +5376,7 @@
      (M.isAdmin() 은 일반 모드 미리보기에서도 false — 미리보기에서도 보이지 않습니다.)
        · 용적률 4행 카드 — window.NBL_FAR (토지이음 전수 확인 2026-12-13 19건 + CM 이천 단천리 2026-12-23)
        · 매스·사업수지 — 이 화면의 개략 설계(rvMass·caseInp·caseModel·caseSolve) 엔진을 그대로 씀
-       · 밸류에이션 — 요구수익률 코어 앤 코어플러스 7 · 밸류애드 12 · 오퍼튜닉 18% 3프로필,
+       · 밸류에이션 — 요구수익률 코어 앤 코어플러스 10 · 밸류애드 12 · 오퍼튜닉 18% 3프로필,
          entry cap · 레버리지 IRR · 역산 매수가
        · 값이 없으면 추정하지 않고 사유(미조회·표본 부족 등)를 그대로 보입니다.
      ═════════════════════════════════════════════════════════════════════ */
@@ -5456,27 +5456,27 @@
     var inp = caseInp(c);
     var pr = candPrice(c);
     var landInfo = (pr && pr.v > 0) ? pr : { v: 0, label: '매입가 미확인 — DB 가격 표기 없음', grade: '미확인' };
-    var h2 = '<div class="va-sub">📊 밸류에이션 — 요구수익률 7 / 12 / 18% <span class="mini">수익환원·레버리지 IRR·역산 매수가</span></div>';
+    var h2 = '<div class="va-sub">📊 밸류에이션 — 요구수익률 10 / 12 / 18% <span class="mini">수익환원·레버리지 IRR·역산 매수가</span></div>';
     if (inp.gates && inp.gates.length) {
       h2 += '<p class="mini va-na">산출 불가 — ' + esc(inp.gates.join(' · ')) + '</p>';
       return h + h2;
     }
     var land = landInfo.v;
     var mod = isFinite(land) && land > 0 ? caseModel(inp, land) : null;
-    var svs = [7, 12, 18].map(function (t) { return { t: t, s: caseSolve(inp, t) }; });
+    var svs = [10, 12, 18].map(function (t) { return { t: t, s: caseSolve(inp, t) }; });
     h2 += '<div class="va-kv">' +
       '<div><span>기준가</span><b>' + (land > 0 ? cN(land) + '억' : '미확인') + '</b><i>' + esc(landInfo.label || '') + '</i></div>' +
       '<div><span>Entry Cap</span><b>' + (mod ? cD2(mod.goiCap) + '%' : '—') + '</b><i>Y1 NOI ÷ 취득원가</i></div>' +
       '<div><span>사업 IRR</span><b>' + (mod && isFinite(mod.irr) ? cD1(mod.irr) + '%' : '—') + '</b><i>무차입</i></div>' +
-      '<div><span>레버리지 IRR</span><b class="' + (mod && mod.eqIrr >= 12 ? 'good' : (mod && mod.eqIrr >= 7 ? 'ok' : 'bad')) + '">' + (mod && isFinite(mod.eqIrr) ? cD1(mod.eqIrr) + '%' : '—') + '</b><i>LTV ' + cN(inp.ltv) + '% · 금리 ' + cD1(inp.finRate) + '%</i></div>' +
-      '<div><span>요구수익률 판정</span><b>' + (mod ? (mod.eqIrr >= 18 ? '오퍼튜닉 충족' : (mod.eqIrr >= 12 ? '밸류애드 충족' : (mod.eqIrr >= 7 ? '코어 앤 코어플러스 충족' : '코어 미달'))) : '—') + '</b><i>7 / 12 / 18% (사내 기준)</i></div>' +
+      '<div><span>레버리지 IRR</span><b class="' + (mod && mod.eqIrr >= 12 ? 'good' : (mod && mod.eqIrr >= 10 ? 'ok' : 'bad')) + '">' + (mod && isFinite(mod.eqIrr) ? cD1(mod.eqIrr) + '%' : '—') + '</b><i>LTV ' + cN(inp.ltv) + '% · 금리 ' + cD1(inp.finRate) + '%</i></div>' +
+      '<div><span>요구수익률 판정</span><b>' + (mod ? (mod.eqIrr >= 18 ? '오퍼튜닉 충족' : (mod.eqIrr >= 12 ? '밸류애드 충족' : (mod.eqIrr >= 10 ? '코어 앤 코어플러스 충족' : '코어 미달'))) : '—') + '</b><i>10 / 12 / 18% (사내 기준)</i></div>' +
       '<div><span>Y1 NOI</span><b>' + (mod ? cD1(mod.noi) + '억' : '—') + '</b><i>임대수입 ' + (mod ? cD1(mod.gross) + '억' : '—') + ' · 공실 ' + cD1(inp.vacPct) + '% · 운영비 ' + cD1(inp.opexPct) + '%</i></div>' +
       '</div>';
     h2 += '<div class="va-scroll"><table class="va-tbl"><thead><tr><th>요구수익률 프로필</th><th class="num">목표 IRR</th><th class="num">역산 매수가</th><th>성립 여부</th></tr></thead><tbody>';
     svs.forEach(function (x) {
       var ok = x.s && isFinite(x.s.v);
       var hit = ok && land > 0 && x.s.v >= land;
-      h2 += '<tr><th>' + (x.t === 7 ? '코어 앤 코어플러스' : (x.t === 12 ? '밸류애드' : '오퍼튜닉')) + '</th><td class="num">' + x.t + '%</td>' +
+      h2 += '<tr><th>' + (x.t === 10 ? '코어 앤 코어플러스' : (x.t === 12 ? '밸류애드' : '오퍼튜닉')) + '</th><td class="num">' + x.t + '%</td>' +
         '<td class="num"><b>' + (ok ? cN(x.s.v) + '억' : '없음') + '</b></td>' +
         '<td>' + (ok ? (hit ? '<span class="gr ok">기준가 이하 — 성립</span>' : '기준가 상회 — 미달') : esc((x.s && x.s.why) || '계산 불가')) + '</td></tr>';
     });
