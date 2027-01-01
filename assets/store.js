@@ -250,6 +250,17 @@
      관리자 모드(isAdmin() === true이고 미리보기 OFF)에서만 그대로 보입니다.
      목록·검색·건수·지도·CSV·상세가 모두 all('props') 를 거치므로 여기 한 곳에서 빼면 누락이 없습니다. */
   function kbAllowed() { return isAdmin(); }
+  /* 2027-01-01 지시 — NBL은 물류만. 주용도가 데이터센터(방송통신·데이터센터·엣지 DC·AIDC)인 건은
+     순수 데이터센터(비물류)라서 목록·집계·지도·개략 설계에서 뺍니다. 원본 데이터(nbl_data.js)는
+     지우지 않고 화면에서만 제외합니다(각 행 excl = '비물류(데이터센터)').
+     물류센터가 데이터센터로의 전환을 검토·추진 중인 건은 주용도가 물류센터이므로 그대로 둡니다.
+     주용도(use) 문구로도 걸러지므로 데이터가 다시 들어와도 자동으로 빠집니다(재유입 방지). */
+  var NONLOGI_DC = /방송통신|데이터\s*센터|데이터\s*센타|AIDC|\bIDC\b|하이퍼\s*스케일/;
+  function isNonLogiDC(x) {
+    if (!x) return false;
+    if (x.excl && /데이터\s*센터|방송통신|AIDC/.test(String(x.excl))) return true;
+    return NONLOGI_DC.test(String(x.use || ''));
+  }
   function all(type) {
     if (type === 'kb') return all('props').filter(kbOwnerOf);
     var base = [], imp = [];
@@ -273,6 +284,7 @@
     if (type === 'tr' || type === 'buys' || type === 'props' || type === 'mpl') imp = imported(type);
     var mine = (S.records[type] || []).map(function (x) { var y = {}; for (var k in x) y[k] = x[k]; y._type = type; y._local = true; return y; });
     var out = mine.concat(imp, base);
+    out = out.filter(function (x) { return !isNonLogiDC(x); });
     if (type === 'props' && !kbAllowed()) out = out.filter(function (x) { return !kbOwnerOf(x); });
     return out;
   }
@@ -934,7 +946,7 @@
     load: load, save: save, me: me, realMe: realMe, isAdmin: isAdmin, members: members, addMember: addMember,
     isPreview: isPreview, setPreview: setPreview, previewMember: previewMember,
     login: login, logout: logout, inviteLink: inviteLink,
-    all: all, kbOwnerOf: kbOwnerOf, requests: requests, inbound: inbound, repliesOf: repliesOf,
+    all: all, kbOwnerOf: kbOwnerOf, isNonLogiDC: isNonLogiDC, requests: requests, inbound: inbound, repliesOf: repliesOf,
     imported: imported,
     meetings: function () { return (IMP.meetings || []).slice(); },
     importPending: function () { return (IMP.pending || []).slice(); },

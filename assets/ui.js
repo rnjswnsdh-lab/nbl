@@ -724,7 +724,11 @@
         '<td class="mini">' + esc(x.permit || '—') + '</td><td class="num">' + esc(x.gfa || x.scale || '') + '</td><td>' + ageCell(x) + '</td></tr>';
     });
     html += '</tbody></table></div></div>';
-    html += '<div class="panel"><div class="body mini">주용도가 창고·물류로 명시된 건은 ' + n(D.meta.counts.dev_wh) + '건이고, 나머지는 물건명에 물류가 들어가지만 주용도가 업무·데이터센터·숙박 등으로 적힌 건입니다(DB 원문 그대로 표시 · 확인 필요).</div></div>';
+    /* 2027-01-01 — 주용도가 데이터센터인 건은 화면에서 제외했으므로(store.js isNonLogiDC) 안내문도 실제 건수로 다시 셉니다. */
+    var nRawDev = ((D && D.dev) || []).length, nDc = Math.max(0, nRawDev - all.length);
+    var nWhDev = all.filter(function (x) { return /창고|물류/.test(String(x.use || '')); }).length;
+    html += '<div class="panel"><div class="body mini">주용도가 창고·물류로 명시된 건은 ' + n(nWhDev) + '건이고, 나머지 ' + n(all.length - nWhDev) + '건은 물건명에 물류가 들어가지만 주용도가 업무·숙박·판매 등으로 적힌 건입니다(DB 원문 그대로 표시 · 확인 필요).' +
+      (nDc ? ' 주용도가 데이터센터(방송통신·데이터센터)인 ' + n(nDc) + '건은 NBL은 물류만 보여 준다는 원칙에 따라 목록·집계·지도에서 제외했습니다.' : '') + '</div></div>';
     return html;
   }
 
@@ -6702,7 +6706,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20270101g';
+    var VER = '20270101i';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {
