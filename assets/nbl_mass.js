@@ -365,6 +365,258 @@
   }
 
   /* ── 6. 매스 스터디 계산 (캐마 mass_study.calc 이식 · 물류센터) ─────── */
+  /* ── 차량 램프 자동 설계 (2027-01-01, 지형 표고 반영) ─────────────────
+     스펙(신축) 매스의 차량 램프를 경사·폭·접합·지형 표고 기준으로 배치한다.
+     · 경사: 스펙 rampSlope 또는 10%(1:10). 길이를 줄여 경사를 키우지 않는다.
+     · 폭: 스펙 rampWidth 우선, 없으면 9.0m(편도 7.5m+여유 1.5m), 2단 지그재그는 2차선 19.0m.
+     · 상단은 착지대(12m)로 각 층 바닥에 접합, 램프는 접안장·도크 남측 경계(bz1) 이북에만 둔다.
+     · 지형 표고(DEM): 외부 램프는 진입부(남측) 실제 지면 표고(entryWest/entryEast, 1F 바닥 0m 기준)에서
+       2F 바닥까지의 실제 높이차로 상승고·수평거리를 계산한다. 미확인(groundKnown=false)이면 0m 평지 가정 + 표기.
+     · 지하: 지하층 전체 심도(층당 3.6m)를 외부 트렌치 직선으로 내려가며 같은 경사 기준. 진입부 표고 반영.
+     · 순서: 외부 직선 → 외부 지그재그(2단) → 내부 직선 → 내부 지그재그(램프코어) → 배치 불가 표시.
+     좌표계는 buildSpecModel·nbl_mass 도식과 동일(정방형 대지 S · 정방형 건물 B · z+ 남쪽 · 북측 여유 0.28·남측 0.72).
+     ※ nbl_mass.js 에 같은 함수본이 복사되어 있습니다(두 파일 모두 독립 IIFE). 수정 시 함께 고칠 것. */
+  function planRampLayout(g) {
+    g = g || {};
+    function n1(v) { return isFinite(v) ? String(Math.round(v * 10) / 10) : '-'; }
+    function sgn1(v) { return (v > 0 ? '+' : '') + n1(v); }
+    var S = +g.S || 0, B = +g.B || 0, fh = +g.fh || 10;
+    var floorsAbove = Math.max(1, Math.round(+g.floorsAbove || 1));
+    var floorsBelow = Math.max(0, Math.round(+g.floorsBelow || 0));
+    var slopePct = (+g.slopePct > 0) ? Math.max(5, Math.min(20, +g.slopePct)) : 10;
+    var apronD = (g.apronD == null || !isFinite(+g.apronD)) ? 32 : Math.max(0, +g.apronD);
+    var margin = Math.max(2, S * 0.03);
+    var free = Math.max(0, S - 2 * margin - B);
+    var im0 = -S / 2 + margin, im1 = S / 2 - margin;
+    var bx0 = -B / 2, bx1 = B / 2;
+    var bz0 = im0 + free * 0.28, bz1 = bz0 + B;
+    var gw = bx0 - im0, ge = im1 - bx1, gn = bz0 - im0;
+    var yardD = im1 - bz1;
+    var roadDepth = Math.min(8, Math.max(0, yardD * 0.28));
+    var yardAvail = Math.max(0, yardD - (roadDepth >= 4 ? roadDepth + 1 : 1));
+    var apDUse = Math.max(0, Math.min(apronD, yardAvail));
+    var widthWarnings = [];
+
+    /* 지형 표고 (1F 바닥 = 0m 기준, m) */
+    var gKnown = !!g.groundKnown;
+    var eWraw = (gKnown && isFinite(+g.entryWest)) ? +g.entryWest : 0;
+    var eEraw = (gKnown && isFinite(+g.entryEast)) ? +g.entryEast : 0;
+    var gMin = (gKnown && isFinite(+g.groundMin)) ? +g.groundMin : 0;
+    function entryOf(side) {
+      var v = (side === 'west') ? eWraw : eEraw;
+      return Math.max(-15, Math.min(v, fh - 2));
+    }
+    function groundNote(ent) {
+      if (!gKnown) return '표고 미확인·평지 가정';
+      return '지형 표고 반영(진입부 ' + sgn1(ent) + 'm)';
+    }
+
+    var specW = (+g.specWidth > 0) ? +g.specWidth : 0;
+    var width = specW > 0 ? specW : 9.0;
+    if (specW > 0 && specW < 8.95) widthWarnings.push('스펙 램프 폭 ' + n1(specW) + 'm — 기준 9.0m(편도 7.5m+여유 1.5m) 미달');
+    var levels = Math.max(0, floorsAbove - 1);
+    var neededAbove = levels > 0;
+    var specLen = (+g.specLen > 0) ? Math.round(+g.specLen) : 0;
+
+    /* 상승고 riseAmt(m) → 기준 경사 유지 수평거리·스펙 길이 검증 */
+    function calcMeter(riseAmt) {
+      var r = Math.max(1, riseAmt);
+      var lreq = Math.ceil(r * 100 / slopePct - 1e-6);
+      var rl = lreq, used = false, rej = 0;
+      if (specLen > 0) {
+        var ss = r / specLen * 100;
+        if (ss > slopePct + 0.2) rej = ss; else { rl = specLen; used = true; }
+      }
+      var sl = r / rl * 100;
+      var warn = [];
+      if (rej > 0) warn.push('스펙 램프 길이 ' + specLen + 'm → 경사 ' + n1(rej) + '%(기준 ' + n1(slopePct) + '% 초과) — 기준 길이 ' + lreq + 'm로 재산정');
+      return { rise: r, Lreq: lreq, runLen: rl, halfRun: rl / 2, specUsed: used, specRejected: rej, slopeActual: Math.round(sl * 100) / 100, ratio: Math.round(100 / sl), warn: warn };
+    }
+    var defMeter = calcMeter(fh);
+
+    var landL = Math.max(12, Math.round(width));
+    var divider = 1.0;
+    var swW = 2 * width + divider;
+    var entryD = Math.min(10, Math.max(4, Math.round(B * 0.12)));
+    var zS = bz1 - 0.5;                     /* 남측 경계 — 접안장·도크와 0.5m 이격 */
+    function sideFree(side) { return side === 'west' ? gw : ge; }
+    function sideName(side) { return side === 'west' ? '서측' : '동측'; }
+
+    function basePlan(type, typeLabel, meter, ent) {
+      return {
+        neededAbove: true, feasible: true, type: type, typeLabel: typeLabel, side: null,
+        slopePct: slopePct, slopeActual: meter.slopeActual, ratio: meter.ratio,
+        rise: meter.rise, runLen: meter.runLen, halfRun: meter.halfRun, Lreq: meter.Lreq,
+        width: width, swW: swW, landing: landL, levels: levels,
+        entryElev: gKnown ? ent : 0, groundKnown: gKnown,
+        flights: [], landings: [], entries: [], labels: [], rects: [], internalStrip: null,
+        warnings: widthWarnings.concat(meter.warn), specLenUsed: meter.specUsed, summary: '', reason: ''
+      };
+    }
+
+    /* 1) 외부 직선 — 2F까지만. 건물 측면을 따라 남(진입부 지면)→북(상단) 직선, 상단 착지대가 건물 길이 안에서 2F 바닥 진입 */
+    function tryExtStraight(side) {
+      if (levels !== 1) return null;
+      if (sideFree(side) < width - 0.001) return null;
+      var ent = entryOf(side), mtr = calcMeter(fh - ent);
+      var zHi = zS - mtr.runLen, zLandN = zHi - landL;
+      if (zLandN < bz0 + 0.7 - 0.01) return null;
+      var x0 = side === 'west' ? bx0 - width : bx1, x1 = x0 + width;
+      var p = basePlan('ext-straight', '외부 직선 램프', mtr, ent);
+      p.side = side;
+      p.flights.push({ x0: x0, x1: x1, z0: zHi, z1: zS, ya: fh, yb: ent, kind: 'ground', baseY: Math.min(ent, gMin) });
+      p.landings.push({ x0: x0, x1: x1, z0: zLandN, z1: zHi, y: fh, kind: 'floor' });
+      var ex0 = side === 'west' ? bx0 : bx1 - entryD, ex1 = ex0 + entryD;
+      p.entries.push({ x0: ex0, x1: ex1, z0: zLandN, z1: zHi, y: fh });
+      p.rects.push({ x0: x0, x1: x1, z0: zLandN, z1: zS, kind: 'above', part: 'straight' });
+      p.labels.push({ x: (x0 + x1) / 2, z: (zHi + zS) / 2, y: fh / 2 + 2.4, text: '차량 램프 ' + mtr.runLen + 'm · 1:' + mtr.ratio + ' · 폭 ' + n1(width) + 'm' });
+      p.summary = '외부 직선 램프(' + sideName(side) + ') · 폭 ' + n1(width) + 'm · 경사 ' + n1(mtr.slopeActual) + '%(1:' + mtr.ratio + ') · 수평 ' + mtr.runLen + 'm(상승 ' + n1(fh - ent) + 'm) · 착지대 ' + landL + 'm → 2F 바닥 연결 · ' + groundNote(ent);
+      return p;
+    }
+    /* 2) 외부 지그재그(2단) — 측면 2차선(2×W+중앙 1m). 한 층 = flight 2개 + 북측 180° 착지대, 남측 층 착지대에서 각 층 진입. 층수만큼 적층 */
+    function tryExtSwitch(side) {
+      if (sideFree(side) < swW - 0.001) return null;
+      var ent = entryOf(side);
+      var govern = (levels === 1) ? (fh - ent) : Math.max(fh, fh - ent);
+      var mtr = calcMeter(govern), halfRun = mtr.halfRun;
+      var zFs = zS - landL, zFn = zFs - halfRun, zLandN = zFn - landL;
+      if (zLandN < im0 - 0.01) return null;
+      if (zFs < bz0 + 0.7 - 0.01) return null;
+      var p = basePlan('ext-switch', (levels > 1 ? '외부 지그재그(2단) 다층 램프' : '외부 지그재그(2단) 램프'), mtr, ent);
+      p.side = side;
+      var xOut0, xOut1, xIn0, xIn1;
+      if (side === 'west') { xOut0 = bx0 - swW; xOut1 = xOut0 + width; xIn1 = bx0; xIn0 = bx0 - width; }
+      else { xIn0 = bx1; xIn1 = bx1 + width; xOut0 = bx1 + swW - width; xOut1 = bx1 + swW; }
+      var e0 = Math.max(zFs, bz0 + 0.7), e1 = Math.min(zS, bz1 - 0.7);
+      var ex0 = side === 'west' ? bx0 : bx1 - entryD, ex1 = ex0 + entryD;
+      for (var k = 1; k <= levels; k++) {
+        var y0 = (k === 1) ? ent : (k - 1) * fh;
+        var dl = (k === 1) ? (fh - ent) : fh;
+        p.flights.push({ x0: xOut0, x1: xOut1, z0: zFn, z1: zFs, ya: y0 + dl / 2, yb: y0, kind: 'elev', thick: 0.5, rail: 0.9 });
+        p.flights.push({ x0: xIn0, x1: xIn1, z0: zFn, z1: zFs, ya: y0 + dl, yb: y0 + dl / 2, kind: 'elev', thick: 0.5, rail: 0.9 });
+        p.landings.push({ x0: xOut0, x1: xIn1, z0: zLandN, z1: zFn, y: y0 + dl / 2, kind: 'mid' });
+        p.landings.push({ x0: xOut0, x1: xIn1, z0: zFs, z1: zS, y: y0 + dl, kind: 'floor' });
+        p.entries.push({ x0: ex0, x1: ex1, z0: e0, z1: e1, y: y0 + dl });
+      }
+      p.rects.push({ x0: xOut0, x1: xIn1, z0: zLandN, z1: zS, kind: 'above', part: 'switch' });
+      p.labels.push({ x: (xOut0 + xIn1) / 2, z: (zFn + zFs) / 2, y: fh / 2 + 2.6, text: '램프 2단 ' + n1(halfRun) + 'm×2' + (levels > 1 ? '×' + levels + '층' : '') + ' · 1:' + mtr.ratio + ' · 폭 ' + n1(swW) + 'm' });
+      p.summary = '외부 지그재그(2단) 램프(' + sideName(side) + ') · 전체 폭 ' + n1(swW) + 'm(1차선 ' + n1(width) + 'm×2 + 중앙 ' + n1(divider) + 'm) · 경사 ' + n1(mtr.slopeActual) + '%(1:' + mtr.ratio + ') · flight ' + n1(halfRun) + 'm×2/층 · 착지대 ' + landL + 'm · ' + (levels > 1 ? ('지상 2~' + (levels + 1) + 'F ' + levels + '개 층 적층') : '2F 바닥 연결') + ' · ' + groundNote(ent);
+      return p;
+    }
+    /* 3) 내부 직선 — 건물 동측 벽 안쪽 띠(폭 9m)를 1F 바닥(0m)→2F로 직결. 1F 랙·기둥은 띠를 비운다 (실내 기준, 지형 표고 무관) */
+    function tryIntStraight() {
+      if (levels !== 1) return null;
+      var x1 = bx1 - 0.7, x0 = x1 - width;
+      var zLo = bz1 - 0.7, zHi = zLo - defMeter.runLen;
+      if (zHi < bz0 + 0.7 - 0.01) return null;
+      if (x0 < bx0 + 0.7 - 0.01) return null;
+      var p = basePlan('int-straight', '내부 직선 램프', defMeter, 0);
+      p.side = 'east';
+      p.flights.push({ x0: x0, x1: x1, z0: zHi, z1: zLo, ya: fh, yb: 0, kind: 'ground', baseY: 0 });
+      p.rects.push({ x0: x0, x1: x1, z0: zHi, z1: zLo, kind: 'above', part: 'straight' });
+      p.internalStrip = { x0: x0, x1: x1, z0: zHi, z1: zLo, scope: '1F', side: 'east' };
+      p.labels.push({ x: (x0 + x1) / 2, z: (zHi + zLo) / 2, y: fh / 2 + 2.4, text: '차량 램프 ' + defMeter.runLen + 'm · 1:' + defMeter.ratio + ' · 폭 ' + n1(width) + 'm' });
+      p.summary = '내부 직선 램프(동측 벽면 안쪽) · 폭 ' + n1(width) + 'm · 경사 ' + n1(defMeter.slopeActual) + '%(1:' + defMeter.ratio + ') · 수평 ' + defMeter.runLen + 'm → 2F 바닥 직결(1F 랙·기둥 제외) · 실내 기준(1F 바닥 0m)';
+      return p;
+    }
+    /* 4) 내부 지그재그 — 동측 벽 안쪽 램프코어(2차선 폭). 전 층 랙·기둥을 비운다 */
+    function tryIntSwitch() {
+      var halfRun = defMeter.halfRun;
+      var x1 = bx1 - 0.7, x0 = x1 - swW;
+      var zS2 = bz1 - 0.7, zFs = zS2 - landL, zFn = zFs - halfRun, zLandN = zFn - landL;
+      if (zLandN < bz0 + 0.7 - 0.01) return null;
+      if (x0 < bx0 + 0.7 - 0.01) return null;
+      var p = basePlan('int-switch', (levels > 1 ? '내부 지그재그 램프코어(2단·다층)' : '내부 지그재그 램프코어(2단)'), defMeter, 0);
+      p.side = 'east';
+      var xIn0 = x1 - width, xIn1 = x1, xOut0 = x0, xOut1 = x0 + width;
+      for (var k = 1; k <= levels; k++) {
+        var yb = (k - 1) * fh;
+        p.flights.push({ x0: xOut0, x1: xOut1, z0: zFn, z1: zFs, ya: yb + fh / 2, yb: yb, kind: 'elev', thick: 0.5, rail: 0.9 });
+        p.flights.push({ x0: xIn0, x1: xIn1, z0: zFn, z1: zFs, ya: yb + fh, yb: yb + fh / 2, kind: 'elev', thick: 0.5, rail: 0.9 });
+        p.landings.push({ x0: x0, x1: x1, z0: zLandN, z1: zFn, y: yb + fh / 2, kind: 'mid' });
+        p.landings.push({ x0: x0, x1: x1, z0: zFs, z1: zS2, y: yb + fh, kind: 'floor' });
+      }
+      p.rects.push({ x0: x0, x1: x1, z0: zLandN, z1: zS2, kind: 'above', part: 'switch' });
+      p.internalStrip = { x0: x0, x1: x1, z0: zLandN, z1: zS2, scope: 'all', side: 'east' };
+      p.labels.push({ x: (x0 + x1) / 2, z: (zFn + zFs) / 2, y: fh / 2 + 2.6, text: '램프코어 2단 ' + n1(halfRun) + 'm×2' + (levels > 1 ? '×' + levels + '층' : '') + ' · 1:' + defMeter.ratio + ' · 폭 ' + n1(swW) + 'm' });
+      p.summary = '내부 지그재그 램프코어(동측) · 폭 ' + n1(swW) + 'm(1차선 ' + n1(width) + 'm×2 + 중앙 ' + n1(divider) + 'm) · 경사 ' + n1(defMeter.slopeActual) + '%(1:' + defMeter.ratio + ') · flight ' + n1(halfRun) + 'm×2/층 · 착지대 ' + landL + 'm · ' + (levels > 1 ? ('지상 2~' + (levels + 1) + 'F ' + levels + '개 층 적층') : '2F 바닥 직결') + ' · 전 층 랙·기둥 제외';
+      return p;
+    }
+
+    var above = null;
+    if (neededAbove) {
+      if (levels === 1) {
+        above = tryExtStraight('west') || tryExtStraight('east') || tryExtSwitch('west') || tryExtSwitch('east') || tryIntStraight() || tryIntSwitch();
+      } else {
+        above = tryExtSwitch('west') || tryExtSwitch('east') || tryIntSwitch();
+      }
+      if (!above) {
+        above = basePlan('none', '램프 배치 불가 — 대지 여유 확인 필요', defMeter, 0);
+        above.feasible = false;
+        above.reason = '경사 ' + n1(slopePct) + '% 유지 시(진입부 표고: ' + (gKnown ? ('서 ' + sgn1(eWraw) + 'm·동 ' + sgn1(eEraw) + 'm') : '표고 미확인·평지 가정') + ') 직선 ' + defMeter.runLen + 'm+착지 ' + landL + 'm(건물 측면 ' + n1(B) + 'm·측면 여유 ' + n1(Math.max(gw, ge)) + 'm 필요) / 지그재그 2단 폭 ' + n1(swW) + 'm·길이 ' + n1(landL + defMeter.halfRun + landL) + 'm 필요(건물 안쪽 ' + n1(B - 1.4) + 'm) — 대지 여유·건물 규모 확인 필요';
+        above.summary = above.typeLabel;
+      }
+    }
+
+    /* 지하 램프 — 지하 층 전체 심도(층당 3.6m)를 외부 트렌치 직선으로 내려간다. 진입부 표고 반영, 경사·폭 동일 기준 */
+    function planBasement() {
+      if (floorsBelow <= 0) return null;
+      var totalD = Math.round(floorsBelow * 3.6 * 10) / 10;
+      var landB = landL;
+      var sides = (above && above.feasible && (above.type === 'ext-straight' || above.type === 'ext-switch') && above.side === 'west') ? ['east', 'west'] : ['west', 'east'];
+      var b = {
+        floors: floorsBelow, depth: totalD, width: width, landing: landB, slopePct: slopePct,
+        runLen: 0, slopeActual: 0, ratio: 10, side: null, feasible: false, type: 'none',
+        typeLabel: '지하 램프 배치 불가 — 대지 여유 확인 필요', entryElev: 0, groundKnown: gKnown,
+        flights: [], landings: [], entries: [], labels: [], rects: [], hole: null, summary: '', reason: ''
+      };
+      var tried = [];
+      for (var si = 0; si < 2; si++) {
+        var sd = sides[si];
+        if (sideFree(sd) < width - 0.001) { tried.push(sideName(sd) + ' 폭 ' + n1(sideFree(sd)) + 'm<' + n1(width) + 'm'); continue; }
+        var ent = entryOf(sd);
+        var drop = totalD + ent;
+        if (drop < 0.6) drop = 0.6;
+        var runB = Math.ceil(drop * 100 / slopePct - 1e-6);
+        var zBot = zS - runB;
+        if (zBot - landB < bz0 + 0.7 - 0.01) { tried.push(sideName(sd) + ' 길이 ' + n1(runB + landB) + 'm>건물 ' + n1(B - 1.2) + 'm'); continue; }
+        var x0 = sd === 'west' ? bx0 - width : bx1, x1 = x0 + width;
+        var bSlope = drop / runB * 100, bRatio = Math.round(100 / bSlope);
+        b.feasible = true; b.side = sd; b.type = 'trench-straight'; b.typeLabel = '지하 램프(외부 트렌치 직선)';
+        b.runLen = runB; b.slopeActual = Math.round(bSlope * 100) / 100; b.ratio = bRatio; b.entryElev = gKnown ? ent : 0;
+        b.flights.push({ x0: x0, x1: x1, z0: zBot, z1: zS, ya: -totalD, yb: ent, kind: 'trench', baseY: Math.min(-totalD, gMin) });
+        var lx0 = sd === 'west' ? x0 : bx1 - entryD, lx1 = sd === 'west' ? bx0 + entryD : x1;
+        b.landings.push({ x0: lx0, x1: lx1, z0: zBot - landB, z1: zBot, y: -totalD, kind: 'basement' });
+        b.rects.push({ x0: x0, x1: x1, z0: zBot, z1: zS, kind: 'below', part: 'trench' });
+        b.hole = { x0: x0, x1: x1, z0: zBot - landB, z1: zS };
+        b.labels.push({ x: (x0 + x1) / 2, z: (zBot + zS) / 2, y: 2.4, text: '지하 ' + floorsBelow + '층 램프 ' + runB + 'm · 1:' + bRatio + ' · 폭 ' + n1(width) + 'm' });
+        b.summary = '지하 ' + floorsBelow + '층 램프(외부 ' + sideName(sd) + ' 트렌치 직선) · 폭 ' + n1(width) + 'm · 경사 ' + n1(bSlope) + '%(1:' + bRatio + ') · 수평 ' + runB + 'm(하강 ' + n1(drop) + 'm · 굴착 ' + n1(totalD) + 'm) · B' + floorsBelow + ' 직결 · ' + groundNote(ent);
+        b.warnings = widthWarnings.slice();
+        break;
+      }
+      if (!b.feasible) {
+        b.runLen = Math.ceil(totalD * 100 / slopePct);
+        b.reason = '지하 램프 소요 ' + Math.ceil(totalD * 100 / slopePct) + 'm+착지 ' + landB + 'm(경사 ' + n1(slopePct) + '%) — ' + (tried.join(' / ') || ('측면 여유 ' + n1(Math.min(gw, ge)) + 'm·건물 안쪽 ' + n1(B - 1.4) + 'm 부족'));
+      }
+      return b;
+    }
+    var basement = planBasement();
+
+    var topMeter = (above && above.feasible) ? { slopeActual: above.slopeActual, ratio: above.ratio, runLen: above.runLen, halfRun: above.halfRun, rise: above.rise, Lreq: above.Lreq } : defMeter;
+    var topWarn = (above && above.feasible) ? above.warnings : (basement && basement.feasible ? basement.warnings : widthWarnings.concat(defMeter.warn));
+    return {
+      needed: neededAbove || floorsBelow > 0, neededAbove: neededAbove,
+      feasibleAbove: !!(above && above.feasible), above: above || null, basement: basement,
+      slopePct: slopePct, slopeActual: topMeter.slopeActual, ratio: topMeter.ratio,
+      runLen: topMeter.runLen, Lreq: topMeter.Lreq, halfRun: topMeter.halfRun, width: width, swW: swW, landL: landL,
+      specLenUsed: !!(above && above.specLenUsed), warnings: topWarn || [],
+      groundKnown: gKnown, entryWest: gKnown ? Math.round(eWraw * 10) / 10 : 0, entryEast: gKnown ? Math.round(eEraw * 10) / 10 : 0,
+      groundMin: gMin, basementDefault: floorsBelow > 0,
+      S: S, B: B, margin: margin, free: free, im0: im0, im1: im1, bx0: bx0, bx1: bx1, bz0: bz0, bz1: bz1,
+      gw: gw, ge: ge, gn: gn, yardD: yardD, roadDepth: roadDepth, yardAvail: yardAvail, apDUse: apDUse
+    };
+  }
+
   function calcMass(c, ov, target) {
     ov = ov || {};
     target = +(target || 30000);
@@ -403,7 +655,9 @@
     o.aboveM2 = o.siteM2 * far / 100; o.gfaPy = landPy * far / 100;
     o.baseM2 = o.buildM2 * 0.92;                             /* 지하층당 바닥면적(외곽·램프 제외) */
     o.basePy = o.baseM2 / PY;
-    o.basement = (ov.basement !== undefined) ? clamp(Math.round(+ov.basement), 0, 8) : 0;
+    /* 지하층 기본 포함(2027-01-01 지시) — 지하 창고·주차 1층을 기본 가정으로 넣는다(화면에서 0으로 바꿀 수 있음) */
+    o.basementAssumed = !(ov.basement !== undefined && ov.basement !== '' && isFinite(+ov.basement));
+    o.basement = (ov.basement !== undefined && ov.basement !== '' && isFinite(+ov.basement)) ? clamp(Math.round(+ov.basement), 0, 8) : ((c.ms && c.ms.basement != null && isFinite(+c.ms.basement)) ? clamp(Math.round(+c.ms.basement), 0, 8) : 1);
     o.basementM2 = o.baseM2 * o.basement; o.basementPy = o.basementM2 / PY;
     o.totalM2 = o.aboveM2 + o.basementM2; o.totalPy = o.gfaPy + o.basementPy;
 
@@ -430,27 +684,38 @@
     var fpScale = Math.sqrt(clamp(o.footprintM2 / (o.siteW * o.siteD || 1), 0.01, 1));
     o.bW = o.siteW * fpScale; o.bD = o.siteD * fpScale;
 
-    /* 물류센터 지표 — 캐마 mass_study.js LOGI 와 같은 산식 */
+    /* 물류센터 지표 — 캐마 mass_study.js LOGI 와 같은 산식.
+       차량 램프는 2027-01-01부터 planRampLayout(3D 스펙 모델과 같은 함수)이 경사·폭·착지 접합·겹침을
+       검증해 배치를 정한다(길이를 줄여 경사를 키우지 않음). 배치 불가면 rampType에 사유가 그대로 들어간다. */
     var floorsAbove = o.floors;
-    var rampNeeded = floorsAbove >= 2;
+    var rampNeeded = floorsAbove >= 2 || o.basement > 0;
     var slopePct = LOGI.slope;
-    var rampLen = Math.ceil(o.fh * 100 / slopePct);
     var rampW = LOGI.rampW + LOGI.rampShoulder;
+    var rampPlan = rampNeeded ? planRampLayout({
+      S: o.siteW, B: o.bW, fh: o.fh, floorsAbove: floorsAbove, floorsBelow: o.basement,
+      slopePct: slopePct, apronD: LOGI.apronD, specLen: 0, specWidth: 0
+    }) : null;
+    var rampLen = rampPlan ? rampPlan.runLen : 0;
     var rampLevels = Math.max(0, floorsAbove - 1);
-    var rampArea = rampNeeded ? rampLen * rampW * rampLevels : 0;
+    var rampArea = (rampPlan && rampLevels > 0) ? rampLen * rampW * rampLevels : 0;
     var perim = 2 * (o.bW + o.bD);
     var usablePerim = perim * LOGI.usablePerim;
     var docksByPerim = Math.floor(usablePerim / LOGI.dockPitch);
     var trucksPerDay = Math.round(o.footprintM2 * floorsAbove / LOGI.m2PerTruck);
     var docksByFlow = Math.ceil(trucksPerDay / LOGI.dockPerDay);
     var docks = Math.max(1, Math.min(docksByFlow, Math.max(1, docksByPerim)));
-    var rampType = !rampNeeded ? '불필요(1층)' :
-      ((rampLen > Math.max(o.siteW, o.siteD) * 0.8 || floorsAbove >= 4) ? '나선형 램프' :
-        (floorsAbove === 2 ? '외부 직선 경사로' : '외부 경사로 + 내부 램프'));
+    var rampType = '불필요(1층)';
+    if (rampNeeded && rampPlan) {
+      var rtParts = [];
+      if (rampPlan.above) rtParts.push(rampPlan.above.feasible ? rampPlan.above.typeLabel : rampPlan.above.typeLabel);
+      if (rampPlan.basement) rtParts.push(rampPlan.basement.feasible ? rampPlan.basement.typeLabel : rampPlan.basement.typeLabel);
+      rampType = rtParts.join(' + ');
+    }
     o.logi = {
       clearH: (o.letTemp === '저온' ? DEF.clearH저온 : DEF.clearH상온), floorLoad: LOGI.floorLoad,
       rampNeeded: rampNeeded, rampType: rampType, slopePct: slopePct, rampLen: rampLen, rampW: rampW,
       rampLevels: rampLevels, rampArea: rampArea, rampAreaPy: rampArea / PY, rampShare: rampArea / Math.max(1, o.siteM2),
+      rampPlan: rampPlan, rampFeasible: !!(rampPlan && (!rampPlan.above || rampPlan.above.feasible) && (!rampPlan.basement || rampPlan.basement.feasible)),
       dockPitch: LOGI.dockPitch, apronD: LOGI.apronD, docks: docks, docksByPerim: docksByPerim, docksByFlow: docksByFlow,
       trucksPerDay: trucksPerDay, dockPerDay: LOGI.dockPerDay, apronM2: docks * LOGI.dockPitch * LOGI.apronD, apronPy: docks * LOGI.dockPitch * LOGI.apronD / PY,
       perimLimited: docksByFlow > docksByPerim
@@ -762,12 +1027,29 @@
     });
     svg += '<line x1="' + (padL - 6) + '" y1="' + padT + '" x2="' + (padL + maxW + 6) + '" y2="' + padT + '" stroke="#b9c7d8" stroke-dasharray="3 3"/>';
     var lg = m.logi || {};
-    if (lg.rampNeeded) {
-      var runPx = Math.min(maxW * 0.42, Math.max(30, (lg.rampLen / Math.max(1, m.siteD)) * maxW * 0.4));
-      var rx0 = padL + 6, ry0 = zeroY - 1, ry1 = zeroY - m.fh * scY;
-      svg += '<line x1="' + rx0 + '" y1="' + ry0.toFixed(1) + '" x2="' + (rx0 + runPx).toFixed(1) + '" y2="' + ry1.toFixed(1) + '" stroke="#7c8b99" stroke-width="3" stroke-linecap="round"/>';
-      svg += '<line x1="' + (rx0 + runPx).toFixed(1) + '" y1="' + ry1.toFixed(1) + '" x2="' + (rx0 + runPx + 22).toFixed(1) + '" y2="' + ry1.toFixed(1) + '" stroke="#7c8b99" stroke-width="3" stroke-linecap="round"/>';
-      svg += '<text x="' + (rx0 + 2) + '" y="' + (ry1 - 5).toFixed(1) + '" class="nm-sec-gl">차량 램프 1:' + Math.round(100 / lg.slopePct) + ' · ' + cN(lg.rampLen) + 'm</text>';
+    var rpS = lg.rampPlan;
+    if (lg.rampNeeded && rpS) {
+      var bldLeft = padL + 10;
+      if (bands.length) { bldLeft = bands[0].x; for (var bi2 = 1; bi2 < bands.length; bi2++) if (bands[bi2].x < bldLeft) bldLeft = bands[bi2].x; }
+      var xS = padL + 2, xE = Math.max(xS + 26, bldLeft + 2);
+      var y2F = zeroY - m.fh * scY;
+      if (rpS.above && rpS.above.feasible) {
+        svg += '<line x1="' + xS + '" y1="' + zeroY.toFixed(1) + '" x2="' + xE.toFixed(1) + '" y2="' + y2F.toFixed(1) + '" stroke="#7c8b99" stroke-width="3" stroke-linecap="round"/>';
+        svg += '<line x1="' + xE.toFixed(1) + '" y1="' + y2F.toFixed(1) + '" x2="' + (bldLeft + 26).toFixed(1) + '" y2="' + y2F.toFixed(1) + '" stroke="#7c8b99" stroke-width="3" stroke-linecap="round"/>';
+        svg += '<text x="' + xS + '" y="' + (y2F - 5).toFixed(1) + '" class="nm-sec-gl">차량 램프 1:' + rpS.ratio + ' · ' + cN(rpS.runLen) + 'm · ' + esc(rpS.above.typeLabel) + ' (도해 축약)</text>';
+      } else if (rpS.above) {
+        svg += '<line x1="' + xS + '" y1="' + zeroY.toFixed(1) + '" x2="' + xE.toFixed(1) + '" y2="' + y2F.toFixed(1) + '" stroke="#c2410c" stroke-width="2" stroke-dasharray="5 4"/>';
+        svg += '<text x="' + xS + '" y="' + (y2F - 5).toFixed(1) + '" class="nm-sec-gl" fill="#b45309">램프 배치 불가 — 1:' + rpS.ratio + ' · ' + cN(rpS.runLen) + 'm 필요(대지 여유 부족)</text>';
+      }
+      if (rpS.basement) {
+        var yb = zeroY + rpS.basement.depth * scY;
+        if (rpS.basement.feasible) {
+          svg += '<line x1="' + xS + '" y1="' + zeroY.toFixed(1) + '" x2="' + xE.toFixed(1) + '" y2="' + yb.toFixed(1) + '" stroke="#7c8b99" stroke-width="3" stroke-linecap="round"/>';
+          svg += '<text x="' + xS + '" y="' + Math.min(H - 4, yb + 12).toFixed(1) + '" class="nm-sec-gl">지하 ' + rpS.basement.floors + '층 램프 1:' + rpS.basement.ratio + ' · ' + cN(rpS.basement.runLen) + 'm</text>';
+        } else {
+          svg += '<text x="' + xS + '" y="' + Math.min(H - 4, yb + 12).toFixed(1) + '" class="nm-sec-gl" fill="#b45309">지하 램프 배치 불가</text>';
+        }
+      }
     }
     var dkx = padL + maxW * 0.55, dkW = 26, dkH = Math.max(8, 1.2 * scY);
     svg += '<rect x="' + dkx.toFixed(1) + '" y="' + (zeroY - dkH).toFixed(1) + '" width="' + dkW + '" height="' + dkH.toFixed(1) + '" fill="#4d5c6b" fill-opacity=".85"/>';
@@ -780,53 +1062,84 @@
     var sc = Math.min((W - 2 * pad) / Math.max(1, m.siteW), (H - 2 * pad) / Math.max(1, m.siteD));
     var cx = W / 2, cy = H / 2;
     function px(x) { return cx + x * sc; }
-    function py(y) { return cy - y * sc; }
-    var sw2 = m.siteW / 2, sd2 = m.siteD / 2, bw = m.bW, bd = m.bD;
+    function py(z) { return cy + z * sc; }        /* z+ 남쪽 = 화면 아래 (3D 스펙 모델과 같은 좌표계) */
+    var lg = m.logi || {};
+    var rp = lg.rampPlan;
+    var S = m.siteW, B = m.bW;
+    var margin = Math.max(2, S * 0.03), free = Math.max(0, S - 2 * margin - B);
+    var im0 = -S / 2 + margin, im1 = S / 2 - margin;
+    var bz0 = rp ? rp.bz0 : (im0 + free * 0.28), bz1 = bz0 + B;
+    var bx0 = -B / 2, bx1 = B / 2;
+    var apDUse = rp ? rp.apDUse : Math.max(0, Math.min(lg.apronD || 0, Math.max(0, (im1 - bz1) - 1)));
     var svg = '<svg class="nm-plan" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="대지 배치 평면도 — 도크·접안장·램프">';
     svg += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#fbfdff"/>';
-    svg += '<rect x="' + px(-sw2).toFixed(1) + '" y="' + py(sd2).toFixed(1) + '" width="' + (m.siteW * sc).toFixed(1) + '" height="' + (m.siteD * sc).toFixed(1) + '" fill="' + COL.site + '" stroke="#9fb3cc" stroke-width="1.2"/>';
-    /* 접안장(에이프런) — 남측 */
-    var lg = m.logi || {};
-    var apDepth = Math.min(Math.max(0, m.siteD / 2 - bd / 2), lg.apronD || 0) * sc;
-    if (apDepth > 2) {
-      svg += '<rect x="' + px(-bw / 2).toFixed(1) + '" y="' + (py(-bd / 2) + 1).toFixed(1) + '" width="' + (bw * sc).toFixed(1) + '" height="' + apDepth.toFixed(1) + '" fill="#dde8f4" fill-opacity=".75" stroke="#9fb3cc" stroke-dasharray="3 3"/>';
+    svg += '<rect x="' + px(-S / 2).toFixed(1) + '" y="' + py(-S / 2).toFixed(1) + '" width="' + (S * sc).toFixed(1) + '" height="' + (S * sc).toFixed(1) + '" fill="' + COL.site + '" stroke="#9fb3cc" stroke-width="1.2"/>';
+    /* 접안장(에이프런) — 남측. 3D와 같은 계산(남측 여유에서 도로 제외) */
+    if (apDUse > 0.5) {
+      var ax0 = Math.max(im0, bx0 - 1.5), ax1 = Math.min(im1, bx1 + 1.5);
+      svg += '<rect x="' + px(ax0).toFixed(1) + '" y="' + py(bz1).toFixed(1) + '" width="' + ((ax1 - ax0) * sc).toFixed(1) + '" height="' + (apDUse * sc).toFixed(1) + '" fill="#dde8f4" fill-opacity=".75" stroke="#9fb3cc" stroke-dasharray="3 3"/>';
+    }
+    /* 램프 — planRampLayout 결과 그대로(3D와 같은 위치·길이·폭). 지하 램프는 점선(지하) */
+    function drawRampRects(list, below) {
+      if (!list || !list.length) return;
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i];
+        var X = px(r.x0), Y = py(r.z0), Wd = (r.x1 - r.x0) * sc, Hd = (r.z1 - r.z0) * sc;
+        if (below) {
+          svg += '<rect x="' + X.toFixed(1) + '" y="' + Y.toFixed(1) + '" width="' + Wd.toFixed(1) + '" height="' + Hd.toFixed(1) + '" fill="#e5eaf2" fill-opacity=".5" stroke="#7c8b99" stroke-width=".9" stroke-dasharray="4 3"/>';
+        } else {
+          svg += '<rect x="' + X.toFixed(1) + '" y="' + Y.toFixed(1) + '" width="' + Wd.toFixed(1) + '" height="' + Hd.toFixed(1) + '" fill="#c9d6e6" fill-opacity=".92" stroke="#6d7f95" stroke-width="1"/>';
+          for (var rr = 8; rr < Hd - 1; rr += 9) svg += '<line x1="' + X.toFixed(1) + '" y1="' + (Y + rr).toFixed(1) + '" x2="' + (X + Wd).toFixed(1) + '" y2="' + (Y + rr).toFixed(1) + '" stroke="#8fa3bb" stroke-width=".5"/>';
+          if (r.part === 'switch') {
+            var XM = px((r.x0 + r.x1) / 2);
+            svg += '<line x1="' + XM.toFixed(1) + '" y1="' + Y.toFixed(1) + '" x2="' + XM.toFixed(1) + '" y2="' + (Y + Hd).toFixed(1) + '" stroke="#6d7f95" stroke-width=".8" stroke-dasharray="5 3"/>';
+          }
+        }
+        if (r.label) svg += '<text x="' + X.toFixed(1) + '" y="' + (below ? (Y + Hd + 12) : (Y - 3)).toFixed(1) + '" class="nm-sec-gl">' + esc(r.label) + '</text>';
+      }
+    }
+    if (lg.rampNeeded && rp) {
+      if (rp.above && rp.above.feasible) {
+        var raLab = (rp.above.labels && rp.above.labels[0]) ? rp.above.labels[0].text : ('램프 ' + cN(rp.runLen) + 'm');
+        var raRect = (rp.above.rects || []).map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.label = raLab; return c; });
+        drawRampRects(raRect, false);
+      } else if (rp.above) {
+        svg += '<text x="' + px(0).toFixed(1) + '" y="' + (py(bz0) - 6).toFixed(1) + '" text-anchor="middle" class="nm-sec-gl" fill="#b45309">램프 배치 불가 — 대지 여유 확인 필요 (' + cN(rp.runLen) + 'm·1:' + rp.ratio + ')</text>';
+      }
+      if (rp.basement && rp.basement.feasible) {
+        var rbLab = (rp.basement.labels && rp.basement.labels[0]) ? rp.basement.labels[0].text : ('지하 램프 ' + cN(rp.basement.runLen) + 'm');
+        var rbRect = (rp.basement.rects || []).map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; c.label = rbLab; return c; });
+        drawRampRects(rbRect, true);
+      } else if (rp.basement) {
+        svg += '<text x="' + px(0).toFixed(1) + '" y="' + (py(bz1) + 14).toFixed(1) + '" text-anchor="middle" class="nm-sec-gl" fill="#b45309">지하 램프 배치 불가 — 대지 여유 확인 필요</text>';
+      }
     }
     /* 건물(건축면적) */
-    svg += '<rect x="' + px(-bw / 2).toFixed(1) + '" y="' + py(bd / 2).toFixed(1) + '" width="' + (bw * sc).toFixed(1) + '" height="' + (bd * sc).toFixed(1) + '" fill="' + COL.logi + '" fill-opacity=".26" stroke="' + COL.logi + '" stroke-width="1.6"/>';
-    svg += '<text x="' + px(0).toFixed(1) + '" y="' + (py(0) + 4).toFixed(1) + '" text-anchor="middle" class="nm-sec-gl">창고 ' + cN(m.footprintPy) + '평 · ' + m.floors + '층</text>';
+    svg += '<rect x="' + px(bx0).toFixed(1) + '" y="' + py(bz0).toFixed(1) + '" width="' + (B * sc).toFixed(1) + '" height="' + (B * sc).toFixed(1) + '" fill="' + COL.logi + '" fill-opacity=".26" stroke="' + COL.logi + '" stroke-width="1.6"/>';
+    svg += '<text x="' + px(0).toFixed(1) + '" y="' + (py((bz0 + bz1) / 2) + 4).toFixed(1) + '" text-anchor="middle" class="nm-sec-gl">창고 ' + cN(m.footprintPy) + '평 · ' + m.floors + '층</text>';
     /* 도크 — 남측 외곽 피치대로 */
-    var nD = Math.max(1, Math.min(lg.docks || 1, Math.floor(bw / LOGI.dockPitch)));
+    var nD = Math.max(1, Math.min(lg.docks || 1, Math.floor(B / LOGI.dockPitch)));
     var stripLen = nD * LOGI.dockPitch;
-    var x0 = -Math.min(bw / 2, stripLen / 2);
+    var x0d = -Math.min(B / 2, stripLen / 2);
     var pitchPx = LOGI.dockPitch * sc;
     if (nD <= 160) {
       for (var dk = 0; dk < nD; dk++) {
-        var dx = x0 + dk * LOGI.dockPitch;
-        svg += '<rect x="' + px(dx).toFixed(1) + '" y="' + (py(-bd / 2) + 1).toFixed(1) + '" width="' + Math.max(1.5, pitchPx - 1.3).toFixed(1) + '" height="6" fill="' + COL.dock + '"/>';
+        var dx = x0d + dk * LOGI.dockPitch;
+        svg += '<rect x="' + px(dx).toFixed(1) + '" y="' + (py(bz1) + 0.5).toFixed(1) + '" width="' + Math.max(1.5, pitchPx - 1.3).toFixed(1) + '" height="6" fill="' + COL.dock + '"/>';
       }
     } else {
-      svg += '<line x1="' + px(x0).toFixed(1) + '" y1="' + (py(-bd / 2) + 4).toFixed(1) + '" x2="' + px(x0 + stripLen).toFixed(1) + '" y2="' + (py(-bd / 2) + 4).toFixed(1) + '" stroke="' + COL.dock + '" stroke-width="5" stroke-dasharray="3 2"/>';
+      svg += '<line x1="' + px(x0d).toFixed(1) + '" y1="' + (py(bz1) + 3.5).toFixed(1) + '" x2="' + px(x0d + stripLen).toFixed(1) + '" y2="' + (py(bz1) + 3.5).toFixed(1) + '" stroke="' + COL.dock + '" stroke-width="5" stroke-dasharray="3 2"/>';
     }
-    svg += '<text x="' + px(x0).toFixed(1) + '" y="' + (py(-bd / 2) + Math.max(16, apDepth - 4)).toFixed(1) + '" class="nm-sec-gl">도크 ' + cN(lg.docks) + '개 · 피치 3.8m · 접안장 ' + cD1(lg.apronD) + 'm' + (apDepth <= 2 ? ' (대지 여유 부족 — 도해 생략)' : '') + '</text>';
-    /* 램프 — 동측 */
-    if (lg.rampNeeded) {
-      var roomD = Math.max(0, (m.siteD - bd) / 2 - 2);
-      var rwPx = Math.min(lg.rampW, Math.max(5, bw * 0.08)) * sc;
-      var rlPx = Math.min(lg.rampLen, Math.max(6, roomD)) * sc;
-      var rx = px(bw / 2) - rwPx - 3, ry = py(bd / 2) - rlPx;
-      svg += '<rect x="' + rx.toFixed(1) + '" y="' + ry.toFixed(1) + '" width="' + rwPx.toFixed(1) + '" height="' + Math.max(2, rlPx).toFixed(1) + '" fill="#c9d6e6" stroke="#7c8b99" stroke-width=".8"/>';
-      for (var rr = 8; rr < rlPx; rr += 9) svg += '<line x1="' + rx.toFixed(1) + '" y1="' + (ry + rr).toFixed(1) + '" x2="' + (rx + rwPx).toFixed(1) + '" y2="' + (ry + rr).toFixed(1) + '" stroke="#8fa3bb" stroke-width=".5"/>';
-      svg += '<text x="' + (rx - 4).toFixed(1) + '" y="' + (ry - 4).toFixed(1) + '" text-anchor="end" class="nm-sec-gl">램프 ' + cN(lg.rampLen) + 'm' + (rlPx < lg.rampLen * sc - 1 ? ' (도해 축약)' : '') + '</text>';
-    }
+    svg += '<text x="' + px(x0d).toFixed(1) + '" y="' + (py(bz1) + Math.max(16, apDUse * sc - 4)).toFixed(1) + '" class="nm-sec-gl">도크 ' + cN(lg.docks) + '개 · 피치 3.8m · 접안장 ' + cD1(apDUse) + 'm' + (apDUse <= 0.5 ? ' (대지 여유 부족 — 도해 생략)' : '') + '</text>';
     /* 대지 치수 */
-    svg += '<line x1="' + px(-sw2).toFixed(1) + '" y1="' + (py(-sd2) + 16).toFixed(1) + '" x2="' + px(sw2).toFixed(1) + '" y2="' + (py(-sd2) + 16).toFixed(1) + '" stroke="#5b6b7f" stroke-width="1"/>';
-    svg += '<text x="' + px(0).toFixed(1) + '" y="' + (py(-sd2) + 28).toFixed(1) + '" text-anchor="middle" class="nm-sec-gl">대지 ' + cD1(m.siteW) + 'm × ' + cD1(m.siteD) + 'm (정방형 가정)</text>';
+    svg += '<line x1="' + px(-S / 2).toFixed(1) + '" y1="' + (py(S / 2) + 16).toFixed(1) + '" x2="' + px(S / 2).toFixed(1) + '" y2="' + (py(S / 2) + 16).toFixed(1) + '" stroke="#5b6b7f" stroke-width="1"/>';
+    svg += '<text x="' + px(0).toFixed(1) + '" y="' + (py(S / 2) + 28).toFixed(1) + '" text-anchor="middle" class="nm-sec-gl">대지 ' + cD1(m.siteW) + 'm × ' + cD1(m.siteD) + 'm (정방형 가정)</text>';
     svg += '<text x="' + (W - 22) + '" y="24" class="nm-sec-gl">N ↑</text>';
     svg += '</svg>';
     return svg;
   }
   function massDiagNote(m) {
-    return '막대 너비 = 그 층 바닥면적의 제곱근 비례(면적 비례 아님). 대지는 정방형 가정, 도크·접안장·램프는 입력 치수로 앉힌 개략 배치이며 실시설계 배치도가 아닙니다.';
+    return '막대 너비 = 그 층 바닥면적의 제곱근 비례(면적 비례 아님). 대지는 정방형 가정, 도크·접안장은 입력 치수로 앉힌 개략 배치이며 실시설계 배치도가 아닙니다. 차량 램프는 경사 1:10·폭 9m(편도 7.5m+여유 1.5m)·상단 착지대(12m) 접합을 검증한 자동 배치(3D와 같은 위치·길이)이며 지형 표고(DEM)는 3D 시뮬레이션에서 진입부 높이차로 반영됩니다.';
   }
 
   /* ── 11. HTML — 상단 툴바·칩·목록 ──────────────────────────────────── */
@@ -959,7 +1272,7 @@
     h += field('건폐율 (%)', '<div class="row">' + numInput('bcr', key, m.bcr, 'min="1" max="100" step="0.1"') + '<span class="u">%</span></div>', (m.zoneLegal ? '법정 ' + m.zoneLegal.bcr + '%' : '직접 입력'));
     h += field('용적률 (%)', '<div class="row">' + numInput('far', key, m.far, 'min="1" max="2500" step="1"') + '<span class="u">%</span></div>', (m.zoneLegal ? '법정 ' + m.zoneLegal.far + '%' : '직접 입력'));
     h += field('지상 층수', numInput('floors', key, (ov.floors !== undefined ? ov.floors : ''), 'min="1" max="30" step="1" placeholder="자동 ' + (m.floorsAuto || '—') + '"'), '비우면 용적률에서 자동 · 입력하면 층당 면적을 나눔');
-    h += field('지하 층수', numInput('basement', key, m.basement, 'min="0" max="8" step="1"'), '지하 층당 건축면적 × 0.92');
+    h += field('지하 층수', numInput('basement', key, m.basement, 'min="0" max="8" step="1"'), '지하 층당 건축면적 × 0.92 · 기본 1층(가정) — 지하층·지하 램프 포함');
     h += field('층고 (m)', numInput('fh', key, m.fh, 'min="4" max="16" step="0.5"'), (m.letTemp === '저온' ? '저온 기본 12m' : '상온 기본 10m') + ' · 가정');
     h += field('상온 / 저온', '<select data-nm="temp" data-k="' + esc(key) + '">' +
       ['상온', '저온', '복합'].map(function (t) { return '<option value="' + t + '"' + (m.temp === t ? ' selected' : '') + '>' + t + (t === '복합' ? ' (상온 기준)' : '') + '</option>'; }).join('') + '</select>', '임대료·공사비·층고 기준');
@@ -985,7 +1298,17 @@
     kpi('전용(임대)면적', cN(m.effPy) + '<small>평</small>', '전용률 ' + cD1(m.eff) + '% · ' + cN(m.effM2) + '㎡');
     kpi('지상 층수', m.floors + '<small>층</small>', '높이 약 ' + cN(m.heightM) + 'm (층고 ' + cD1(m.fh) + 'm' + (m.floorsSpecified ? ' · 직접 지정' : ' · 자동') + ')');
     kpi('도크', cN(lg.docks) + '<small>개</small>', '둘레 ' + cN(lg.docksByPerim) + ' · 물동량 ' + cN(lg.docksByFlow) + (lg.perimLimited ? ' — 둘레 제약' : '') + ' · 일 ' + cN(lg.trucksPerDay) + '대');
-    kpi('차량 램프', lg.rampNeeded ? (cN(lg.rampLen) + '<small>m</small>') : '불필요', lg.rampNeeded ? (esc(lg.rampType) + ' · 경사 1:' + Math.round(100 / lg.slopePct) + ' · 램프 면적 ' + cN(lg.rampAreaPy) + '평') : '지상 1층 단층 창고');
+    var rpK = lg.rampPlan;
+    var kpiRampSub = '';
+    if (!lg.rampNeeded) kpiRampSub = '지상 1층 단층 창고';
+    else {
+      kpiRampSub = esc(lg.rampType) + ' · 경사 1:' + Math.round(100 / lg.slopePct);
+      if (lg.rampAreaPy > 0) kpiRampSub += ' · 램프 경사면적 ' + cN(lg.rampAreaPy) + '평';
+      if (rpK && rpK.above && rpK.above.feasible) kpiRampSub += ' · 폭 ' + cD1(rpK.width) + 'm' + (rpK.above.type.indexOf('switch') >= 0 ? '×2차선(' + cD1(rpK.swW) + 'm)' : '') + ' · 착지 ' + cN(rpK.landL) + 'm' + (rpK.warnings && rpK.warnings.length ? ' · ' + esc(rpK.warnings[0]) : '');
+      if (rpK && rpK.basement && rpK.basement.feasible) kpiRampSub += ' · 지하 램프 ' + cN(rpK.basement.runLen) + 'm(1:' + rpK.basement.ratio + ') · 표고 미확인·평지 가정(개략 도식, 3D에서 DEM 반영)';
+      else if (rpK) kpiRampSub += ' · 표고 미확인·평지 가정(개략 도식, 3D에서 DEM 반영)';
+    }
+    kpi('차량 램프', !lg.rampNeeded ? '불필요' : (lg.rampFeasible ? (cN(lg.rampLen) + '<small>m</small>') : '배치 불가'), kpiRampSub);
     kpi('접안장(에이프런)', cN(lg.apronPy) + '<small>평</small>', '도크 × 3.8m × 32m');
     kpi('법정 주차(창고)', cN(m.parkSlots) + '<small>대</small>', '400㎡당 1대(주차장법 시행령 별표1)');
     if (c.existingPy > 0) kpi('기존 연면적', cN(c.existingPy) + '<small>평</small>', '증축 여지 ' + cN(m.expand) + '평');
@@ -995,6 +1318,12 @@
     if (m.footprintOver) h += '<div class="case-warn">층수 직접 지정(' + m.floors + '층)으로 층당 바닥면적이 건축면적(건폐율 한도 ' + cN(m.buildPy) + '평)을 넘습니다 — 층수를 늘리거나 층수 입력을 비우세요.</div>';
     if (m.overFar) h += '<div class="case-warn">입력 용적률 ' + cD1(m.farUsed) + '%가 ' + m.overFar.n + ' 법정 상한(' + cD1(m.overFar.far) + '%)을 넘습니다 — 완화 근거(조례·지구단위계획·심의)를 확인해야 합니다.</div>';
     if (m.overBcr) h += '<div class="case-warn">입력 건폐율 ' + cD1(m.bcrUsed) + '%가 ' + m.overBcr.n + ' 법정 상한(' + m.overBcr.bcr + '%)을 넘습니다.</div>';
+    if (lg.rampNeeded && lg.rampPlan && !lg.rampFeasible) {
+      var rWarn = [];
+      if (lg.rampPlan.above && !lg.rampPlan.above.feasible) rWarn.push('지상: ' + lg.rampPlan.above.reason);
+      if (lg.rampPlan.basement && !lg.rampPlan.basement.feasible) rWarn.push('지하: ' + lg.rampPlan.basement.reason);
+      h += '<div class="case-warn">차량 램프 배치 불가 — 램프 길이를 줄여 경사를 키우지 않았습니다. ' + esc(rWarn.join(' / ')) + '</div>';
+    }
 
     /* 목표 대비 */
     if (!(c.x && c.x.judge)) {
@@ -1005,7 +1334,7 @@
     /* 도식 */
     h += '<div class="nm-diag">';
     h += '<div class="nm-diag-box"><div class="nm-diag-h">단면 · 층별 배분 <span class="mini">지상 ' + m.floors + '층 · 지하 ' + m.basement + '층 · 높이 ' + cN(m.heightM) + 'm</span></div>' + sectionSVG(m) + '<div class="nm-diag-n">' + esc(massDiagNote(m)) + '</div></div>';
-    h += '<div class="nm-diag-box"><div class="nm-diag-h">배치(평면) — 도크·접안장·램프 <span class="mini">창고 ' + cN(m.footprintPy) + '평 · ' + cD1(m.bW) + '×' + cD1(m.bD) + 'm</span></div>' + planSVG(m) + '<div class="nm-diag-n">대지 ' + cD1(m.siteW) + '×' + cD1(m.siteD) + 'm (' + cN(m.siteM2) + '㎡) · 건축면적 ' + cN(m.footprintM2) + '㎡. 도크·접안장·램프는 입력 치수로 앉힌 개략 배치이며 실시설계 배치도가 아닙니다.</div></div>';
+    h += '<div class="nm-diag-box"><div class="nm-diag-h">배치(평면) — 도크·접안장·램프 <span class="mini">창고 ' + cN(m.footprintPy) + '평 · ' + cD1(m.bW) + '×' + cD1(m.bD) + 'm</span></div>' + planSVG(m) + '<div class="nm-diag-n">대지 ' + cD1(m.siteW) + '×' + cD1(m.siteD) + 'm (' + cN(m.siteM2) + '㎡) · 건축면적 ' + cN(m.footprintM2) + '㎡. 도크·접안장·램프는 경사 1:10·폭·착지 접합을 검증한 개략 배치(3D와 동일 위치·길이)이며 실시설계 배치도가 아닙니다. 지형 표고(DEM)는 3D에서 진입부 높이차로 반영됩니다.</div></div>';
     h += '</div>';
     h += '<p class="case-note">물류 지표는 캐마 mass_study.js 기본 상수(유효고 ' + cD1(lg.clearH) + 'm·바닥하중 2.0t/㎡·램프 1:10·도크 3.8m·접안장 32m)를 적용한 개략치입니다. ' + DISCLAIM + '</p>';
     h += '</section>';
@@ -1345,6 +1674,7 @@
     var assumed = [];
     if (!m.basis && !m.grade) assumed.push('용도지역 근거 미확인 — 입력값 기준');
     if (!m.temp) assumed.push('상·저온 미지정 — 상온 가정');
+    if (m.basementAssumed) assumed.push('지하 ' + m.basement + '층 기본 포함(가정 — 지하 창고·주차·지하 램프)');
     return {
       origin: 'mass', key: c.key, name: c.name, address: c.address || '', status: c.status || '',
       lat: lat, lng: lng,
@@ -1356,7 +1686,7 @@
       bcr: bcrUsed, far: farUsed, zoneName: m.zoneName || c.zoneText || '',
       temp: m.temp, coldRatio: m.temp === '저온' ? 1 : (m.temp === '복합' ? 0.5 : 0),
       docks: lg.docks, dockPitch: lg.dockPitch, apronD: lg.apronD,
-      rampNeeded: !!lg.rampNeeded, rampLen: lg.rampLen, rampType: lg.rampType, rampWidth: lg.rampW, rampLevels: lg.rampLevels,
+      rampNeeded: !!lg.rampNeeded, rampLen: lg.rampLen, rampType: lg.rampType, rampWidth: lg.rampW, rampLevels: lg.rampLevels, rampSlope: lg.slopePct,
       parkSlots: m.parkSlots,
       compare: cmp, basis: basis, assumed: assumed, gate: ''
     };
