@@ -11,7 +11,7 @@
   function panel(id, title, body) {
     return '<div class="panel" id="' + id + '"><header><h2>' + title + '</h2></header><div class="body">' + body + '</div></div>';
   }
-  var inputStyle = 'width:100%;padding:8px 10px;border:1px solid #cfd7e2;border-radius:6px';
+  var inputStyle = 'width:100%;padding:8px 10px;border:1px solid #343c48;border-radius:6px;background:#14181e;color:#edf0f4';
 
   /* 2026-12-31 전 화면 가로 스크롤 제거 — 표의 열 이름(thead)을 각 셀 data-l 에 복사해 둡니다.
      좁은 화면(≤760px)에서 표를 카드형으로 세로 배치할 때 CSS ::before 라벨로 씁니다(내용은 그대로 보존). */
