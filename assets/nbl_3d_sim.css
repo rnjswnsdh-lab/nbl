@@ -3,7 +3,7 @@
    범위: .n3d 아래로만 적용 (NBL 앱에 마운트해도 기존 스타일과 충돌하지 않음)
    ========================================================================== */
 .n3d{
-  --n3d-navy:#0f2743; --n3d-navy2:#17395f; --n3d-gold:#b08d3f; --n3d-gold-l:#e8dcc0;
+  --n3d-navy:#111418; --n3d-navy2:#1f242c; --n3d-gold:#b08d3f; --n3d-gold-l:#e8dcc0;
   --n3d-ink:#16232f; --n3d-muted:#6b7785; --n3d-line:#e2e6ec; --n3d-bg:#f4f6f9; --n3d-card:#fff;
   --n3d-blue:#2f6fed; --n3d-green:#1c8a5c; --n3d-amber:#b45309; --n3d-red:#b42318;
   position:relative; display:flex; flex-direction:column; width:100%; height:100%; min-height:520px;
@@ -18,18 +18,18 @@
 /* ── 상단 바 ─────────────────────────────── */
 .n3d-top{
   display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 14px; min-height:54px;
-  background:linear-gradient(120deg,var(--n3d-navy) 0%,#1b436e 100%); color:#fff; flex:0 0 auto;
+  background:linear-gradient(120deg,var(--n3d-navy) 0%,#2c333e 100%); color:#fff; flex:0 0 auto;
 }
 .n3d-brand{display:flex; align-items:baseline; gap:8px; min-width:0}
 .n3d-brand b{font-size:16.5px; font-weight:800; letter-spacing:-.01em; white-space:nowrap}
-.n3d-brand .n3d-sub{font-size:12px; color:#b9cde2; white-space:nowrap}
+.n3d-brand .n3d-sub{font-size:12px; color:#c2c8d0; white-space:nowrap}
 .n3d-actions{display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-left:auto}
 .n3d-btn{
   display:inline-flex; align-items:center; gap:6px; padding:7px 11px; border-radius:8px; font-size:13px;
-  font-weight:700; cursor:pointer; border:1px solid #3c5f85; background:#1c4066; color:#eaf2fb;
+  font-weight:700; cursor:pointer; border:1px solid #3a414c; background:#1f242c; color:#eef0f2;
   white-space:nowrap; transition:background .15s,border-color .15s; text-decoration:none;
 }
-.n3d-btn:hover{background:#27537f; border-color:#5a82ab}
+.n3d-btn:hover{background:#2c333e; border-color:#4a5360}
 .n3d-btn.primary{background:var(--n3d-gold); border-color:var(--n3d-gold); color:#1c1405}
 .n3d-btn.primary:hover{background:#c39d49}
 .n3d-btn.gold-line{background:transparent; border-color:var(--n3d-gold); color:var(--n3d-gold-l)}
@@ -64,7 +64,7 @@
 .n3d-hint b{color:#fff}
 .n3d-toast{
   position:absolute; left:50%; top:54px; transform:translateX(-50%); z-index:20; padding:8px 14px; border-radius:9px;
-  background:#0f2743; color:#fff; font-size:12.5px; font-weight:600; box-shadow:0 6px 24px rgba(0,0,0,.35);
+  background:#111418; color:#fff; font-size:12.5px; font-weight:600; box-shadow:0 6px 24px rgba(0,0,0,.35);
   max-width:min(86%,520px); text-align:center; opacity:0; transition:opacity .2s; pointer-events:none;
 }
 .n3d-toast.show{opacity:1}
