@@ -96,7 +96,7 @@
   var COLORS = { '오피스': '#12a06b', '물류': '#2f6fed', '호텔': '#e5484d', '데이터센터': '#8b5cf6', '골프': '#eab308' };
   var LIB_URL = 'vendor/maplibre-gl.js';
   var CSS_URL = 'vendor/maplibre-gl.css';
-  var STYLE_URL = 'pilot3d/style.json';
+  var STYLE_URL = 'pilot3d/style.json?v=20270102a';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function fmtInt(v) { return (v == null || !isFinite(+v)) ? '—' : Math.round(+v).toLocaleString('ko-KR'); }
@@ -304,6 +304,38 @@
     if (!isFinite(z)) return 16.3;
     return Math.max(15.2, Math.min(19.2, z));
   }
+  /* 전체 보기(다건) 시작 위치 — 701건 전국을 fitBounds 로 한 번에 담으면 zoom 6.3 이 되어
+     3D 입체가 전혀 보이지 않고 점만 박힌 납작한 지도가 됩니다(2027-01-02 라이브 실측).
+     가장 밀집한 권역(±15km 이웃 수 최다)을 골라 그 권역이 화면에 차도록 확대해 엽니다. */
+  function densestCluster(pts) {
+    if (!pts.length) return { lng: 126.978, lat: 37.5665, zoom: 11.5 };
+    var R = 0.085;   /* ±8~9km — 이 구역 안 물건 수가 가장 많은 자리 */
+    var best = 0, bestN = -1;
+    for (var i = 0; i < pts.length; i++) {
+      var n = 0;
+      for (var j = 0; j < pts.length; j++) {
+        var dLng = (pts[j].lng - pts[i].lng) * Math.cos(pts[i].lat * Math.PI / 180), dLat = pts[j].lat - pts[i].lat;
+        if (Math.abs(dLng) <= R && Math.abs(dLat) <= R) n++;
+      }
+      if (n > bestN) { bestN = n; best = i; }
+    }
+    var cx = 0, cy = 0, k = 0, x0 = 999, x1 = -999, y0 = 999, y1 = -999;
+    for (var j2 = 0; j2 < pts.length; j2++) {
+      var eLng = (pts[j2].lng - pts[best].lng) * Math.cos(pts[best].lat * Math.PI / 180), eLat = pts[j2].lat - pts[best].lat;
+      if (Math.abs(eLng) <= R && Math.abs(eLat) <= R) {
+        cx += pts[j2].lng; cy += pts[j2].lat; k++;
+        if (pts[j2].lng < x0) x0 = pts[j2].lng; if (pts[j2].lng > x1) x1 = pts[j2].lng;
+        if (pts[j2].lat < y0) y0 = pts[j2].lat; if (pts[j2].lat > y1) y1 = pts[j2].lat;
+      }
+    }
+    if (!k) return { lng: 126.978, lat: 37.5665, zoom: 11.5 };
+    cx /= k; cy /= k;
+    var spanX = Math.max(0.03, (x1 - x0) * Math.cos(cy * Math.PI / 180)), spanY = Math.max(0.03, y1 - y0);
+    var span = Math.max(spanX, spanY);
+    var z = Math.log2(360 / span * 0.52 * 0.55);
+    z = Math.max(11.3, Math.min(13.2, z));   /* 최소 11.3 — 3D 건물 입체(building-3d minzoom 11)가 보이는 수준 */
+    return { lng: cx, lat: cy, zoom: Math.round(z * 100) / 100, n: k };
+  }
 
   /* ── 자산 3D 정보 패널 HTML ───────────────────────────────────────────── */
   function panelHTML(p, spec) {
@@ -451,7 +483,9 @@
       : '물건 ' + pts.length + '건 · 지금 2D 지도에 걸린 목록을 그대로 옮겼습니다 · 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대 · 핀을 누르면 자산 3D 정보';
     var bar = '<div class="p3bar" style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:#0e1c2c;border-bottom:1px solid #22344a;font-size:13px;flex:0 0 auto">' +
       '<b>' + title + '</b><span style="color:#9fb0c4">' + sub + '</span>' +
-      '<span style="flex:1"></span><button type="button" data-p3close style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">' + (single ? '닫기' : '2D 지도로 돌아가기') + '</button></div>';
+      '<span style="flex:1"></span>' +
+      (single ? '' : '<button type="button" data-p3fit style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">전체 보기</button>') +
+      '<button type="button" data-p3close style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">' + (single ? '닫기' : '2D 지도로 돌아가기') + '</button></div>';
     root.innerHTML = bar +
       '<div class="p3body"><div id="p3map" class="p3map"></div><aside id="p3panel" class="p3panel hide" aria-label="자산 3D 정보"></aside></div>' +
       '<div id="p3note" style="padding:6px 12px;background:#0e1c2c;border-top:1px solid #22344a;font-size:11.5px;color:#9fb0c4;flex:0 0 auto"></div>';
@@ -477,15 +511,68 @@
       try { if (S.map) setTimeout(function () { try { S.map.resize(); } catch (e) { } }, 30); } catch (e2) { }
     }
 
+    /* 다건 3D 지도에서 핀을 눌렀을 때 — 그 물건 자리로 날아가 3D 매스(필지·지하·램프·DEM)를 세웁니다 (2027-01-02).
+       단건 보기(🧊 3D로 보기)와 같은 레이어 구성을 핀 선택 때마다 다시 그립니다. */
+    function focusMass(x) {
+      var m2 = S.map; if (!m2 || !m2.isStyleLoaded || !m2.isStyleLoaded()) return;
+      var spec = x && x.p ? x.p.spec : null; if (!spec) return;
+      var parcel = parcelOf(x.p.id);
+      var pm = (parcel && spec) ? parcelMass(spec, parcel) : null;
+      var hM = Math.max(3, (spec.floorsAbove || 1) * (spec.fh || 10) + 0.5);
+      var mg = pm ? massGeoFrom(pm.rings, hM, tempColor(spec.temp), spec.name) : massGeojson(spec, x.lat, x.lng);
+      ['jk-dem-ext', 'jk-pad-ext', 'jk-parcel-line', 'jk-base-fill', 'jk-base-line', 'jk-base-lab', 'jk-ramp-fill', 'jk-ramp-line', 'jk-mass-outline', 'jk-mass-ext'].forEach(function (id) { try { if (m2.getLayer(id)) m2.removeLayer(id); } catch (e0) { } });
+      ['jk-dem', 'jk-pad', 'jk-parcel', 'jk-base', 'jk-ramp', 'jk-mass'].forEach(function (id) { try { if (m2.getSource(id)) m2.removeSource(id); } catch (e0) { } });
+      S.singleTerrain = null;
+      if (parcel) {
+        try {
+          m2.addSource('jk-parcel', { type: 'geojson', data: { type: 'FeatureCollection', features: parcel.rings.map(function (r) { return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [r] }, properties: {} }; }) } });
+          m2.addLayer({ id: 'jk-parcel-line', type: 'line', source: 'jk-parcel', paint: { 'line-color': '#ffffff', 'line-width': 1.6, 'line-opacity': 0.95, 'line-dasharray': [2, 1.4] } });
+        } catch (eP) { /* noop */ }
+      }
+      if (pm && pm.basement && pm.basement.length) {
+        try {
+          var bLab = '지하 ' + spec.floorsBelow + '층 · 약 ' + fmt1(spec.floorsBelow * 3.6) + 'm';
+          m2.addSource('jk-base', { type: 'geojson', data: { type: 'FeatureCollection', features: pm.basement.map(function (r) { return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [r] }, properties: { lab: bLab } }; }) } });
+          m2.addLayer({ id: 'jk-base-fill', type: 'fill', source: 'jk-base', paint: { 'fill-color': '#7c3aed', 'fill-opacity': 0.55 } });
+          m2.addLayer({ id: 'jk-base-line', type: 'line', source: 'jk-base', paint: { 'line-color': '#c4b5fd', 'line-width': 1.5, 'line-opacity': 0.95 } });
+          m2.addLayer({ id: 'jk-base-lab', type: 'symbol', source: 'jk-base', layout: { 'text-field': ['get', 'lab'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': '#ede9fe', 'text-halo-color': '#2e1065', 'text-halo-width': 1.6 } });
+        } catch (eB) { /* noop */ }
+      }
+      if (pm && pm.ramp) {
+        try {
+          m2.addSource('jk-ramp', { type: 'geojson', data: { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [pm.ramp] }, properties: {} }] } });
+          m2.addLayer({ id: 'jk-ramp-fill', type: 'fill', source: 'jk-ramp', paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.9 } });
+          m2.addLayer({ id: 'jk-ramp-line', type: 'line', source: 'jk-ramp', paint: { 'line-color': '#78350f', 'line-width': 1.2 } });
+        } catch (eR) { /* noop */ }
+      }
+      if (mg) {
+        try {
+          m2.addSource('jk-mass', { type: 'geojson', data: mg });
+          m2.addLayer({ id: 'jk-mass-outline', type: 'line', source: 'jk-mass', paint: { 'line-color': '#ffffff', 'line-width': 1.6, 'line-opacity': 0.85 } });
+          m2.addLayer({ id: 'jk-mass-ext', type: 'fill-extrusion', source: 'jk-mass', paint: { 'fill-extrusion-height': ['coalesce', ['get', 'h'], 10], 'fill-extrusion-base': 0, 'fill-extrusion-color': ['coalesce', ['get', 'color'], '#2f6fed'], 'fill-extrusion-opacity': 0.82, 'fill-extrusion-vertical-gradient': true } });
+        } catch (eE) { /* noop */ }
+      }
+      S.singleTerrain = { lat: x.lat, lng: x.lng, massGeo: mg, hSingle: hM, padRings: (parcel ? parcel.rings : (pm ? pm.rings : null)) };
+      try {
+        var z = fitZoom(x.lat, Math.max(Math.sqrt(spec.footprintM2 || 0) * 2.2, pm ? Math.sqrt(pm.areaM2) * 1.8 : 0));
+        m2.flyTo({ center: [x.lng, x.lat], zoom: z, pitch: 60, bearing: -18, speed: 0.9 });
+      } catch (eF) { /* noop */ }
+    }
+
     loadLib(function (err) {
       if (!S.root) return;
       if (err) { root.querySelector('#p3note').textContent = '3D 엔진(maplibre)을 불러오지 못했습니다 — 네트워크를 확인해 주세요.'; return; }
       var center = [126.978, 37.5665], zoom = 11.5;
+      var multiCluster = null;
       if (pts.length) {
-        var avglng = pts.reduce(function (s, x) { return s + x.lng; }, 0) / pts.length;
-        var avglat = pts.reduce(function (s, x) { return s + x.lat; }, 0) / pts.length;
-        center = [avglng, avglat];
-        zoom = single ? 16.3 : (pts.length === 1 ? 15 : 12.2);
+        if (single) {
+          center = [focused.lng, focused.lat]; zoom = 16.3;
+        } else if (pts.length === 1) {
+          center = [pts[0].lng, pts[0].lat]; zoom = 15;
+        } else {
+          multiCluster = densestCluster(pts);
+          center = [multiCluster.lng, multiCluster.lat]; zoom = multiCluster.zoom;
+        }
       }
       var singleSpec = single && focused.p.spec ? focused.p.spec : null;
       /* 필지(연속지적도) 경계 — 있으면 그 모양에 매스를 앉힙니다. 없으면 기존 정방형 추정. */
@@ -568,7 +655,7 @@
           if (go) go.addEventListener('click', function () { var id = pr.id; close(); if (S.onPick) S.onPick(id); });
           var hit = null;
           pts.forEach(function (x) { if (String(x.p.id) === String(pr.id)) hit = x; });
-          if (hit && !single) showPanel(hit);
+          if (hit && !single) { try { focusMass(hit); } catch (eFM) { /* noop */ } showPanel(hit); }
         });
         map.on('mouseenter', 'jk-assets-circle', function () { map.getCanvas().style.cursor = 'pointer'; });
         map.on('mouseleave', 'jk-assets-circle', function () { map.getCanvas().style.cursor = ''; });
@@ -586,9 +673,15 @@
           S.singleTerrain = { lat: focused.lat, lng: focused.lng, massGeo: massGeo, hSingle: hSingle, padRings: (singleParcel ? singleParcel.rings : (singleMass ? singleMass.rings : null)) };
           if (focused.p.spec) showPanel(focused);
         } else if (pts.length > 1) {
-          var b = new maplibregl.LngLatBounds();
-          pts.forEach(function (x) { b.extend([x.lng, x.lat]); });
-          try { map.fitBounds(b, { padding: 70, maxZoom: 14.5, pitch: 55, bearing: -18 }); } catch (e) { /* noop */ }
+          /* 2027-01-02 — 전체를 fitBounds 로 담으면 zoom 6.3(전국) 이 되어 3D 가 보이지 않습니다.
+             시작은 가장 밀집한 권역을 확대해 열고, 「전체 보기」를 누를 때만 전체를 담습니다. */
+          var fitAll = function () {
+            var b = new maplibregl.LngLatBounds();
+            pts.forEach(function (x) { b.extend([x.lng, x.lat]); });
+            try { map.fitBounds(b, { padding: 70, maxZoom: 14.5, pitch: 45, bearing: -18 }); } catch (e) { /* noop */ }
+          };
+          var fb2 = root.querySelector('[data-p3fit]');
+          if (fb2) fb2.addEventListener('click', fitAll);
         }
         var noteTxt;
         if (single && massGeo) {
@@ -596,7 +689,7 @@
         } else if (single) {
           noteTxt = '이 물건 한 건만 표시 — 면적이 없어 추정 매스는 그리지 않았습니다. 핀을 누르면 상세 열기 버튼이 나옵니다. · 배경: OpenFreeMap 벡터 타일·건물 입체';
         } else {
-          noteTxt = '핀을 누르면 자산 3D 정보 패널이 열립니다 · 배경: OpenFreeMap 벡터 타일·건물 입체 · 브이월드 3D 키는 이 화면에서 쓰지 않습니다.';
+          noteTxt = '핀을 누르면 자산 3D 정보 패널이 열립니다 · 가장 밀집한 권역(물건 ' + (multiCluster && multiCluster.n ? multiCluster.n : 0) + '건)부터 보여 줍니다 — 전국은 상단 「전체 보기」 · 배경: OpenFreeMap 벡터 타일·건물 입체 · 브이월드 3D 키는 이 화면에서 쓰지 않습니다.';
         }
         root.querySelector('#p3note').textContent = noteTxt;
       });

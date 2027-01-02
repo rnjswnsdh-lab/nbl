@@ -422,10 +422,14 @@
     var jobs = [];
     for (var ty = t.y0; ty <= t.y1; ty++) for (var tx = t.x0; tx <= t.x1; tx++) jobs.push([tx, ty]);
     if (typeof fetch !== 'function' || typeof document === 'undefined') { cb({ ok: false, error: '브라우저 아님' }); return; }
+    /* 2027-01-02 — 타일 응답이 없으면 9초에 끊고 다음 provider(open-meteo)로 넘어갑니다 */
+    var tCtl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var tTo = setTimeout(function () { try { if (tCtl) tCtl.abort(); } catch (e) { } }, 9000);
     Promise.all(jobs.map(function (xy) {
       var u = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + z + '/' + xy[0] + '/' + xy[1] + '.png';
-      return fetch(u, { mode: 'cors' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); });
+      return fetch(u, tCtl ? { mode: 'cors', signal: tCtl.signal } : { mode: 'cors' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); });
     })).then(function (blobs) {
+      clearTimeout(tTo);
       return Promise.all(blobs.map(function (b) {
         if (typeof createImageBitmap === 'function') return createImageBitmap(b);
         return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = URL.createObjectURL(b); });
@@ -464,15 +468,21 @@
       lats.push((lat - g.zs[r] * dLat).toFixed(6));
       lngs.push((lng + g.xs[c] * dLng).toFixed(6));
     }
-    var url = 'https://api.open-meteo.com/v1/elevation?latitude=' + lats.join(',') + '&longitude=' + lngs.join(',');
+    /* 2027-01-02 — Open-Meteo 는 한 요청에 좌표 100개까지만 받습니다(13×13=169 → HTTP 400). 100개씩 나눠 호출 */
+    var CHUNK = 100, chunks = [];
+    for (var ci = 0; ci < lats.length; ci += CHUNK) chunks.push([lats.slice(ci, ci + CHUNK), lngs.slice(ci, ci + CHUNK)]);
     var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     var to = setTimeout(function () { try { if (ctl) ctl.abort(); } catch (e) { } }, 9000);
-    fetch(url, ctl ? { signal: ctl.signal } : undefined).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function (j) {
+    Promise.all(chunks.map(function (ch) {
+      var url = 'https://api.open-meteo.com/v1/elevation?latitude=' + ch[0].join(',') + '&longitude=' + ch[1].join(',');
+      return fetch(url, ctl ? { signal: ctl.signal } : undefined).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (j) { return (j && j.elevation) || []; });
+    })).then(function (parts) {
       clearTimeout(to);
-      var el = (j && j.elevation) || [];
+      var el = [];
+      for (var k = 0; k < parts.length; k++) el = el.concat(parts[k]);
       if (el.length < n * n) throw new Error('표고 개수 부족');
       for (var i = 0; i < n * n; i++) if (!isFinite(+el[i])) throw new Error('표고 값 오류');
       var s = summarize(el.slice(0, n * n).map(function (v) { return +v; }), n, g.xs, g.zs, span);
@@ -551,7 +561,9 @@
     n = n || 7;
     var span = clamp(Math.round(num(spanM) || 240), 60, 900);
     var cfg = terrConfig();
-    var chain = cfg.provider === 'auto' || !cfg.provider ? ['vworld', 'terrarium', 'open-meteo'] : [cfg.provider, 'terrarium', 'open-meteo'];
+    /* 2027-01-02 — 브이월드 3D 엔진 DEM 이 라이브에서 매번 10초 넘게 지연(또는 실패)돼 '표고 조회 중…' 이 길게 남았습니다.
+       공개 DEM(terrarium 30m · 0.4초 → open-meteo 90m)을 먼저 쓰고 브이월드는 마지막 예비로 내립니다. */
+    var chain = cfg.provider === 'auto' || !cfg.provider ? ['terrarium', 'open-meteo', 'vworld'] : [cfg.provider, 'terrarium', 'open-meteo'];
     var seenP = {};
     chain = chain.filter(function (p) { if (!TERR_PROVIDERS[p] || seenP[p]) return false; seenP[p] = 1; return true; });
     var key = 'g|' + la.toFixed(5) + ',' + ln.toFixed(5) + '|' + span + '|' + n + '|' + cfg.provider + '|' + (cfg.vworldKey ? 'vw2' : '');
