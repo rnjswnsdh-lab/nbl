@@ -2957,11 +2957,11 @@
       (ex.length ? ' · <span class="read-ok">본문 발췌 ' + n(ex.length) + '문단</span>' : '') + '</div>' +
       '<h2 class="read-title">' + esc(a.title || '(제목 없음)') + '</h2>' +
       (bsm || sm ? '<p class="read-sum">' + esc(bsm || sm).replace(/\n/g, '<br>') + '</p>' : '') +
-      ((a.updates || []).length ? '<div class="read-upd" style="margin:0 0 14px;padding:10px 12px;border:1px solid #343c48;border-radius:8px;background:#181c22">' +
-        '<div class="mini" style="font-weight:700;color:#dfe4ea;margin-bottom:4px">갱신 주석 <span style="font-weight:400">— 뒤에 확인된 딜 진행 변경</span></div>' +
+      ((a.updates || []).length ? '<div class="read-upd" style="margin:0 0 14px;padding:10px 12px;border:1px solid #d9e1eb;border-radius:8px;background:#fbfcfe">' +
+        '<div class="mini" style="font-weight:700;color:#1f3b5c;margin-bottom:4px">갱신 주석 <span style="font-weight:400">— 뒤에 확인된 딜 진행 변경</span></div>' +
         (a.updates || []).map(function (u) {
           return '<p class="mini" style="margin:0 0 5px;line-height:1.65"><b>' + esc(u.at || '') + '</b> · ' + esc(u.text || '') +
-            ((u.src || u.url) ? ' <span style="color:#9aa3af">— ' + (u.url ? '<a href="' + esc(u.url) + '" target="_blank" rel="noopener noreferrer">' + esc(u.src || u.url) + ' ↗</a>' : esc(u.src || '')) + '</span>' : '') + '</p>';
+            ((u.src || u.url) ? ' <span style="color:#5b6b7d">— ' + (u.url ? '<a href="' + esc(u.url) + '" target="_blank" rel="noopener noreferrer">' + esc(u.src || u.url) + ' ↗</a>' : esc(u.src || '')) + '</span>' : '') + '</p>';
         }).join('') + '</div>' : '') +
       artRelatedHTML(a) +
       '<div class="read-body">' + exHTML + '</div>' +
@@ -3056,7 +3056,7 @@
     var cold = (MK.cap_assets || []);
     var ctotal = cdeals.length + cold.length;
     var tagPub = '<span class="tag tr">공개 리서치</span>';
-    var tagIm = '<span class="tag" style="background:#3a201e;color:#f0877d">IM 내부 참고</span>';
+    var tagIm = '<span class="tag" style="background:#fdeaea;color:#9a2a1f">IM 내부 참고</span>';
     h += '<div class="panel"><header><h2>캡레이트</h2><span class="sp"></span><span class="muted">출처·구분 배지 분리 · 권역 평균은 3건 이상일 때만</span></header><div class="body">';
     h += '<div class="mini" style="line-height:1.8">개별 거래사례 <b>' + n(ctotal) + '건</b> = 공개 리서치 ' + n(cdeals.length) + '건(Savills Korea Research &amp; Consultancy, 안양물류센터 매입 시장조사 2026.08.10 p38·p39) + 리츠 공시·보도 ' + n(cold.length) + '건. ' +
       '<b>IM 본건 Cap</b>은 내부 참고(비공개 IM)로 <b>구분 배지</b>를 달아 공개 리서치와 따로 표시합니다. 권역 평균은 표본 3건 이상일 때만 계산합니다.</div>';
@@ -5058,7 +5058,7 @@
     html += '</div></div>';
 
     html += '<div class="panel"><header><h2>메일 접수 → 검토 대기</h2><span class="sp"></span><span class="muted">' + esc(CFG.inbound.note) + '</span></header><div class="body">';
-    html += '<textarea id="mailPaste" rows="5" placeholder="받은 메일 내용을 그대로 붙여넣으세요. (회사 / 지역 / 면적 / 시기 / 평당 임대료가 있으면 자동으로 읽습니다)" style="width:100%;padding:11px;border:1px solid #343c48;border-radius:8px;font-size:14.5px;background:#14181e;color:#edf0f4"></textarea>';
+    html += '<textarea id="mailPaste" rows="5" placeholder="받은 메일 내용을 그대로 붙여넣으세요. (회사 / 지역 / 면적 / 시기 / 평당 임대료가 있으면 자동으로 읽습니다)" style="width:100%;padding:11px;border:1px solid #cfd7e2;border-radius:8px;font-size:14.5px"></textarea>';
     html += '<div style="margin-top:10px"><button class="btn primary sm" id="pasteBtn">검토 대기로 등록</button></div>';
     var inb = M.inbound();
     if (inb.length) {
@@ -5551,16 +5551,16 @@
       if (gfaM2 > 0) {
         var pct = regM2 / gfaM2 * 100, fill = Math.max(0, Math.min(100, pct));
         h += '<div style="margin:4px 0 8px">' +
-          '<div style="font-size:11.5px;color:#c2cad4;margin-bottom:3px"><b style="color:#edf0f4">연면적 대비 약 ' + pct.toFixed(1) + '%</b> — 등록 합계 ' + km(regM2) + '㎡ (' + km(regM2 / 3.305785) + '평) / 연면적 ' + km(gfaM2) + '㎡ (' + km(gfaM2 / 3.305785) + '평)</div>' +
-          '<div style="display:flex;height:11px;border-radius:6px;background:#2a313b;overflow:hidden"><div style="display:flex;height:100%;width:' + fill.toFixed(1) + '%">' +
+          '<div style="font-size:11.5px;color:#334155;margin-bottom:3px"><b style="color:#0f172a">연면적 대비 약 ' + pct.toFixed(1) + '%</b> — 등록 합계 ' + km(regM2) + '㎡ (' + km(regM2 / 3.305785) + '평) / 연면적 ' + km(gfaM2) + '㎡ (' + km(gfaM2 / 3.305785) + '평)</div>' +
+          '<div style="display:flex;height:11px;border-radius:6px;background:#e2e8f0;overflow:hidden"><div style="display:flex;height:100%;width:' + fill.toFixed(1) + '%">' +
           segs.map(function (sg, i) { return '<div title="' + esc(sg[0] + ' ' + km(sg[1]) + '㎡') + '" style="width:' + (sg[1] / regM2 * 100).toFixed(1) + '%;background:' + PAL[Math.min(i, PAL.length - 1)] + '"></div>'; }).join('') +
           '</div></div>' +
-          '<div style="font-size:10.5px;color:#949eab;margin-top:4px;line-height:1.6">' +
+          '<div style="font-size:10.5px;color:#64748b;margin-top:4px;line-height:1.6">' +
           segs.map(function (sg, i) { return '<span style="display:inline-block;margin-right:9px"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:' + PAL[Math.min(i, PAL.length - 1)] + ';margin-right:3px"></i>' + esc(sg[0]) + ' ' + km(sg[1]) + '㎡ (' + (sg[1] / regM2 * 100).toFixed(1) + '%)</span>'; }).join('') +
           '</div>' +
-          '<div style="font-size:10.5px;color:#838d9a;margin-top:3px">' + (pct > 100 ? '복수 인허가 중복 등록 가능 · 실제 임대율과 다를 수 있음' : '등록 면적 기준 · 실제 임대율과 다를 수 있음') + '</div></div>';
+          '<div style="font-size:10.5px;color:#94a3b8;margin-top:3px">' + (pct > 100 ? '복수 인허가 중복 등록 가능 · 실제 임대율과 다를 수 있음' : '등록 면적 기준 · 실제 임대율과 다를 수 있음') + '</div></div>';
       } else {
-        h += '<div style="margin:4px 0 8px;font-size:11.5px;color:#a9b2be"><b style="color:#edf0f4">등록 합계 ' + km(regM2) + '㎡ (' + km(regM2 / 3.305785) + '평)</b> · 연면적 미확인</div>';
+        h += '<div style="margin:4px 0 8px;font-size:11.5px;color:#475569"><b style="color:#0f172a">등록 합계 ' + km(regM2) + '㎡ (' + km(regM2 / 3.305785) + '평)</b> · 연면적 미확인</div>';
       }
     }
 

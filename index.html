@@ -19,7 +19,7 @@
      ============================================================================ -->
 <style>
   :root{
-    --navy:#111418; --navy-2:#1f242c; --navy-deep:#0b0d10; --gold:#b08d3f; --gold-l:#d9bd7d;
+    --navy:#0f2743; --navy-2:#17395f; --navy-deep:#071726; --gold:#b08d3f; --gold-l:#d9bd7d;
     --ink:#0f1b2a; --muted:#5b6b7d; --line:#dce3ec; --blue:#2f6fed;
   }
   *{box-sizing:border-box}
@@ -27,7 +27,7 @@
   html,body{margin:0;padding:0;height:100%}
   body{
     font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;
-    background:#0b0d10; color:var(--ink); -webkit-font-smoothing:antialiased; font-size:16px; line-height:1.5;
+    background:#071726; color:var(--ink); -webkit-font-smoothing:antialiased; font-size:16px; line-height:1.5;
   }
   button{font-family:inherit}
   .hide{display:none !important}
@@ -38,17 +38,17 @@
   /* ── 왼쪽 히어로 ─────────────────────────────────────────────── */
   .nblv2-hero{position:relative;overflow:hidden;color:#fff;
     background:
-      radial-gradient(90% 80% at 62% 38%,#2c333e 0%,#1a1e24 46%,#0d0f12 100%);
+      radial-gradient(90% 80% at 62% 38%,#123a61 0%,#0b2745 46%,#071a2f 100%);
     display:flex;min-height:100vh}
   .nblv2-hero:before{ /* 미세 망점 — 지도 위에 얹는 결 */
     content:"";position:absolute;inset:0;
-    background-image:radial-gradient(rgba(255,255,255,.09) 1px,transparent 1.2px);
+    background-image:radial-gradient(rgba(160,200,255,.10) 1px,transparent 1.2px);
     background-size:22px 22px;opacity:.35;pointer-events:none}
   .nblv2-hero-map{position:absolute;top:0;right:-4%;height:100%;width:auto;max-width:none;
     opacity:.98;pointer-events:none;user-select:none}
   .nblv2-hero:after{ /* 왼쪽 글자 가독성용 어둠 그라데이션 */
     content:"";position:absolute;inset:0;pointer-events:none;
-    background:linear-gradient(90deg,rgba(8,9,11,.86) 0%,rgba(8,9,11,.52) 34%,rgba(8,9,11,0) 62%)}
+    background:linear-gradient(90deg,rgba(6,20,36,.86) 0%,rgba(6,20,36,.52) 34%,rgba(6,20,36,0) 62%)}
   .nblv2-hero-inner{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:space-between;
     width:100%;padding:44px 48px 40px 56px;gap:28px}
 
@@ -56,7 +56,7 @@
   .nblv2-mark{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 11px;
     border:1.5px solid rgba(255,255,255,.82);border-radius:8px;font-weight:800;letter-spacing:.18em;
     font-size:13px;color:#fff;background:rgba(255,255,255,.04)}
-  .nblv2-hero-kicker{font-size:11.5px;letter-spacing:.2em;color:#a9b1bb;font-weight:700}
+  .nblv2-hero-kicker{font-size:11.5px;letter-spacing:.2em;color:#9db8d6;font-weight:700}
   .nblv2-hero-kicker b{color:var(--gold-l);font-weight:800}
 
   .nblv2-hero-mid{max-width:520px}
@@ -65,25 +65,25 @@
   .nblv2-hero-eyebrow:before{content:"";width:26px;height:2px;background:var(--gold-l);border-radius:2px}
   .nblv2-hero-mid h1{margin:0 0 18px;font-size:clamp(36px,3.7vw,54px);line-height:1.14;font-weight:800;
     letter-spacing:-.025em;color:#fff;text-shadow:0 2px 24px rgba(2,10,20,.5)}
-  .nblv2-hero-mid h1 em{font-style:normal;color:var(--gold-l)}
-  .nblv2-hero-sub{margin:0;color:#c3c9d1;font-size:15.5px;line-height:1.72;max-width:29em;letter-spacing:-.005em}
+  .nblv2-hero-mid h1 em{font-style:normal;color:#8cc0ff}
+  .nblv2-hero-sub{margin:0;color:#bcd0e4;font-size:15.5px;line-height:1.72;max-width:29em;letter-spacing:-.005em}
 
   .nblv2-hero-foot{display:flex;flex-direction:column;gap:16px}
-  .nblv2-stats{display:flex;margin:0;padding:0;list-style:none;border-top:1px solid rgba(255,255,255,.16);
-    border-bottom:1px solid rgba(255,255,255,.16);max-width:540px}
-  .nblv2-stats li{flex:1;padding:14px 0 15px 16px;border-left:1px solid rgba(255,255,255,.10)}
+  .nblv2-stats{display:flex;margin:0;padding:0;list-style:none;border-top:1px solid rgba(160,200,255,.22);
+    border-bottom:1px solid rgba(160,200,255,.22);max-width:540px}
+  .nblv2-stats li{flex:1;padding:14px 0 15px 16px;border-left:1px solid rgba(160,200,255,.16)}
   .nblv2-stats li:first-child{border-left:0;padding-left:0}
   .nblv2-stats b{display:block;font-size:clamp(22px,2vw,30px);font-weight:800;letter-spacing:-.02em;color:#fff;line-height:1.15}
-  .nblv2-stats span{display:block;margin-top:2px;font-size:12px;color:#9aa3ad;font-weight:600;letter-spacing:.02em}
-  .nblv2-hero-note{margin:0;font-size:12px;line-height:1.6;color:#8d949e}
-  .nblv2-hero-note b{color:#c9cfd7;font-weight:700}
+  .nblv2-stats span{display:block;margin-top:2px;font-size:12px;color:#9db8d6;font-weight:600;letter-spacing:.02em}
+  .nblv2-hero-note{margin:0;font-size:12px;line-height:1.6;color:#7f9cbd}
+  .nblv2-hero-note b{color:#b6cde6;font-weight:700}
 
   /* ── 오른쪽 흰 인증 패널 ──────────────────────────────────────── */
   .nblv2-formside{background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
     padding:40px 36px 30px;position:relative}
   .nblv2-formside:before{ /* NAI 톤 — 아주 옅은 상단 블루 라인 */
     content:"";position:absolute;left:0;top:0;right:0;height:3px;
-    background:linear-gradient(90deg,var(--navy) 0%,var(--gold) 55%,rgba(176,141,63,0) 100%);opacity:.9}
+    background:linear-gradient(90deg,var(--navy) 0%,#2f6fed 55%,rgba(47,111,237,0) 100%);opacity:.9}
   .nblv2-card{width:100%;max-width:396px}
   .nblv2-badge-row{display:flex;align-items:center;gap:9px;margin-bottom:22px}
   .nblv2-chip{display:inline-flex;align-items:center;height:26px;padding:0 8px;border:1.5px solid var(--navy);
@@ -139,7 +139,7 @@
     .nblv2-hero{min-height:0}
     .nblv2-hero-inner{padding:20px 20px 18px;gap:18px}
     .nblv2-hero-map{right:-14px;top:50%;transform:translateY(-50%);height:286px;width:286px;opacity:.95}
-    .nblv2-hero:after{background:linear-gradient(90deg,rgba(8,9,11,.9) 0%,rgba(8,9,11,.62) 52%,rgba(8,9,11,.12) 100%)}
+    .nblv2-hero:after{background:linear-gradient(90deg,rgba(6,20,36,.9) 0%,rgba(6,20,36,.62) 52%,rgba(6,20,36,.12) 100%)}
     .nblv2-hero-eyebrow{margin-bottom:10px;font-size:11.5px}
     .nblv2-hero-mid h1{font-size:30px;margin-bottom:0}
     .nblv2-hero-sub{display:none}
@@ -174,7 +174,7 @@
 <section id="nblGate" class="nblv2-gate" aria-label="접속 인증">
 
   <section class="nblv2-hero" aria-label="NAI 비스킷 로지스틱스">
-    <img class="nblv2-hero-map" src="assets/bg-logistics.svg?v=20270102a" alt="" aria-hidden="true">
+    <img class="nblv2-hero-map" src="assets/bg-logistics.svg" alt="" aria-hidden="true">
     <div class="nblv2-hero-inner">
       <header class="nblv2-hero-top">
         <span class="nblv2-mark">NBL</span>
@@ -240,7 +240,7 @@
 <div id="loginScreen" class="nblv2-gate nblv2-login hide" hidden aria-label="본인 인증">
 
   <section class="nblv2-hero" aria-hidden="true">
-    <img class="nblv2-hero-map" src="assets/bg-logistics.svg?v=20270102a" alt="" aria-hidden="true">
+    <img class="nblv2-hero-map" src="assets/bg-logistics.svg" alt="" aria-hidden="true">
     <div class="nblv2-hero-inner">
       <header class="nblv2-hero-top">
         <span class="nblv2-mark">NBL</span>

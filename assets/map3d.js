@@ -429,7 +429,7 @@
     var focusKey = opts.focus ? String(opts.focus) : '';
     var root = document.createElement('div');
     root.className = 'p3wrap';
-    root.style.cssText = 'position:fixed;inset:0;z-index:9990;background:#0b0d0f;color:#fff;display:flex;flex-direction:column';
+    root.style.cssText = 'position:fixed;inset:0;z-index:9990;background:#0b1420;color:#fff;display:flex;flex-direction:column';
     var pts = [], seen = {};
     S.items.forEach(function (p) {
       var lat = Number(p.lat), lng = Number(p.lng);
@@ -449,12 +449,12 @@
     var sub = single
       ? '이 물건 3D 보기 · 드래그=이동, 오른쪽 드래그=회전, 휠=확대'
       : '물건 ' + pts.length + '건 · 지금 2D 지도에 걸린 목록을 그대로 옮겼습니다 · 드래그=이동, 오른쪽 드래그=회전·기울기, 휠=확대 · 핀을 누르면 자산 3D 정보';
-    var bar = '<div class="p3bar" style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:#121519;border-bottom:1px solid #2a3038;font-size:13px;flex:0 0 auto">' +
+    var bar = '<div class="p3bar" style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:#0e1c2c;border-bottom:1px solid #22344a;font-size:13px;flex:0 0 auto">' +
       '<b>' + title + '</b><span style="color:#9fb0c4">' + sub + '</span>' +
-      '<span style="flex:1"></span><button type="button" data-p3close style="border:1px solid #333a44;background:#1d232b;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">' + (single ? '닫기' : '2D 지도로 돌아가기') + '</button></div>';
+      '<span style="flex:1"></span><button type="button" data-p3close style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">' + (single ? '닫기' : '2D 지도로 돌아가기') + '</button></div>';
     root.innerHTML = bar +
       '<div class="p3body"><div id="p3map" class="p3map"></div><aside id="p3panel" class="p3panel hide" aria-label="자산 3D 정보"></aside></div>' +
-      '<div id="p3note" style="padding:6px 12px;background:#121519;border-top:1px solid #2a3038;font-size:11.5px;color:#9aa3ad;flex:0 0 auto"></div>';
+      '<div id="p3note" style="padding:6px 12px;background:#0e1c2c;border-top:1px solid #22344a;font-size:11.5px;color:#9fb0c4;flex:0 0 auto"></div>';
     document.body.appendChild(root);
     document.body.style.overflow = 'hidden';
     S.root = root; S.open = true;
@@ -563,7 +563,7 @@
           var pr = f.properties || {};
           var el = root.querySelector('#p3note');
           el.innerHTML = '<b>' + esc(pr.name) + '</b> · ' + esc(pr.sub) +
-            ' <button type="button" data-p3go style="margin-left:8px;border:1px solid #333a44;background:#1d232b;color:#fff;border-radius:6px;padding:2px 8px;cursor:pointer">상세 열기</button>';
+            ' <button type="button" data-p3go style="margin-left:8px;border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:6px;padding:2px 8px;cursor:pointer">상세 열기</button>';
           var go = el.querySelector('[data-p3go]');
           if (go) go.addEventListener('click', function () { var id = pr.id; close(); if (S.onPick) S.onPick(id); });
           var hit = null;
