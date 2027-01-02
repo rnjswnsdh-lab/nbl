@@ -46,12 +46,19 @@
     if (!name) return '<span class="mini">미지정</span>';
     return '<span class="owner"><span class="dot">' + esc(firstChar(name)) + '</span>' + esc(name) + '</span>';
   }
-  function ageCell(item) {
-    var g = M.gapDays(item);
-    var label = item.updated || M.lastTouch(item) || '';
-    if (g === null) return '<span class="tag warn">기록 없음</span>';
-    if (g >= (CFG.gapDays || 30)) return '<span class="stale" title="' + CFG.gapDays + '일 이상 갱신 없음">' + g + '일</span><span class="mini"> ' + esc(label) + '</span>';
-    return '<span class="mini">' + esc(label || '—') + '</span>';
+  /* 2027-01-02 A안(준오님 확정) — 물건·부지·개발·임대 리스팅 등 정적 기준 데이터는
+     경고 배지 없이 초기 적재일 기준일(as-of)만 차분히 표시합니다. */
+  function asOfCell(item) {
+    var d = M.asOfDate ? M.asOfDate(item) : (item.updated || item.created || '');
+    if (!d) return '<span class="mini">기준일 미상</span>';
+    return '<span class="mini" title="데이터 기준일">기준 ' + esc(dt(d)) + '</span>';
+  }
+  /* 활동 기록(TR·화주) 전용 30일 경고 — 실제 활동 기록이 30일 이상 없을 때만 표시합니다. */
+  function actAgeCell(item) {
+    var g = M.activityGapDays ? M.activityGapDays(item) : null;
+    if (g === null) return '<span class="mini">' + esc(dt(M.asOfDate(item)) || '—') + '</span>';
+    if (g >= (CFG.gapDays || 30)) return '<span class="stale" title="' + CFG.gapDays + '일 이상 활동 기록 없음">' + g + '일 미갱신</span><span class="mini"> ' + esc(M.lastActivityTouch(item)) + '</span>';
+    return '<span class="mini">' + esc(M.lastActivityTouch(item)) + '</span>';
   }
   function isMine(item) { return M.me() && item.owner === M.me().name; }
 
@@ -270,8 +277,9 @@
     var mine = allItems.filter(isMine);
     var inbound = M.inbound().filter(function (x) { return x.status === '검토 대기'; });
     var drafts = M.requests().filter(function (r) { return r.status === '초안'; });
-    var topStale = allItems.filter(function (x) { return M.gapDays(x) !== null; }).sort(function (a, b) {
-      var A = M.lastTouch(a), B = M.lastTouch(b);
+    /* 2027-01-02 A안 — 활동 공백 확인 대상은 실제 활동 기록이 있는 TR·매입·화주만입니다. */
+    var topStale = allItems.filter(function (x) { return M.isActivityRecord(x) && M.activityGapDays(x) !== null; }).sort(function (a, b) {
+      var A = M.lastActivityTouch(a), B = M.lastActivityTouch(b);
       return A < B ? -1 : A > B ? 1 : 0;
     }).slice(0, 6);
 
@@ -291,24 +299,24 @@
     /* 2027-01-01 — 홈의 '최근 활동' 패널은 뺐습니다(준오님 지시). 활동 이력은 운영 탭에 그대로 있습니다.
        '오늘 확인할 것' 과 '데이터 원본' 은 운영성 내용이라 관리자 화면에만 보입니다(일반 모드 숨김). */
     if (adm) {
-      var noDate = allItems.filter(function (x) { return M.gapDays(x) === null; });
-      var left = '<div class="panel"><header><h2>오늘 확인할 것</h2><span class="sp"></span><span class="muted">활동 공백 ' + (CFG.gapDays) + '일 기준</span></header><div class="body">' +
+      var noDate = allItems.filter(function (x) { return !M.asOfDate(x); });
+      var left = '<div class="panel"><header><h2>오늘 확인할 것</h2><span class="sp"></span><span class="muted">활동 기록 ' + (CFG.gapDays) + '일 기준</span></header><div class="body">' +
         '<div class="stat-row">' +
         '<div class="stat"><b>' + n(stale.length) + '</b><span>활동 공백 (' + CFG.gapDays + '일+)</span></div>' +
-        '<div class="stat"><b>' + n(noDate.length) + '</b><span>갱신 기록 없음</span></div>' +
+        '<div class="stat"><b>' + n(noDate.length) + '</b><span>기준일 미상</span></div>' +
         '<div class="stat"><b>' + n(drafts.length) + '</b><span>요청 초안(발송 전)</span></div>' +
         '<div class="stat"><b>' + n(inbound.length) + '</b><span>메일 검토 대기</span></div>' +
         '<div class="stat"><b>' + n(M.requests().filter(function (r) { return r.status === '회신 접수'; }).length) + '</b><span>회신 접수</span></div>' +
         '</div>';
       if (topStale.length) {
-        left += '<div class="sectitle">최근 갱신이 오래된 건 — 담당·갱신일 확인</div><table><tbody>';
+        left += '<div class="sectitle">활동 기록이 오래된 TR·화주 — 담당·활동일 확인</div><table><tbody>';
         topStale.forEach(function (x) {
           left += '<tr ' + (x._type === 'shippers' ? 'data-shipdetail="' + esc(x.id) + '"' : 'data-open="' + esc(x._type) + ':' + esc(x.id) + '"') + '><td class="c-name">' + esc(x.company || x.name || x.title) +
             '<span class="sub">' + esc(x.region || '') + ' · ' + typeLabel(x._type) + '</span></td>' +
-            '<td class="num">' + ageCell(x) + '</td><td style="width:110px">' + ownerChip(x.owner) + '</td></tr>';
+            '<td class="num">' + actAgeCell(x) + '</td><td style="width:110px">' + ownerChip(x.owner) + '</td></tr>';
         });
         left += '</tbody></table>';
-      } else left += '<p class="empty-inline">갱신 이력이 있는 건이 없습니다.</p>';
+      } else left += '<p class="empty-inline">활동 기록이 있는 TR·화주가 없습니다.</p>';
       left += '</div></div>';
 
       /* '최근 활동' 패널을 뺀 뒤 오른쪽 칸이 비어 보이지 않도록, 오늘 확인할 것·데이터 원본을 각각 전체 폭 패널로 쌓습니다. */
@@ -400,6 +408,9 @@
       var p = prof[x.id];
       var ctag = p.contactStat.n ? '<span class="tag done">' + p.contactStat.n + '명</span><span class="mini" style="display:block;margin-top:2px">이메일 ' + p.contactStat.mail + '</span>' : '<span class="miss" title="비공개 컨택 미등록 — 운영 탭에서 컨택 묶음을 불러오면 채워집니다">미확보</span>';
       var st = p.stage;
+      /* 2027-01-02 A안 — 활동 기록이 30일 넘게 없을 때만 경고 배지를 답니다(초기 적재일 기준 아님). */
+      var stGap = (st.last && st.last.date && M.gapOfDate) ? M.gapOfDate(st.last.date) : null;
+      var stWarn = (stGap !== null && stGap >= (CFG.gapDays || 30)) ? ' <span class="tag warn" title="' + CFG.gapDays + '일 이상 새 활동 기록이 없습니다">' + stGap + '일 미갱신</span>' : '';
       html += '<tr data-shipdetail="' + esc(x.id) + '" title="누르면 화주 상세가 열립니다">' +
         '<td class="c-name"><button type="button" class="linkish" data-shipdetail="' + esc(x.id) + '">' + esc(x.company) + '</button>' + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.role || '') + '</span></td>' +
         '<td>' + miss(x.industry) + '</td><td>' + miss(x.region) + (p.regionFrom ? ' <span class="mini">(센터 ' + p.regionFrom.n + ')</span>' : '') + '</td>' +
@@ -407,7 +418,7 @@
         '<td>' + miss(x.expansion) + '</td>' +
         '<td>' + demandChip(p) + '</td>' +
         (adm ? '<td class="mini">' + ctag + '</td>' +
-        '<td>' + (st.n ? '<span class="tag ' + (st.n >= 4 ? 'done' : (st.n >= 2 ? 'tr' : '')) + '">' + esc(st.label) + '</span><span class="mini" style="display:block;margin-top:2px">' + (st.last ? esc(st.last.date) : '') + '</span>' : '<span class="miss">미확보</span>') + '</td>' +
+        '<td>' + (st.n ? '<span class="tag ' + (st.n >= 4 ? 'done' : (st.n >= 2 ? 'tr' : '')) + '">' + esc(st.label) + '</span>' + stWarn + '<span class="mini" style="display:block;margin-top:2px">' + (st.last ? esc(st.last.date) : '') + '</span>' : '<span class="miss">미확보</span>') + '</td>' +
         '<td class="num">' + p.filled + '/' + p.total + '</td>' +
         '<td>' + ownerChip(x.owner || (M.assignees('shippers', x.id)[0] || '')) + '</td>' : '') + '</tr>';
     });
@@ -613,13 +624,13 @@
         '<select id="temp"><option value="">전체 온도</option>' + opts(regionList(leases, 'temp'), F.temp) + '</select>' +
         '<span class="sp"></span><span class="mini">' + n(list.length) + '건</span>' +
         (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '') + '</div>';
-      html += '<div class="panel"><div class="tbl-wrap"><table class="fx lse"><thead><tr><th>물건</th><th>권역</th><th>온도</th><th class="num">임대 가능</th><th class="num">임대료</th><th>상태</th><th>갱신</th></tr></thead><tbody>';
+      html += '<div class="panel"><div class="tbl-wrap"><table class="fx lse"><thead><tr><th>물건</th><th>권역</th><th>온도</th><th class="num">임대 가능</th><th class="num">임대료</th><th>상태</th><th>기준일</th></tr></thead><tbody>';
       if (!list.length) html += '<tr><td colspan="7" class="empty">조건에 맞는 리스팅이 없습니다.</td></tr>';
       list.slice(0, 400).forEach(function (x) {
         html += '<tr data-open="lease:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
           '<td>' + esc(x.region || '') + '</td><td>' + esc(x.temp || '') + '</td>' +
           '<td class="num">' + py(x.avail) + '</td><td class="num">' + money(x.rent) + '</td>' +
-          '<td><span class="tag lm">' + esc(x.status || '') + '</span></td><td class="mini">' + esc(dt(x.updated)) + '</td></tr>';
+          '<td><span class="tag lm">' + esc(x.status || '') + '</span></td><td>' + asOfCell(x) + '</td></tr>';
       });
       html += '</tbody></table></div>' + (list.length > 400 ? '<div class="body mini">앞 400건만 표시합니다. 검색으로 좁혀 주세요.</div>' : '') + '</div>';
       return html;
@@ -643,11 +654,11 @@
           '<span class="mini">' + Object.keys(bands).map(function (b) { return b + ' ' + bands[b]; }).join(' · ') + '</span>' +
           '<span class="n">' + n(rows.length) + '건 ' + (open === r ? '▾' : '▸') + '</span></button>';
         if (open === r) {
-          h3 += '<div class="inside"><table class="fx mpl"><thead><tr><th>부지</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>갱신</th>' + (admLM ? '<th>담당</th>' : '') + '</tr></thead><tbody>';
+          h3 += '<div class="inside"><table class="fx mpl"><thead><tr><th>부지</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>기준일</th>' + (admLM ? '<th>담당</th>' : '') + '</tr></thead><tbody>';
           rows.forEach(function (x) {
             h3 += '<tr data-open="mpl:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
               '<td>' + esc(x.zone || '—') + '</td><td class="num">' + py(x.size_py) + '</td>' +
-              '<td><span class="tag mpl">' + esc(x.status || '') + '</span></td><td>' + ageCell(x) + '</td>' + (admLM ? '<td>' + ownerChip(x.owner) + '</td>' : '') + '</tr>';
+              '<td><span class="tag mpl">' + esc(x.status || '') + '</span></td><td>' + asOfCell(x) + '</td>' + (admLM ? '<td>' + ownerChip(x.owner) + '</td>' : '') + '</tr>';
           });
           h3 += '</tbody></table></div>';
         }
@@ -671,7 +682,7 @@
       (admLM ? '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' : '') +
       '<span class="sp"></span><span class="mini">' + n(list2.length) + '건</span>' +
       (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '') + '</div>';
-    html2 += '<div class="panel"><div class="tbl-wrap"><table class="fx prp"><thead><tr><th>물건</th><th>구분</th><th>권역</th><th class="num">규모</th><th>상태</th><th>갱신</th>' + (admLM ? '<th>담당</th>' : '') + '</tr></thead><tbody>';
+    html2 += '<div class="panel"><div class="tbl-wrap"><table class="fx prp"><thead><tr><th>물건</th><th>구분</th><th>권역</th><th class="num">규모</th><th>상태</th><th>기준일</th>' + (admLM ? '<th>담당</th>' : '') + '</tr></thead><tbody>';
     if (!list2.length) html2 += '<tr><td colspan="' + (admLM ? 7 : 6) + '" class="empty">등록된 물건이 없습니다.</td></tr>';
     list2.forEach(function (x) {
       var isLm = (x._type === 'lm') || /임대/.test(x.status || '');
@@ -679,7 +690,7 @@
         '<td><span class="tag ' + (isLm ? 'lm' : 'dev') + '">' + esc(isLm ? '임대' : (x.sub || '물류센터')) + '</span></td>' +
         '<td>' + esc(x.region || '') + '</td>' +
         '<td class="num">' + esc(shortScale(x) || py(x.size_py) || '') + '</td><td title="' + esc(x.status || '') + '">' + esc(x.status || '') + '</td>' +
-        '<td>' + ageCell(x) + '</td>' + (admLM ? '<td>' + ownerChip(x.owner) + '</td>' : '') + '</tr>';
+        '<td>' + asOfCell(x) + '</td>' + (admLM ? '<td>' + ownerChip(x.owner) + '</td>' : '') + '</tr>';
     });
     html2 += '</tbody></table></div></div>';
     var zc = {}, zCount = 0;
@@ -724,13 +735,13 @@
       '<select id="region"><option value="">전체 용도지역</option>' + opts(zones, F.region) + '</select>' +
       '<span class="sp"></span><span class="mini">' + n(list.length) + ' / ' + n(all.length) + '건</span>' +
       admOnly('<button class="btn sm line" id="csvBtn">CSV</button>') + '</div>';
-    html += '<div class="panel"><div class="tbl-wrap"><table class="fx devt"><thead><tr><th>물건</th><th>소재지</th><th>용도지역</th><th>주용도</th><th>단계</th><th>허가일</th><th class="num">연면적</th><th>갱신</th></tr></thead><tbody>';
+    html += '<div class="panel"><div class="tbl-wrap"><table class="fx devt"><thead><tr><th>물건</th><th>소재지</th><th>용도지역</th><th>주용도</th><th>단계</th><th>허가일</th><th class="num">연면적</th><th>기준일</th></tr></thead><tbody>';
     if (!list.length) html += '<tr><td colspan="8" class="empty">조건에 맞는 건이 없습니다.</td></tr>';
     list.forEach(function (x) {
       html += '<tr data-open="dev:' + esc(x.id) + '" title="누르면 오른쪽 상세 패널이 열립니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '</td>' +
         '<td class="mini">' + esc(x.address || '') + '</td><td>' + esc(x.zone || '—') + '</td><td>' + esc(x.use || '—') + '</td>' +
         '<td><span class="tag ' + (x.stage === '공사중' ? 'dev' : 'warn') + '">' + esc(x.stage || x.status) + '</span></td>' +
-        '<td class="mini">' + esc(x.permit || '—') + '</td><td class="num">' + esc(x.gfa || x.scale || '') + '</td><td>' + ageCell(x) + '</td></tr>';
+        '<td class="mini">' + esc(x.permit || '—') + '</td><td class="num">' + esc(x.gfa || x.scale || '') + '</td><td>' + asOfCell(x) + '</td></tr>';
     });
     html += '</tbody></table></div></div>';
     /* 2027-01-01 — 주용도가 데이터센터인 건은 화면에서 제외했으므로(store.js isNonLogiDC) 안내문도 실제 건수로 다시 셉니다. */
@@ -1407,7 +1418,8 @@
     }
     add('주소', x.address);
     add('좌표', (x.lat != null && x.lng != null) ? (+x.lat).toFixed(5) + ', ' + (+x.lng).toFixed(5) : '좌표 미확정');
-    add('최종 갱신', x.updated);
+    if (M.isActivityType && M.isActivityType(t)) add('최근 갱신', x.updated);
+    else add('기준일', x.updated || '기준일 미상');
     return rows;
   }
   function kmapKakaoUrl(x) {
@@ -1425,7 +1437,7 @@
     if (x.status) badges.push('<span class="mbadge" style="background:' + kmapStatusColor(x.status) + '">' + esc(x.status) + '</span>');
     if (x.sub && x.sub !== x.status) badges.push('<span class="mbadge type">' + esc(x.sub) + '</span>');
     if (t === 'tr' && x.deal) badges.push('<span class="mbadge type">' + esc(x.deal) + '</span>');
-    if (admOn() && M.isStale && M.isStale(x)) badges.push('<span class="mbadge warn">' + M.gapDays(x) + '일 미갱신</span>');
+    if (admOn() && M.isStale && M.isStale(x)) badges.push('<span class="mbadge warn">' + M.activityGapDays(x) + '일 미갱신</span>');
     var note = x.notes || x.memo || x.expansion || '';
     var url = kmapKakaoUrl(x);
     var html = '';
@@ -1654,7 +1666,7 @@
       '<span class="sp"></span><button type="button" class="mp-x" data-kclose aria-label="닫기">×</button></div>';
     h += '<h2 class="vs-t">' + esc(sh.company) + '</h2>';
     h += '<div class="vs-loc">' + esc(sh.industry || '업종 미확인') + (sh.role ? ' · ' + esc(sh.role) : '') + '</div>';
-    h += '<div class="vs-loc mini">권역 ' + esc(sh.region || '미확인') + ' · 센터 ' + esc(sh.centers || '—') + '곳 · 갱신 ' + esc(sh.updated || '') + '</div>';
+    h += '<div class="vs-loc mini">권역 ' + esc(sh.region || '미확인') + ' · 센터 ' + esc(sh.centers || '—') + '곳 · 기준 ' + esc(sh.updated || '미상') + '</div>';
     h += '<div class="mp-scroll">';
     h += '<section class="vsec"><h4>화주 정보</h4><div class="vkv">';
     function rw(k, v) { if (v) h += '<div class="vr2"><span>' + k + '</span><b>' + esc(v) + '</b></div>'; }
@@ -5241,7 +5253,10 @@
   }
   function activityHTML(ent, it) {
     var list = M.activitiesOf(ent, it.id), st = M.stageOf(ent, it.id), can = M.canEditEntity(ent, it.id);
-    var h = '<div class="sectitle">활동 기록 (날짜·참석·논의·다음 액션)' + (list.length ? ' <span class="mini">' + list.length + '건</span>' : '') + '</div>';
+    /* 2027-01-02 A안 — 실제 활동 기록(미팅·통화·메일 등)이 30일 넘게 없을 때만 경고 배지를 붙입니다. */
+    var lastGap = (list.length && list[0].date && M.gapOfDate) ? M.gapOfDate(list[0].date) : null;
+    var actWarn = (M.isActivityType && M.isActivityType(ent) && lastGap !== null && lastGap >= (CFG.gapDays || 30)) ? ' <span class="tag warn" title="' + CFG.gapDays + '일 이상 새 활동 기록이 없습니다">' + lastGap + '일 미갱신</span>' : '';
+    var h = '<div class="sectitle">활동 기록 (날짜·참석·논의·다음 액션)' + (list.length ? ' <span class="mini">' + list.length + '건</span>' : '') + actWarn + '</div>';
     h += '<div class="stg"><span class="stg-l">진행 단계</span><b>' + esc(st.label) + '</b>' +
       '<span class="stg-bar">' + M.STAGES.map(function (s, i) { return '<i class="' + (i <= st.n ? 'on' : '') + '" title="' + esc(s) + '"></i>'; }).join('') + '</span></div>';
     if (can) h += activityForm(ent, it);
@@ -5356,9 +5371,10 @@
     var p = M.shipProfile(sh);
     var adm = admOn();
     var srows = [['업종', sh.industry], ['역할', sh.role], ['권역', sh.region], ['사용 센터', (p.sites.length ? p.sites.length + '곳' : (sh.centers ? sh.centers + '곳' : ''))],
-      ['온도', sh.temp], ['최근 갱신', sh.updated]];
+      ['온도', sh.temp], ['기준일', sh.updated || '기준일 미상']];
     if (adm) srows.push(['담당', M.assignees('shippers', sh.id).join(', ') || sh.owner]);
-    var body = '<div class="sd-kv">' +
+    var sbody = (adm && M.isStale && M.isStale(sh)) ? '<div style="margin-bottom:8px"><span class="tag warn" title="' + CFG.gapDays + '일 이상 새 활동 기록이 없습니다">' + M.activityGapDays(sh) + '일 미갱신</span></div>' : '';
+    var body = sbody + '<div class="sd-kv">' +
       srows.map(function (r) { return '<div class="sd-k"><span>' + r[0] + '</span><b>' + (r[1] ? esc(r[1]) : '<span class="miss">미확보</span>') + '</b></div>'; }).join('') +
       '</div>' + entitySections('shippers', sh) ;
     F.detail = { type: 'shippers', id: sh.id };
@@ -5581,7 +5597,7 @@
     var adm = admOn();
     var html = '<div style="margin-bottom:10px">' + (kbOpen ? '<span class="tag kb">KB 물건</span> ' : '') + '<span class="tag">' + typeLabel(type) + '</span> ' +
       (adm && it._local ? '<span class="tag local">직접 등록</span>' : '') +
-      (adm && M.isStale(it) ? ' <span class="tag warn">' + M.gapDays(it) + '일 미갱신</span>' : '') + '</div>';
+      (adm && M.isStale(it) ? ' <span class="tag warn">' + M.activityGapDays(it) + '일 미갱신</span>' : '') + '</div>';
     html += detailLinksHTML(type, it);
     html += '<dl class="kv">';
     function row(k, v) { if (v) html += '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>'; }
@@ -5603,7 +5619,9 @@
         }).join('') + '</ul>';
       }
     }
-    row('갱신', it.updated || it.created);
+    /* 2027-01-02 A안 — 활동 기록(TR·화주)은 활동 경고를, 물건·부지·개발·임대는 기준일(as-of)을 씁니다. */
+    if (M.isActivityRecord && M.isActivityRecord(it)) row('최근 갱신', it.updated || it.created);
+    else row('기준일', it.updated || it.created || '기준일 미상');
     if (adm) row('담당', it.owner || '미지정');
     html += '</dl>';
     if (window.NBL_NLIC) { try { html += nlicTenantsHTML(it); } catch (eNlic) { /* noop */ } }
@@ -6904,7 +6922,7 @@
      · data/nbl_articles.js(아티클) · data/nbl_review.js(개략설계) · data/korea_paths.js(지도 SVG 경계)
      · 받는 대로 refreshSources() 로 다시 읽고, 모달을 열고 있지 않으면 현재 화면만 다시 그립니다. */
   (function loadExtraData() {
-    var VER = '20270102a';
+    var VER = '20270102b';
     var EXTRA = ['data/nbl_articles.js', 'data/nbl_review.js', 'data/korea_paths.js'];
     var waiting = EXTRA.length, got = false;
     function apply() {

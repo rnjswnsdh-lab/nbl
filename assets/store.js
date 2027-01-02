@@ -202,7 +202,44 @@
     var d = (new Date(today()) - new Date(t)) / 86400000;
     return isFinite(d) ? Math.floor(d) : null;
   }
-  function isStale(item) { var g = gapDays(item); return g !== null && g >= (CFG.gapDays || 30); }
+  /* 2027-01-02 A안(준오님 확정) — 30일 '미갱신' 경고는 실제 영업 활동 기록(TR·매입·화주)에만 남깁니다.
+     물건·부지·개발·임대 리스팅 같은 정적 기준 데이터는 초기 적재일 기준일(as-of)만 조용히 표시합니다.
+     · 활동 신호: 활동 기록(S.acts: 미팅·통화·메일·자료·기타) · 활동 이력 로그(S.activity) · 컨택 기준일(c.asOf)
+     · 스냅샷의 updated/created(초기 적재일)는 경고 근거로 쓰지 않습니다. */
+  var ACTIVITY_RECORD_TYPES = { shippers: 1, tr: 1, buys: 1 };
+  function isActivityType(t) { return !!ACTIVITY_RECORD_TYPES[String(t || '')]; }
+  function isActivityRecord(item) { return !!(item && ACTIVITY_RECORD_TYPES[String(item._type || '')]); }
+  function asOfDate(item) { return (item && (item.updated || item.created)) || ''; }
+  function gapOfDate(t) {
+    if (!t) return null;
+    var d = (new Date(today()) - new Date(t)) / 86400000;
+    return isFinite(d) ? Math.floor(d) : null;
+  }
+  function lastActivityTouch(item) {
+    if (!item) return '';
+    var best = '', id = String(item.id), ent = String(item._type || '');
+    S.acts.forEach(function (a) {
+      if (String(a.entId) !== id || !a.date) return;
+      if (ent && a.ent && a.ent !== ent) return;
+      if (a.date > best) best = a.date;
+    });
+    activityFor(item.id).forEach(function (a) {
+      var t = String(a.ts || '').slice(0, 10);
+      if (t > best) best = t;
+    });
+    S.contacts.forEach(function (c) {
+      if (c.deleted || String(c.entId) !== id || !c.asOf) return;
+      if (ent && c.ent && c.ent !== ent) return;
+      if (c.asOf > best) best = c.asOf;
+    });
+    return best;
+  }
+  function activityGapDays(item) { return gapOfDate(lastActivityTouch(item)); }
+  function isStale(item) {
+    if (!isActivityRecord(item)) return false;
+    var g = activityGapDays(item);
+    return g !== null && g >= (CFG.gapDays || 30);
+  }
 
   /* ── 목록 ───────────────────────────────────────────── */
   function withMeta(list, type) {
@@ -966,6 +1003,8 @@
     addAdvisor: addAdvisor, updateAdvisor: updateAdvisor, importAdvisors: importAdvisors, advisorMeta: function () { return S.advisorMeta; },
     addInbound: addInbound, confirmInbound: confirmInbound, dropInbound: dropInbound,
     activity: activity, activityFor: activityFor, lastTouch: lastTouch, gapDays: gapDays, isStale: isStale,
+    isActivityType: isActivityType, isActivityRecord: isActivityRecord, asOfDate: asOfDate, gapOfDate: gapOfDate,
+    lastActivityTouch: lastActivityTouch, activityGapDays: activityGapDays,
     log: log, toCSV: toCSV, download: download, uid: uid, today: today, esc: esc,
     partners: function () { return S.advisors.length ? advisorOptions() : S.partners; },
     setPartners: function (p) { S.partners = p; save(); }
