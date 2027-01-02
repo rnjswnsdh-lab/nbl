@@ -5390,7 +5390,7 @@
      대표 지시: CM·딜브릿지의 개략설계·밸류에이션 장치를 NBL 물건 상세에 붙이고,
      NBL에서는 그 두 부분(개략설계·밸류에이션)을 관리자만 보게 한다.
      (M.isAdmin() 은 일반 모드 미리보기에서도 false — 미리보기에서도 보이지 않습니다.)
-       · 용적률 4행 카드 — window.NBL_FAR (토지이음 전수 확인 2026-12-13 19건 + CM 이천 단천리 2026-12-23)
+       · 용적률 4행 카드 — window.NBL_FAR (2026-12-23 24건 → 2027-01-02 딜브릿지 far_data·캐마 고시 검증 병합 40건)
        · 매스·사업수지 — 이 화면의 개략 설계(rvMass·caseInp·caseModel·caseSolve) 엔진을 그대로 씀
        · 밸류에이션 — 요구수익률 코어 앤 코어플러스 10 · 밸류애드 12 · 오퍼튜닉 18% 3프로필,
          entry cap · 레버리지 IRR · 역산 매수가
@@ -5401,7 +5401,7 @@
     var fd = nblFarItem(it);
     var h = '<div class="va-sub">📐 용적률 — 전환·증축 검토 <span class="mini">물류(창고) 기준 · 토지이음·조례</span></div>';
     if (!fd) {
-      return h + '<p class="mini va-na">용적률 미조회 — NBL 용도지역 조사본에 이 물건이 없습니다(물류 물건 중 19건 확인, 추정하지 않음).</p>';
+      return h + '<p class="mini va-na">용적률 미조회 — NBL 용도지역 조사본에 이 물건이 없습니다(조사본 수록 ' + Object.keys((window.NBL_FAR && window.NBL_FAR.items) || {}).length + '건 — 추정하지 않음).</p>';
     }
     var cur = fd.curFar, ord = fd.ordFar, allow = fd.allowFar;
     h += '<div class="va-scroll"><table class="va-tbl"><thead><tr><th>구분</th><th class="num">용적률</th><th>근거</th><th>등급</th></tr></thead><tbody>';
