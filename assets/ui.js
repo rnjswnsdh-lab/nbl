@@ -18,7 +18,7 @@
      비관리자 멤버에게는 절대 노출하지 않습니다(미리보기는 실제 관리자 세션에서만 켜지지만 한 번 더 확인). */
   function realAdminOn() { try { var rm = (M.realMe ? M.realMe() : null) || {}; return rm.role === 'admin' && !!(M && M.isAdmin && typeof M.isAdmin === 'function'); } catch (e) { return false; } }
   var ADMIN_ONLY_HTML = '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
-  var F = { q: '', region: '', pzone: '', sector: '', stage: '', temp: '', mine: false, sort: 'updated', tab: '', vmode: '', zlayer: false, varea: false,
+  var F = { q: '', region: '', owner: '', pzone: '', dzone: '', grpView: '', sector: '', stage: '', temp: '', mine: false, sort: 'updated', tab: '', vmode: '', zlayer: false, varea: false,
     lm: false, lcond: false, lsort: 'no', ldir: 1, ltrack: '', lregion: '', lverdict: '', lpage: 1, mkmonth: '', mktheme: '', mkregion: '', rv: '', hmkopen: true,
     vstage: 0, mapOpen: null, mapReturn: null, nocoord: '', ship: null, mapfold: null,
     vtarget: false, mplg: '',
@@ -342,6 +342,103 @@
   function opts(list, sel) {
     return list.map(function (r) { return '<option value="' + esc(r) + '"' + (r === sel ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('');
   }
+  /* ── 권역 · 소유자(운용사) 공통 필터 헬퍼 (2027-01-02) ─────────
+     물류 물건(#props) · 개발(인허가)(#dev) · 경공매(#auction) 세 탭이 함께 씁니다.
+     · regionOf(x) : x.region 정규화 권역명 — '경기 여주'→'경기', '전남광주'→'전남·광주', 빈 값→'미기재'
+     · ownerOf(x)  : x.owner 우선, 없으면 x.amc, 둘 다 비면 '미기재'
+     · facetData() : 선택값이 현재 목록에 없으면 해제하고, 다른 필터를 반영한 권역·소유자 건수를 셉니다. */
+  var REGION_CANON = ['서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종', '경기', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'];
+  function regionOf(x) {
+    var r = String((x && x.region) || '').replace(/\s+/g, ' ').trim();
+    if (!r) return '미기재';
+    if (/^(전남\s*광주|광주\s*전남|전남·광주)$/.test(r)) return '전남·광주';
+    if (REGION_CANON.indexOf(r) >= 0) return r;
+    var head = r.split(' ')[0];
+    if (REGION_CANON.indexOf(head) >= 0) return head;
+    return r;
+  }
+  function ownerOf(x) {
+    var o = (x && (x.owner || x.amc)) || '';
+    o = String(o).trim();
+    return o || '미기재';
+  }
+  function ownerShort(o) { o = String(o || ''); return o.length > 26 ? o.slice(0, 25) + '…' : o; }
+  function facetData(base, rKey, oKey) {
+    rKey = rKey || regionOf; oKey = oKey || ownerOf;
+    var allR = {}, allO = {};
+    base.forEach(function (x) { allR[rKey(x)] = 1; allO[oKey(x)] = 1; });
+    if (F.region && !allR[F.region]) F.region = '';
+    if (F.owner && !allO[F.owner]) F.owner = '';
+    var rc = {}, oc = {};
+    base.forEach(function (x) {
+      var a = rKey(x), b = oKey(x);
+      if (!F.owner || b === F.owner) rc[a] = (rc[a] || 0) + 1;
+      if (!F.region || a === F.region) oc[b] = (oc[b] || 0) + 1;
+    });
+    return { region: rc, owner: oc };
+  }
+  function facetOpts(counts, sel, maxLen) {
+    var keys = Object.keys(counts).filter(function (k) { return k !== '미기재'; });
+    keys.sort(function (a, b) { return (counts[b] - counts[a]) || a.localeCompare(b, 'ko'); });
+    if (counts['미기재']) keys.push('미기재');
+    return keys.map(function (k) {
+      var lab = k.length > maxLen ? k.slice(0, maxLen - 1) + '…' : k;
+      return '<option value="' + esc(k) + '" title="' + esc(k + ' — ' + n(counts[k]) + '건') + '"' + (k === sel ? ' selected' : '') + '>' + esc(lab) + ' (' + n(counts[k]) + ')</option>';
+    }).join('');
+  }
+  function grpToggle() {
+    var defs = [['', '목록'], ['region', '권역별'], ['owner', '소유자·운용사별']];
+    return '<span class="seg" role="group" aria-label="그룹 보기">' + defs.map(function (d) {
+      var on = (F.grpView || '') === d[0];
+      return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-grpview="' + d[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + d[1] + '</button>';
+    }).join('') + '</span>';
+  }
+  /* 권역·소유자(운용사) 필터 바 — 세 탭(#props · #dev · #auction) 공통 */
+  function facetBar(fd, o) {
+    o = o || {};
+    var rTot = 0, oTot = 0;
+    Object.keys(fd.region).forEach(function (k) { rTot += fd.region[k]; });
+    Object.keys(fd.owner).forEach(function (k) { oTot += fd.owner[k]; });
+    var act = [];
+    if (F.region) act.push(F.region);
+    if (F.owner) act.push(ownerShort(F.owner));
+    return '<div class="tools filtbar">' +
+      '<span class="filt-lab">권역</span>' +
+      '<select id="region" aria-label="권역 필터" title="권역으로 거르기"><option value="">전체 권역 (' + n(rTot) + ')</option>' + facetOpts(fd.region, F.region, 16) + '</select>' +
+      '<span class="filt-lab">소유자·운용사</span>' +
+      '<select id="owner" aria-label="소유자·운용사 필터" title="소유자·운용사로 거르기"><option value="">전체 소유자·운용사 (' + n(oTot) + ')</option>' + facetOpts(fd.owner, F.owner, 26) + '</select>' +
+      (o.extra || '') +
+      '<span class="sp"></span>' +
+      '<span class="mini facet-sum" id="facetSum">' + (act.length ? '<b>' + esc(act.join(' · ')) + '</b> ' + n(o.count) + '건 / 전체 ' + n(o.total) + '건' : (o.count !== o.total ? '조건 ' + n(o.count) + '건 / 전체 ' + n(o.total) + '건' : '전체 ' + n(o.total) + '건')) + '</span>' +
+      (act.length ? '<button type="button" class="btn sm line" data-freset="1">초기화</button>' : '') +
+      grpToggle() +
+      (o.right || '') +
+      '</div>';
+  }
+  function groupByKeys(list, keyFn) {
+    var g = {}, ks = [];
+    list.forEach(function (x) { var k = keyFn(x); if (!g[k]) { g[k] = []; ks.push(k); } g[k].push(x); });
+    ks.sort(function (a, b) {
+      if (a === '미기재' && b !== '미기재') return 1;
+      if (b === '미기재' && a !== '미기재') return -1;
+      return (g[b].length - g[a].length) || a.localeCompare(b, 'ko');
+    });
+    return ks.map(function (k) { return { key: k, items: g[k] }; });
+  }
+  /* 목록 표 — F.grpView 가 'region'/'owner' 면 그룹 머리 행을 넣어 묶어 보여 줍니다. */
+  function facetTableHTML(list, thead, rowFn, cols, emptyMsg, cls, rKey, oKey) {
+    rKey = rKey || regionOf; oKey = oKey || ownerOf;
+    var h = '<div class="panel"><div class="tbl-wrap"><table class="fx ' + (cls || '') + '"><thead><tr>' + thead + '</tr></thead><tbody>';
+    if (!list.length) h += '<tr><td colspan="' + cols + '" class="empty">' + esc(emptyMsg) + '</td></tr>';
+    else if (F.grpView === 'region' || F.grpView === 'owner') {
+      groupByKeys(list, F.grpView === 'region' ? rKey : oKey).forEach(function (gr) {
+        h += '<tr class="grp-tr"><td colspan="' + cols + '"><b>' + esc(gr.key) + '</b><span class="grp-n">' + n(gr.items.length) + '건</span></td></tr>';
+        gr.items.forEach(function (x) { h += rowFn(x); });
+      });
+    }
+    else list.forEach(function (x) { h += rowFn(x); });
+    return h + '</tbody></table></div></div>';
+  }
 
   function isCuratedShipper(x) { return !!(x.industry || x.centers || x.expansion); }
   function miss(v) { return (v === '' || v == null) ? '<span class="miss" title="원천 데이터에 없습니다">미확보</span>' : esc(v); }
@@ -469,13 +566,19 @@
   }
   function viewAuction() {
     var base = auctionRows();
-    var all = base.filter(function (r) {
-      return matches([r.x.name, r.x.address, r.x.region, r.x.status, r.a.org, r.a.caseNo].join(' '));
-    });
+    var rKey = function (r) { return regionOf(r.x); };
+    var oKey = function (r) { return ownerOf(r.x); };
     var byT = {}, presentT = {};
     base.forEach(function (r) { presentT[r.t] = 1; });
-    all.forEach(function (r) { byT[r.t] = (byT[r.t] || 0) + 1; });
     if (F.aucTab && !presentT[F.aucTab]) F.aucTab = '';
+    var tbase = F.aucTab ? base.filter(function (r) { return r.t === F.aucTab; }) : base;
+    var fd = facetData(tbase, rKey, oKey);
+    var all = base.filter(function (r) {
+      if (F.region && rKey(r) !== F.region) return false;
+      if (F.owner && oKey(r) !== F.owner) return false;
+      return matches([r.x.name, r.x.address, r.x.region, r.x.status, r.a.org, r.a.caseNo, r.x.owner, r.x.amc].join(' '));
+    });
+    all.forEach(function (r) { byT[r.t] = (byT[r.t] || 0) + 1; });
     var rows = F.aucTab ? all.filter(function (r) { return r.t === F.aucTab; }) : all;
     var html = head('경공매', '법원 경매·온비드 공매로 나온 물류 물건·자산·개발 부지입니다. 일반 중개 매물과 섞지 않고 매각기관·사건번호·매각기일을 함께 표시합니다.',
       '');
@@ -491,22 +594,21 @@
         return '<button type="button" class="chip ' + (F.aucTab === t ? 'on' : '') + '" data-auctab="' + esc(t) + '">' + esc(AUC_TYPES[t]) + ' ' + n(byT[t] || 0) + '</button>';
       }).join('') +
       '<span class="sp"></span><span class="mini">' + (F.aucTab ? esc(AUC_TYPES[F.aucTab]) + ' ' + n(rows.length) + '건 / 전체 ' + n(all.length) + '건' : '행 ' + n(rows.length) + '건') + '</span></div>';
-    html += '<div class="panel"><div class="tbl-wrap"><table class="auct fx"><thead><tr>' +
-      '<th>구분</th><th>물건</th><th>소재지</th><th>권역</th><th class="num">규모</th><th>매각기관</th><th>사건번호</th><th>매각기일</th><th>진행</th><th>상태</th></tr></thead><tbody>';
-    if (!rows.length) html += '<tr><td colspan="10" class="empty">조건에 맞는 경공매 건이 없습니다.</td></tr>';
-    rows.forEach(function (r) {
+    html += facetBar(fd, { count: rows.length, total: tbase.length });
+    var aHead = '<th>구분</th><th>물건</th><th>소재지</th><th>권역</th><th class="num">규모</th><th>매각기관</th><th>사건번호</th><th>매각기일</th><th>진행</th><th>상태</th>';
+    var aRow = function (r) {
       var x = r.x;
-      html += '<tr data-open="' + esc(r.t) + ':' + esc(x.id) + '">' +
+      return '<tr data-open="' + esc(r.t) + ':' + esc(x.id) + '">' +
         '<td><span class="tag warn">경공매</span><span class="sub">' + esc(AUC_TYPES[r.t]) + '</span></td>' +
         '<td class="c-name">' + esc(x.name) + '</td>' +
         '<td class="mini">' + esc(x.address || '—') + '</td>' +
-        '<td>' + esc(x.region || '—') + '</td>' +
+        '<td>' + esc(regionOf(x)) + '</td>' +
         '<td class="num">' + (py(x.size_py) || esc(x.scale || '—')) + '</td>' +
         '<td>' + esc(r.a.org) + '</td><td class="mini">' + esc(r.a.caseNo) + '</td><td class="mini">' + esc(r.a.date) + '</td>' +
         '<td class="mini">' + esc(r.a.round) + '</td>' +
         '<td><span class="tag">' + esc(x.status || x.sub || '—') + '</span></td></tr>';
-    });
-    html += '</tbody></table></div></div>';
+    };
+    html += facetTableHTML(rows, aHead, aRow, 10, '조건에 맞는 경공매 건이 없습니다.', 'auct', rKey, oKey);
     html += '<div class="panel"><div class="body mini">경공매 판정은 원문(상태·비고)에 공매·경매·입찰·유찰·수의계약 표기가 있는 건입니다. 낙찰·매각완료·철회 건은 빼고, 매각기관·사건번호·매각기일이 원문에 없으면 <b>미확인</b>으로 둡니다. 구분(물류 물건 · 건물 / 물류 자산 · 부지 / 개발(인허가))은 각 데이터의 분류를 그대로 따릅니다.</div></div>';
     return html;
   }
@@ -598,7 +700,7 @@
     if (['props', 'mpl', 'lm', 'lease', 'flyer'].indexOf(tab) < 0) tab = 'props';
     var head1 = head('물류 물건', '물류센터 자산과 후보 부지, 라스트마일 물건, 임대 리스팅을 한 탭에서 봅니다. 경매·공매로 나온 건은 [경공매] 탭에 따로 모읍니다.',
       admLM ? '<button class="btn primary" data-new="lm">＋ 공실·임대 자료 등록</button>' : '');
-    var chips = '<div class="tools">' + (tab === 'flyer' ? '' : searchBar('물건·주소 검색')) +
+    var subchips = (tab === 'flyer' ? '' : searchBar('물건·주소·소유자 검색')) +
       '<button class="chip ' + (tab === 'props' ? 'on' : '') + '" data-lmtab="props">물류 물건 ' + n(props.length) + '</button>' +
       '<button class="chip ' + (tab === 'mpl' ? 'on' : '') + '" data-lmtab="mpl">후보 부지 ' + n(mplAll.length) + '</button>' +
       '<button class="chip ' + (tab === 'lm' ? 'on' : '') + '" data-lmtab="lm">라스트마일 ' + n(lm.length) + '</button>' +
@@ -606,93 +708,109 @@
       /* 2026-12-31 — 임대현황 업로더·플라이어(매입원가·수익률 포함)는 관리자 전용.
          2027-01-01 — 실제 관리자 세션(미리보기 중 포함)이면 보입니다. 비관리자 멤버에게는 칩 자체를 그리지 않습니다. */
       (admFlyer ? '<button class="chip ' + (tab === 'flyer' ? 'on' : '') + '" data-lmtab="flyer">플라이어·렌트롤</button>' : '');
+    var chips = '<div class="tools">' + subchips + '</div>';
 
     if (tab === 'flyer') {
-      var hf = head1 + chips + (admFlyer ? '<span class="sp"></span><span class="mini">렌트롤·임대현황 파일(.xlsx · .csv) 업로드 → 헤더 매핑 → 플라이어·수익률</span>' : '') + '</div>';
+      var hf = head1 + '<div class="tools">' + subchips + (admFlyer ? '<span class="sp"></span><span class="mini">렌트롤·임대현황 파일(.xlsx · .csv) 업로드 → 헤더 매핑 → 플라이어·수익률</span>' : '') + '</div>';
       if (!admFlyer) return hf + '<div class="panel"><div class="body empty-inline">🔐 관리자 전용 화면입니다.</div></div>';
       return hf + '<div id="nblFlyerHost" class="nblf-host"></div>';
     }
 
     if (tab === 'lease') {
-      var list = leases.filter(function (x) {
+      var fdL = facetData(leases);
+      var llist = leases.filter(function (x) {
         if (F.temp && x.temp !== F.temp) return false;
-        if (F.region && x.region !== F.region) return false;
-        return matches([x.name, x.address, x.region].join(' '));
+        if (F.region && regionOf(x) !== F.region) return false;
+        if (F.owner && ownerOf(x) !== F.owner) return false;
+        return matches([x.name, x.address, x.region, x.temp].join(' '));
       });
-      var html = head1 + chips +
-        '<select id="region"><option value="">전체 권역</option>' + opts(regionList(leases), F.region) + '</select>' +
-        '<select id="temp"><option value="">전체 온도</option>' + opts(regionList(leases, 'temp'), F.temp) + '</select>' +
-        '<span class="sp"></span><span class="mini">' + n(list.length) + '건</span>' +
-        (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '') + '</div>';
-      html += '<div class="panel"><div class="tbl-wrap"><table class="fx lse"><thead><tr><th>물건</th><th>권역</th><th>온도</th><th class="num">임대 가능</th><th class="num">임대료</th><th>상태</th><th>기준일</th></tr></thead><tbody>';
-      if (!list.length) html += '<tr><td colspan="7" class="empty">조건에 맞는 리스팅이 없습니다.</td></tr>';
-      list.slice(0, 400).forEach(function (x) {
-        html += '<tr data-open="lease:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
-          '<td>' + esc(x.region || '') + '</td><td>' + esc(x.temp || '') + '</td>' +
+      var html = head1 + chips + facetBar(fdL, {
+        count: llist.length, total: leases.length,
+        extra: '<select id="temp" title="온도"><option value="">전체 온도</option>' + opts(regionList(leases, 'temp'), F.temp) + '</select>',
+        right: (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '')
+      });
+      var lrow = function (x) {
+        return '<tr data-open="lease:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
+          '<td>' + esc(regionOf(x)) + '</td><td>' + esc(x.temp || '') + '</td>' +
           '<td class="num">' + py(x.avail) + '</td><td class="num">' + money(x.rent) + '</td>' +
           '<td><span class="tag lm">' + esc(x.status || '') + '</span></td><td>' + asOfCell(x) + '</td></tr>';
-      });
-      html += '</tbody></table></div>' + (list.length > 400 ? '<div class="body mini">앞 400건만 표시합니다. 검색으로 좁혀 주세요.</div>' : '') + '</div>';
+      };
+      html += facetTableHTML(llist.slice(0, 400), '<th>물건</th><th>권역</th><th>온도</th><th class="num">임대 가능</th><th class="num">임대료</th><th>상태</th><th>기준일</th>', lrow, 7, '조건에 맞는 리스팅이 없습니다.', 'lse');
+      if (llist.length > 400) html += '<div class="panel"><div class="body mini">앞 400건만 표시합니다. 검색으로 좁혀 주세요.</div></div>';
       return html;
     }
 
     if (tab === 'mpl') {
-      /* 후보 부지 — 대지 3,000평 이상 공매·매각 부지를 권역별로 묶어 봅니다(옛 '물류 자산' 탭). */
-      var ml = mplAll.filter(function (x) { return matches([x.name, x.address, x.zone, x.status, x.sub].join(' ')); });
-      var groups = {};
-      ml.forEach(function (x) { var r = x.region || '기타'; (groups[r] = groups[r] || []).push(x); });
-      var order = Object.keys(groups).sort(function (a, b) { return groups[b].length - groups[a].length; });
-      var open = F.mplg || order[0] || '';
-      var h3 = head1 + chips +
-        '<span class="sp"></span><span class="mini">' + n(ml.length) + ' / ' + n(mplAll.length) + '건 · ' + order.length + '개 권역</span>' +
-        (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '') + '</div>';
-      order.forEach(function (r) {
-        var rows = groups[r].sort(function (a, b) { return (b.size_py || 0) - (a.size_py || 0); });
-        var bands = {};
-        rows.forEach(function (x) { var b = sizeBand(x.size_py || 0); bands[b] = (bands[b] || 0) + 1; });
-        h3 += '<div class="regiongroup"><button data-mplgroup="' + esc(r) + '">' + esc(r) +
-          '<span class="mini">' + Object.keys(bands).map(function (b) { return b + ' ' + bands[b]; }).join(' · ') + '</span>' +
-          '<span class="n">' + n(rows.length) + '건 ' + (open === r ? '▾' : '▸') + '</span></button>';
-        if (open === r) {
-          h3 += '<div class="inside"><table class="fx mpl"><thead><tr><th>부지</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>기준일</th>' + (admLM ? '<th>담당</th>' : '') + '</tr></thead><tbody>';
-          rows.forEach(function (x) {
-            h3 += '<tr data-open="mpl:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
-              '<td>' + esc(x.zone || '—') + '</td><td class="num">' + py(x.size_py) + '</td>' +
-              '<td><span class="tag mpl">' + esc(x.status || '') + '</span></td><td>' + asOfCell(x) + '</td>' + (admLM ? '<td>' + ownerChip(x.owner) + '</td>' : '') + '</tr>';
-          });
-          h3 += '</tbody></table></div>';
-        }
-        h3 += '</div>';
+      /* 후보 부지 — 대지 3,000평 이상 공매·매각 부지를 권역별·소유자별로 묶어 봅니다(옛 '물류 자산' 탭). */
+      var fdM = facetData(mplAll);
+      var ml = mplAll.filter(function (x) {
+        if (F.region && regionOf(x) !== F.region) return false;
+        if (F.owner && ownerOf(x) !== F.owner) return false;
+        return matches([x.name, x.address, x.zone, x.status, x.sub, x.amc].join(' '));
       });
+      var h3 = head1 + chips + facetBar(fdM, {
+        count: ml.length, total: mplAll.length,
+        right: (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '')
+      });
+      var mrow = function (x, withRegion) {
+        return '<tr data-open="mpl:' + esc(x.id) + '"><td class="c-name">' + esc(x.name) + '<span class="sub">' + esc(x.address || '') + '</span></td>' +
+          (withRegion ? '<td>' + esc(regionOf(x)) + '</td>' : '') +
+          '<td>' + esc(x.zone || '—') + '</td><td class="num">' + py(x.size_py) + '</td>' +
+          '<td><span class="tag mpl">' + esc(x.status || '') + '</span></td><td>' + asOfCell(x) + '</td>' + (admLM ? '<td>' + ownerChip(x.owner) + '</td>' : '') + '</tr>';
+      };
+      if (F.grpView === 'region' || F.grpView === 'owner') {
+        var gs = groupByKeys(ml, F.grpView === 'region' ? regionOf : ownerOf);
+        var open = F.mplg || (gs[0] ? gs[0].key : '');
+        h3 += '<div class="mini" style="margin:-2px 0 10px">' + n(gs.length) + '개 ' + (F.grpView === 'region' ? '권역' : '소유자·운용사') + ' 묶음 · 묶음 머리를 누르면 펼쳐집니다</div>';
+        if (!gs.length) h3 += '<div class="panel"><div class="body empty-inline">조건에 맞는 부지가 없습니다.</div></div>';
+        gs.forEach(function (gr) {
+          var r = gr.key;
+          var rows = gr.items.sort(function (a, b) { return (b.size_py || 0) - (a.size_py || 0); });
+          var bands = {};
+          rows.forEach(function (x) { var b = sizeBand(x.size_py || 0); bands[b] = (bands[b] || 0) + 1; });
+          h3 += '<div class="regiongroup"><button data-mplgroup="' + esc(r) + '">' + esc(r) +
+            '<span class="mini">' + Object.keys(bands).map(function (b) { return b + ' ' + bands[b]; }).join(' · ') + '</span>' +
+            '<span class="n">' + n(rows.length) + '건 ' + (open === r ? '▾' : '▸') + '</span></button>';
+          if (open === r) {
+            h3 += '<div class="inside"><table class="fx mpl"><thead><tr><th>부지</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>기준일</th>' + (admLM ? '<th>담당</th>' : '') + '</tr></thead><tbody>';
+            rows.forEach(function (x) { h3 += mrow(x, false); });
+            h3 += '</tbody></table></div>';
+          }
+          h3 += '</div>';
+        });
+      } else {
+        var msorted = ml.slice().sort(function (a, b) { return (b.size_py || 0) - (a.size_py || 0); });
+        h3 += facetTableHTML(msorted, '<th>부지</th><th>권역</th><th>용도지역</th><th class="num">대지</th><th>상태</th><th>기준일</th>' + (admLM ? '<th>담당</th>' : ''), function (x) { return mrow(x, true); }, admLM ? 7 : 6, '조건에 맞는 부지가 없습니다.', 'mpl');
+      }
       h3 += '<div class="panel"><div class="body mini">대지 면적은 DB의 규모 표기에서 읽은 값이고, 물류 가능성은 용도지역·접도·인허가 검토 전 후보 단계입니다. 공매·경매 진행 건은 [경공매] 탭에서 매각기관·사건번호와 함께 봅니다.</div></div>';
       return h3;
     }
 
     var base = tab === 'lm' ? lm : props;
+    var fd = facetData(base);
     var list2 = base.filter(function (x) {
-      if (F.region && x.region !== F.region) return false;
+      if (F.region && regionOf(x) !== F.region) return false;
+      if (F.owner && ownerOf(x) !== F.owner) return false;
       if (F.pzone && (x.zone_cls || '') !== F.pzone) return false;
       if (admLM && F.mine && !isMine(x)) return false;
-      return matches([x.name, x.address, x.status, x.sub, x.owner, x.zone, x.zone_jigu].join(' '));
+      return matches([x.name, x.address, x.status, x.sub, x.owner, x.amc, x.zone, x.zone_jigu].join(' '));
     });
     list2 = sortByUpdated(list2);
-    var html2 = head1 + chips +
-      '<select id="region"><option value="">전체 권역</option>' + opts(regionList(props), F.region) + '</select>' +
-      '<select id="pzone"><option value="">전체 용도지역</option>' + opts(['관리지역', '도시지역'], F.pzone) + '</select>' +
-      (admLM ? '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' : '') +
-      '<span class="sp"></span><span class="mini">' + n(list2.length) + '건</span>' +
-      (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '') + '</div>';
-    html2 += '<div class="panel"><div class="tbl-wrap"><table class="fx prp"><thead><tr><th>물건</th><th>구분</th><th>권역</th><th class="num">규모</th><th>상태</th><th>기준일</th>' + (admLM ? '<th>담당</th>' : '') + '</tr></thead><tbody>';
-    if (!list2.length) html2 += '<tr><td colspan="' + (admLM ? 7 : 6) + '" class="empty">등록된 물건이 없습니다.</td></tr>';
-    list2.forEach(function (x) {
+    var html2 = head1 + chips + facetBar(fd, {
+      count: list2.length, total: base.length,
+      extra: '<select id="pzone" title="용도지역"><option value="">전체 용도지역</option>' + opts(['관리지역', '도시지역'], F.pzone) + '</select>' +
+        (admLM ? '<button class="chip ' + (F.mine ? 'on' : '') + '" id="mineBtn">내 담당만</button>' : ''),
+      right: (admLM ? '<button class="btn sm line" id="csvBtn">CSV</button>' : '')
+    });
+    var prow = function (x) {
       var isLm = (x._type === 'lm') || /임대/.test(x.status || '');
-      html2 += '<tr data-open="' + (x._type === 'lm' ? 'lm' : 'props') + ':' + esc(x.id) + '" title="누르면 오른쪽 상세 패널이 열립니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.address || '') + (x.zone ? ' · ' + esc(x.zone) : '') + '</span></td>' +
+      return '<tr data-open="' + (x._type === 'lm' ? 'lm' : 'props') + ':' + esc(x.id) + '" title="누르면 오른쪽 상세 패널이 열립니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '<span class="sub">' + esc(x.address || '') + (x.zone ? ' · ' + esc(x.zone) : '') + '</span></td>' +
         '<td><span class="tag ' + (isLm ? 'lm' : 'dev') + '">' + esc(isLm ? '임대' : (x.sub || '물류센터')) + '</span></td>' +
-        '<td>' + esc(x.region || '') + '</td>' +
+        '<td>' + esc(regionOf(x)) + '</td>' +
         '<td class="num">' + esc(shortScale(x) || py(x.size_py) || '') + '</td><td title="' + esc(x.status || '') + '">' + esc(x.status || '') + '</td>' +
         '<td>' + asOfCell(x) + '</td>' + (admLM ? '<td>' + ownerChip(x.owner) + '</td>' : '') + '</tr>';
-    });
-    html2 += '</tbody></table></div></div>';
+    };
+    html2 += facetTableHTML(list2, '<th>물건</th><th>구분</th><th>권역</th><th class="num">규모</th><th>상태</th><th>기준일</th>' + (admLM ? '<th>담당</th>' : ''), prow, admLM ? 7 : 6, '등록된 물건이 없습니다.', 'prp');
     var zc = {}, zCount = 0;
     props.forEach(function (x) {
       if (!x.zone_src) return;
@@ -704,7 +822,6 @@
       '. 건별 출처와 기준시점은 항목 상세에 함께 표시됩니다.</div></div>';
     return html2;
   }
-
   /* ── 개발·인허가 ─────────────────────────────────── */
   function viewDev() {
     var all = M.all('dev');
@@ -722,28 +839,34 @@
     }
     var stages = regionList(all, 'stage');
     var zones = regionList(all, 'zone');
+    if (F.stage && stages.indexOf(F.stage) < 0) F.stage = '';
+    if (F.dzone && zones.indexOf(F.dzone) < 0) F.dzone = '';
+    var fd = facetData(all);
     var list = all.filter(function (x) {
       if (F.stage && x.stage !== F.stage) return false;
-      if (F.region && x.zone !== F.region) return false;
-      return matches([x.name, x.address, x.use, x.zone, x.status].join(' '));
+      if (F.dzone && x.zone !== F.dzone) return false;
+      if (F.region && regionOf(x) !== F.region) return false;
+      if (F.owner && ownerOf(x) !== F.owner) return false;
+      return matches([x.name, x.address, x.use, x.zone, x.status, x.amc, x.owner].join(' '));
     });
     list = sortByUpdated(list);
     var html = head('개발(인허가)', '물류 인허가 진행 건과 목표 고객(베스타스자산운용) 수요에 맞춘 후보를 한 탭에서 봅니다. 위 칩으로 인허가 건과 베스타스 타겟을 전환합니다.',
       admOnly('<button class="btn primary" data-new="dev">＋ 인허가 건 등록</button>'));
-    html += '<div class="tools">' + searchBar('물건·소재지·용도 검색') + vchip +
-      '<select id="stage"><option value="">전체 단계</option>' + opts(stages, F.stage) + '</select>' +
-      '<select id="region"><option value="">전체 용도지역</option>' + opts(zones, F.region) + '</select>' +
-      '<span class="sp"></span><span class="mini">' + n(list.length) + ' / ' + n(all.length) + '건</span>' +
-      admOnly('<button class="btn sm line" id="csvBtn">CSV</button>') + '</div>';
-    html += '<div class="panel"><div class="tbl-wrap"><table class="fx devt"><thead><tr><th>물건</th><th>소재지</th><th>용도지역</th><th>주용도</th><th>단계</th><th>허가일</th><th class="num">연면적</th><th>기준일</th></tr></thead><tbody>';
-    if (!list.length) html += '<tr><td colspan="8" class="empty">조건에 맞는 건이 없습니다.</td></tr>';
-    list.forEach(function (x) {
-      html += '<tr data-open="dev:' + esc(x.id) + '" title="누르면 오른쪽 상세 패널이 열립니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '</td>' +
+    html += '<div class="tools">' + searchBar('물건·소재지·용도·소유자 검색') + vchip + '</div>';
+    html += facetBar(fd, {
+      count: list.length, total: all.length,
+      extra: '<select id="stage" title="단계"><option value="">전체 단계</option>' + opts(stages, F.stage) + '</select>' +
+        '<select id="dzone" title="용도지역"><option value="">전체 용도지역</option>' + opts(zones, F.dzone) + '</select>',
+      right: admOnly('<button class="btn sm line" id="csvBtn">CSV</button>')
+    });
+    var drow = function (x) {
+      return '<tr data-open="dev:' + esc(x.id) + '" title="누르면 오른쪽 상세 패널이 열립니다"><td class="c-name">' + esc(x.name) + (x._local ? ' <span class="tag local">등록</span>' : '') + '</td>' +
         '<td class="mini">' + esc(x.address || '') + '</td><td>' + esc(x.zone || '—') + '</td><td>' + esc(x.use || '—') + '</td>' +
         '<td><span class="tag ' + (x.stage === '공사중' ? 'dev' : 'warn') + '">' + esc(x.stage || x.status) + '</span></td>' +
         '<td class="mini">' + esc(x.permit || '—') + '</td><td class="num">' + esc(x.gfa || x.scale || '') + '</td><td>' + asOfCell(x) + '</td></tr>';
-    });
-    html += '</tbody></table></div></div>';
+    };
+    /* nbl_fixes_ui.js 가 맨 끝에 '사업주체' 열을 붙이므로 그룹 머리 행은 9열(colspan=9)로 둡니다. */
+    html += facetTableHTML(list, '<th>물건</th><th>소재지</th><th>용도지역</th><th>주용도</th><th>단계</th><th>허가일</th><th class="num">연면적</th><th>기준일</th>', drow, 9, '조건에 맞는 건이 없습니다.', 'devt');
     /* 2027-01-01 — 주용도가 데이터센터인 건은 화면에서 제외했으므로(store.js isNonLogiDC) 안내문도 실제 건수로 다시 셉니다. */
     var nRawDev = ((D && D.dev) || []).length, nDc = Math.max(0, nRawDev - all.length);
     var nWhDev = all.filter(function (x) { return /창고|물류/.test(String(x.use || '')); }).length;
@@ -751,7 +874,6 @@
       (nDc ? ' 주용도가 데이터센터(방송통신·데이터센터)인 ' + n(nDc) + '건은 NBL은 물류만 보여 준다는 원칙에 따라 목록·집계·지도에서 제외했습니다.' : '') + '</div></div>';
     return html;
   }
-
   /* ── MPL (물류 가능 부지) ─────────────────────────── */
   function sizeBand(p) {
     if (p >= 20000) return '2만평 이상';
@@ -6324,6 +6446,8 @@
     var lreg = $('#lregion'); if (lreg) lreg.onchange = function () { F.lregion = lreg.value; F.lpage = 1; render(true); };
     var lver = $('#lverdict'); if (lver) lver.onchange = function () { F.lverdict = lver.value; F.lpage = 1; render(true); };
     var region = $('#region'); if (region) region.onchange = function () { F.region = region.value; render(true); };
+    var ownerSel = $('#owner'); if (ownerSel) ownerSel.onchange = function () { F.owner = ownerSel.value; render(true); };
+    var dzoneSel = $('#dzone'); if (dzoneSel) dzoneSel.onchange = function () { F.dzone = dzoneSel.value; render(true); };
     var pzone = $('#pzone'); if (pzone) pzone.onchange = function () { F.pzone = pzone.value; render(true); };
     var sector = $('#sector'); if (sector) sector.onchange = function () { F.sector = sector.value; render(true); };
     var stage = $('#stage'); if (stage) stage.onchange = function () { F.stage = stage.value; render(true); };
@@ -6454,7 +6578,7 @@
 
   /* 전역 클릭 위임 */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-auctab],[data-vtf],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-3dopen],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-mktheme],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist],[data-brf],[data-brfarch],[data-relgo],[data-relmap],[data-advgo],[data-entback],[data-drexp],[data-mexp],[data-drview],[data-drback],[data-massgo],[data-deck]')
+    var t = e.target.closest('[data-open],[data-new],[data-trtab],[data-lmtab],[data-auctab],[data-vtf],[data-grpview],[data-freset],[data-layer],[data-mplgroup],[data-mz],[data-close-drawer],[data-close-modal],[data-touch],[data-makereq],[data-save],[data-savereq],[data-reply],[data-savereply],[data-mtype],[data-mact],[data-mrow],[data-mmore],[data-kclose],[data-kopen],[data-kcopy],[data-3dopen],[data-mside],[data-mlayerall],[data-vrow],[data-vmode],[data-vgo],[data-vsum],[data-vprev],[data-vnext],[data-mlayer],[data-vunfold],[data-solo],[data-mlayersolo],[data-lmode],[data-lcond],[data-ltrack],[data-lsort],[data-lpage],[data-lopen],[data-rentx],[data-mrent],[data-mkrow],[data-mkmap],[data-mkmonth],[data-mktheme],[data-rv],[data-hmkt],[data-gomap],[data-goship],[data-goshipclear],[data-scgo],[data-rvkind],[data-rvonly],[data-rvtarget],[data-dctgt],[data-dcreset],[data-trmatch],[data-trpick],[data-trpickall],[data-mapfold],[data-ctadd],[data-ctedit],[data-ctdel],[data-ctorsave],[data-actadd],[data-actsave],[data-asgsave],[data-ctsave],[data-ctcancel],[data-actinline],[data-expsave],[data-memosave],[data-shipdetail],[data-ctinline],[data-go],[data-rqreview],[data-advsave],[data-vstage],[data-art],[data-artmore],[data-artlist],[data-brf],[data-brfarch],[data-relgo],[data-relmap],[data-advgo],[data-entback],[data-drexp],[data-mexp],[data-drview],[data-drback],[data-massgo],[data-deck]')
     if (!t) return;
     /* 2027-01-01 — 운영·관리 도구는 일반 모드 화면에 아예 그리지 않지만, 남은 경로로 눌려도 동작하지 않게 한 번 더 막습니다. */
     if (!admOn() && (t.hasAttribute('data-new') || t.hasAttribute('data-touch') || t.hasAttribute('data-makereq') || t.hasAttribute('data-reply') || t.hasAttribute('data-savereq') || t.hasAttribute('data-savereply') || t.hasAttribute('data-rqreview') || t.hasAttribute('data-trmatch') || t.hasAttribute('data-trpick') || t.hasAttribute('data-trpickall') || t.hasAttribute('data-ctadd') || t.hasAttribute('data-ctedit') || t.hasAttribute('data-ctdel') || t.hasAttribute('data-ctorsave') || t.hasAttribute('data-ctsave') || t.hasAttribute('data-ctcancel') || t.hasAttribute('data-actadd') || t.hasAttribute('data-actsave') || t.hasAttribute('data-actinline') || t.hasAttribute('data-asgsave') || t.hasAttribute('data-memosave') || t.hasAttribute('data-expsave') || t.hasAttribute('data-csv') || t.hasAttribute('data-copy') || t.hasAttribute('data-advsave'))) { toast('관리자 전용 기능입니다.'); return; }
@@ -6727,9 +6851,11 @@
       openNew(ty); return;
     }
     if (t.hasAttribute('data-trtab')) { F.tab = t.getAttribute('data-trtab'); F.sector = ''; render(true); return; }
-    if (t.hasAttribute('data-lmtab')) { F.tab = t.getAttribute('data-lmtab'); F.region = ''; F.temp = ''; F.mplg = ''; render(true); return; }
+    if (t.hasAttribute('data-lmtab')) { F.tab = t.getAttribute('data-lmtab'); F.region = ''; F.owner = ''; F.temp = ''; F.mplg = ''; render(true); return; }
     if (t.hasAttribute('data-auctab')) { var at = t.getAttribute('data-auctab'); F.aucTab = (at && F.aucTab !== at) ? at : ''; render(true); return; }
     if (t.hasAttribute('data-vtf')) { F.vtarget = vestasAllowed() && t.getAttribute('data-vtf') === '1'; F.stage = ''; F.region = ''; render(true); return; }
+    if (t.hasAttribute('data-grpview')) { F.grpView = t.getAttribute('data-grpview') || ''; render(true); return; }
+    if (t.hasAttribute('data-freset')) { F.region = ''; F.owner = ''; render(true); return; }
     if (t.hasAttribute('data-layer')) {
       var k = t.getAttribute('data-layer'); if ((k === 'kb' && !kbAllowed()) || (k === 'vestas' && !vestasAllowed())) return; MAP_LAYERS[k] = !MAP_LAYERS[k];
       if (k === 'vestas' && !MAP_LAYERS.vestas) { VSEL = ''; VEX = null; }

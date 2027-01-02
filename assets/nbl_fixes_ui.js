@@ -95,6 +95,7 @@
         var head = tb.querySelector('thead tr'); if (!head) return;
         var th = document.createElement('th'); th.className = 'fx-sponsor-th'; th.textContent = '사업주체'; head.appendChild(th);
         tb.querySelectorAll('tbody tr').forEach(function (tr) {
+          if (tr.classList.contains('grp-tr')) return;   /* 권역·소유자별 그룹 머리 행(2027-01-02)은 사업주체 열을 붙이지 않습니다 */
           var name = (tr.cells[0] ? tr.cells[0].textContent : '').trim();
           var td = document.createElement('td'); td.textContent = byName[name] || '미확인'; tr.appendChild(td);
         });
