@@ -3235,7 +3235,7 @@
         groups.ceilLights[k].mesh.visible = cfg.night > 0.1;
       }
       for (var pl = 0; pl < groups.pointLights.length; pl++) {
-        groups.pointLights[pl].intensity = cfg.night * 0.7;
+        groups.pointLights[pl].intensity = cfg.night * 0.22;
         groups.pointLights[pl].visible = cfg.night > 0.05;
       }
       lastTod = tod;
