@@ -2439,10 +2439,32 @@
     if (!b) return [];
     return b.split(/\n{2,}/).map(function (x) { return x.trim(); }).filter(Boolean);
   }
+  /* 아티클 목록 관련 링크 (2027-01-02) — 목록 행에서도 연결된 물건·주체를 바로 보이고 누를 수 있게 합니다.
+     .art-item 은 <button> 이라 그 안에 버튼(칩)을 넣을 수 없어, 행을 .art-row 로 감싸고 칩은 버튼 아래 줄에 둡니다.
+     칩을 누르면 data-relgo 위임이 먼저 받아 모달 없이 해당 물건·화주·자문사 행·주체 검색으로 이동합니다. */
+  function artRelBadgeHTML(R) {
+    var np = R.props.length, nc = R.parties.length, h = '🔗';
+    if (np) h += ' 물건 ' + n(np);
+    if (nc) h += (np ? ' · ' : ' ') + '주체 ' + n(nc);
+    return '<span class="ai-rel-b" title="연결된 물건·관련 주체 — 누르면 NBL 안에서 열립니다">' + h + '</span>';
+  }
+  function artListRelHTML(R) {
+    if (!R) return '';
+    var picks = [];
+    R.props.slice(0, 2).forEach(function (e) { picks.push({ e: e, g: '물건' }); });
+    /* 대표 주체 칩은 화주(고객)를 먼저 — 나머지는 '+N' 없이 배지의 주체 수로 안내 */
+    var ord = R.parties.slice().sort(function (x, y) { return (x.t === 'ship' ? 0 : 1) - (y.t === 'ship' ? 0 : 1); });
+    ord.slice(0, 2).forEach(function (e) { picks.push({ e: e, g: '주체' }); });
+    return '<div class="ai-rel">' + artRelBadgeHTML(R) + '<span class="relchips">' +
+      picks.map(function (p) { return relChipHTML(p.e, p.g, { max: 22, noMap: true }); }).join('') +
+      '</span></div>';
+  }
   function artItemHTML(a, idx) {
     var ps = artBodyParas(a), pub = String(a.source || a.publisher || '').trim();
     var th = artThemeDef(artThemeOf(a));
-    return '<button type="button" class="art-item" data-art="' + idx + '" title="' + esc(a.title || '') + '">' +
+    var R = artRelated(a);
+    return '<div class="art-row">' +
+      '<button type="button" class="art-item" data-art="' + idx + '" title="' + esc(a.title || '') + '">' +
       '<span class="ai-meta"><span class="ai-date">' + esc(a.date || a.published_at || '') + '</span>' +
       (pub ? '<span class="ai-pub">' + esc(pub) + '</span>' : '') +
       (th ? '<span class="ai-theme">' + esc(th.n) + '</span>' : '') + '</span>' +
@@ -2450,7 +2472,7 @@
       (ps.length ? '<span class="ai-body" title="발췌 ' + ps.length + '문단">본문 ' + ps.length + '문단</span>' : '') + '</span>' +
       ((a.updates || []).length ? '<span class="ai-body" title="갱신 주석 ' + (a.updates || []).length + '건">갱신 ' + (a.updates || []).length + '</span>' : '') +
       (String(a.summary || '').trim() ? '<span class="ai-sum">' + esc(String(a.summary).slice(0, 120)) + '</span>' : '') +
-      '</button>';
+      '</button>' + artListRelHTML(R) + '</div>';
   }
   function artListHTML(list) {
     var total = list.length, shown = artShownCount(total), rest = total - shown;
@@ -2721,16 +2743,19 @@
     var it = findItem(e.t, e.id);
     return it ? (it.name || it.company || it.title || e.id) : e.id;
   }
-  function relChipHTML(e, groupK) {
-    var lb = relLabelOf(e);
+  function relChipHTML(e, groupK, opt) {
+    opt = opt || {};
+    var full = relLabelOf(e), lb = full;
+    if (opt.max && lb.length > opt.max) lb = lb.slice(0, opt.max - 1) + '…';
     var k = e.k || (e.t === 'adv' ? '딜' : (groupK || '주체'));
     var head = (k !== groupK ? '<span class="rel-k">' + esc(k) + '</span>' : '') + esc(lb);
-    if (e.t === 'adv') return '<button type="button" class="relchip" data-relgo="a:' + esc(e.id) + '" title="자문사 현황에서 이 딜 보기">' + head + '</button>';
-    if (e.t === 'ship') return '<button type="button" class="relchip" data-relgo="s:' + esc(e.id) + '" title="화주 상세 열기">' + head + '</button>';
-    if (e.t === 'ent') return '<button type="button" class="relchip" data-relgo="e:' + esc(e.q) + '" title="NBL에서 이 주체가 들어 있는 물건·자문사 딜 찾기">' + head + '</button>';
+    var cls = 'relchip' + (opt.max ? ' sm' : '');
+    if (e.t === 'adv') return '<button type="button" class="' + cls + '" data-relgo="a:' + esc(e.id) + '" title="자문사 현황에서 이 딜 보기 — ' + esc(full) + '">' + head + '</button>';
+    if (e.t === 'ship') return '<button type="button" class="' + cls + '" data-relgo="s:' + esc(e.id) + '" title="화주 상세 열기 — ' + esc(full) + '">' + head + '</button>';
+    if (e.t === 'ent') return '<button type="button" class="' + cls + '" data-relgo="e:' + esc(e.q) + '" title="NBL에서 이 주체가 들어 있는 물건·자문사 딜 찾기 — ' + esc(full) + '">' + head + '</button>';
     var it = findItem(e.t, e.id);
-    var h = '<button type="button" class="relchip" data-relgo="p:' + esc(e.t) + ':' + esc(e.id) + '" title="물건 상세 열기">' + head + '</button>';
-    if (it && hasCoord(it)) h += '<button type="button" class="relmap" data-relmap="' + esc(e.t) + ':' + esc(e.id) + '" title="지도에서 이 물건 보기" aria-label="지도에서 보기">🗺</button>';
+    var h = '<button type="button" class="' + cls + '" data-relgo="p:' + esc(e.t) + ':' + esc(e.id) + '" title="물건 상세 열기 — ' + esc(full) + '">' + head + '</button>';
+    if (!opt.noMap && it && hasCoord(it)) h += '<button type="button" class="relmap" data-relmap="' + esc(e.t) + ':' + esc(e.id) + '" title="지도에서 이 물건 보기" aria-label="지도에서 보기">🗺</button>';
     return h;
   }
   function relBoxHTML(rows) {
@@ -2740,7 +2765,7 @@
     var h = '<div class="relbox"><div class="relbox-h">🔗 관련 물건 · 매도자 · 매수자 <span class="mini">누르면 NBL 안에서 열립니다</span></div>';
     rows.forEach(function (r) {
       if (!r.entries || !r.entries.length) return;
-      h += '<div class="relrow"><span class="rel-g">' + esc(r.label) + '</span><span class="relchips">' +
+      h += '<div class="relrow"><span class="rel-g">' + esc(r.label) + ' <span class="rel-n">' + n(r.entries.length) + '</span></span><span class="relchips">' +
         r.entries.map(function (e) { return relChipHTML(e, r.k); }).join('') + '</span></div>';
     });
     return h + '</div>';
@@ -2761,6 +2786,14 @@
   var REL_OK_NAMES = { '안양물류센터': 1, '분당야탑물류센터': 1 };
   var REL_GEN_NAME = /^(?:저온|상온|라스트마일|복합)?물류센터\d*$|^물류창고\d*$/;
   var REL_REGION_NAME = /^[가-힣]{2,3}물류센터\d*$/;
+  /* 원천 데이터의 임시 이름(숫자만·'선매입' 등)은 기사에서 우연히 부분일치하므로 후보에서 뺍니다(2027-01-02). */
+  function relNameJunk(nb) {
+    if (/^\d+(?:물류센터|물류창고)$/.test(nb)) return true;
+    if (nb.indexOf('선매입') >= 0) return true;
+    if (/^외/.test(nb)) return true;
+    return false;
+  }
+  var REL_ADV_OK_NAMES = { '서오산물류센터': 1 };  /* 지역명+물류센터 형태지만 실제 딜 이름 */
   function relNameCands() {
     var all = [];
     ['props', 'dev', 'lm', 'mpl'].forEach(function (t) { M.all(t).forEach(function (x) { all.push([t, x.id, x.name || '']); }); });
@@ -2774,6 +2807,7 @@
       if (REL_STOP_NAMES[nb]) return;
       if (REL_GEN_NAME.test(nb)) return;
       if (REL_REGION_NAME.test(nb) && !REL_OK_NAMES[nb]) return;
+      if (relNameJunk(nb)) return;
       list.push({ t: r[0], id: r[1], nb: nb, name: r[2] });
     });
     return list;
@@ -2784,14 +2818,17 @@
       var nb = relNorm(relNameBase(d.name || ''));
       if (nb.length < 5 || seen[nb]) return;
       seen[nb] = 1;
-      if (REL_GEN_NAME.test(nb) || REL_REGION_NAME.test(nb)) return;
+      if (REL_GEN_NAME.test(nb)) return;
+      if (REL_REGION_NAME.test(nb) && !REL_ADV_OK_NAMES[nb]) return;
       out.push({ t: 'adv', id: d.id, nb: nb, name: d.name || '' });
     });
     return out;
   }
   var REL_PARTY_STOP = ['미확인', '미공개', '비공개', '사업시행자', '신탁재산', '공동개발', '공동 개발', '우선협상', '시행사', '수익자', '자문', '매각 주관', '매각주관', '매각 추진', '매각추진', '관련 매각'];
   var REL_PARTY_GENERIC = { '매도인': 1, '매수인': 1, '매수': 1, '매도': 1, '임대인': 1, '개인': 1, '투자': 1, '개발': 1, '공동': 1, '계열': 1, '대표': 1, '부지': 1, '물류센터': 1, '물류': 1, '센터': 1, '우협': 1, '사모펀드': 1, '블라인드펀드': 1, '신탁사': 1 };
-  var REL_PARTY_SHORT_OK = { '쿠팡': 1, '네이버': 1, '로젠': 1, '파스토': 1, '11번가': 1 };
+  var REL_PARTY_SHORT_OK = { '쿠팡': 1, '네이버': 1, '로젠': 1, '파스토': 1, '11번가': 1, '휠라': 1, '한진': 1 };
+  /* 주체로 연결하지 않는 일반 표현·우리 쪽 이름(2027-01-02) — 특수목적법인(SPC)·PFV 같은 약어는 기사에서 회사가 아니라 제도명으로 쓰입니다. */
+  var REL_PARTY_STOP_NORM = { 'spc': 1, 'pfv': 1, 'pfvamc': 1, 'naikorea': 1, '기존투자자': 1, '글로벌기관투자자': 1, '롯데계열pfv': 1 };
   function relSplitTokens(s) {
     s = String(s == null ? '' : s).replace(/\(([^()]*)\)/g, ' · $1 · ').replace(/（([^（）]*)）/g, ' · $1 · ');
     return s.split(/[·\/→,;:]|\s-\s| 및 | 그리고 /).map(function (x) { return x.trim(); }).filter(Boolean);
@@ -2808,6 +2845,7 @@
     function add(raw, target, role) {
       var t = relCleanParty(raw); if (!t) return;
       var nt = relNorm(t); if (nt.length < 2) return;
+      if (REL_PARTY_STOP_NORM[nt]) return;
       for (var i = 0; i < REL_PARTY_STOP.length; i++) if (t.indexOf(REL_PARTY_STOP[i]) >= 0) return;
       if (REL_PARTY_GENERIC[t]) return;
       if (/^[0-9]+$/.test(nt)) return;
@@ -2844,8 +2882,8 @@
     order.forEach(function (p) { if (p.target.t === 'ent') p.target.q = p.label; });
     return order;
   }
-  function relPartiesForText(text) {
-    var idx = relPartyIndex(), hits = [];
+  function relPartiesForText(text, parties) {
+    var idx = parties || relPartyIndex(), hits = [];
     for (var i = 0; i < idx.length; i++) if (text.indexOf(idx[i].nb) >= 0) hits.push(idx[i]);
     hits.sort(function (a, b) { return b.nb.length - a.nb.length; });
     var keep = [];
@@ -2857,19 +2895,87 @@
     keep.sort(function (a, b) { return (rank[a.role] == null ? 9 : rank[a.role]) - (rank[b.role] == null ? 9 : rank[b.role]) || b.nb.length - a.nb.length; });
     return keep;
   }
-  function artRelated(a) {
-    var text = relNorm(String(a.title || '') + ' ' + String(a.summary || ''));
-    if (!text) return null;
-    var props = [], usedNb = {};
-    relNameCands().forEach(function (r) {
-      if (text.indexOf(r.nb) >= 0) { props.push({ t: r.t, id: r.id, k: '물건' }); usedNb[r.nb] = 1; }
+  /* 2027-01-02 — 아티클 관련 링크 매칭 개선.
+     ① 스캔 범위: 제목·요약만 → 제목·요약·본문요약·본문·본문발췌·태그·원문근거(source_text)·갱신주석 전체(원문 근거 텍스트만).
+     ② 별칭(REL_ALIAS): 레코드 이름과 기사 표현이 달라 이름만으로는 안 붙는 실제 물건·딜만 수동 매핑(추정 금지).
+     ③ 후보 인덱스는 render() 마다 한 번만 만들어 목록 렌더에서 기사마다 다시 계산하지 않습니다. */
+  var REL_ALIAS = [
+    { t: 'dev', id: 'dev-0224', k: ['덕절리'] },                                    /* 화성 정남면 덕절리 493 = 화성덕절로지스 물류센터 */
+    { t: 'props', id: 'log-20261221-welcron-ihwangri', k: ['웰크론', '장호원읍이황리'] }, /* 웰크론한텍=웰크론로지스틱스 모회사, 이황리 375 */
+    { t: 'props', id: 'log-20261208-wonchang', k: ['원창동', '인천원창', '그레이트원창'] },
+    { t: 'props', id: 'log-fnd-115', k: ['롯데덕평', '덕평물류센터', '덕평센터'] },      /* 마장면 덕평로 831-59 = 롯데 덕평(코람코 인수) */
+    { t: 'props', id: 'log-023', k: ['아레나스양지'] },
+    { t: 'props', id: 'log-041', k: ['마스턴양주'] },                                  /* 양주복합물류센터(마스턴제171호) 공매 */
+    { t: 'props', id: 'rs-cum-086', k: ['케이원김포로지스'] },
+    { t: 'dev', id: 'rs-pipe-067', k: ['로지스큐브남양주'] },
+    { t: 'props', id: 'log-091', k: ['로지스포인트호법'] },                             /* 로지스포인트 호법A = 이천 로지스포인트 */
+    { t: 'props', id: 'log-092', k: ['cbreim'], also: ['5개', '5곳', '포트폴리오'] },    /* CBRE IM 5개 포트폴리오(하인즈·와이드크릭 인수) */
+    { t: 'mpl', id: 'auc-onbid-1946854', k: ['중부농축산물류센터'] },
+    { t: 'props', id: 'log-022', k: ['lf물류센터'] }                                   /* LF 관계사 코크렙안양이 보유한 안양물류센터 */
+  ];
+  var REL_IDX = null;
+  function relIdx() {
+    if (REL_IDX) return REL_IDX;
+    REL_IDX = {
+      names: relNameCands(), advs: relAdvCands(), parties: relPartyIndex(),
+      alias: REL_ALIAS.map(function (x) {
+        return { t: x.t, id: x.id, k: (x.k || []).map(relNorm), also: (x.also || []).map(relNorm) };
+      })
+    };
+    return REL_IDX;
+  }
+  function artRelText(a) {
+    var p = [a.title, a.summary, a.body_summary, a.body, a.source_text];
+    var ex = a.body_excerpts;
+    if (Array.isArray(ex)) p = p.concat(ex); else if (ex) p.push(ex);
+    var tg = a.tags;
+    if (Array.isArray(tg)) p = p.concat(tg); else if (tg || a.tags_text) p.push(tg || a.tags_text);
+    (a.updates || []).forEach(function (u) {
+      if (u && typeof u === 'object') { p.push(u.text || '', u.src || ''); } else if (u) p.push(u);
     });
-    relAdvCands().forEach(function (r) {
-      if (usedNb[r.nb]) return;
-      if (text.indexOf(r.nb) >= 0) props.push({ t: 'adv', id: r.id, k: '딜' });
+    return relNorm(p.join(' '));
+  }
+  function artRelated(a) {
+    if (!a) return null;
+    var text = artRelText(a);
+    if (!text) return null;
+    var I = relIdx(), props = [], usedNb = [], usedId = {};
+    /* 같은 자산이 물건 레코드와 자문사 딜에 다른 이름으로 있을 때 한 번만(예: 그레이트 원창 ↔ 인천 그레이트 원창). */
+    function nbTaken(nb) {
+      for (var i = 0; i < usedNb.length; i++) {
+        var u = usedNb[i];
+        if (u === nb) return true;
+        if (Math.min(u.length, nb.length) >= 5 && (u.indexOf(nb) >= 0 || nb.indexOf(u) >= 0)) return true;
+      }
+      return false;
+    }
+    I.names.forEach(function (r) {
+      if (text.indexOf(r.nb) < 0 || nbTaken(r.nb)) return;
+      props.push({ t: r.t, id: r.id, k: '물건' }); usedNb.push(r.nb); usedId[r.t + ':' + r.id] = 1;
+    });
+    I.advs.forEach(function (r) {
+      if (text.indexOf(r.nb) < 0 || nbTaken(r.nb)) return;
+      props.push({ t: 'adv', id: r.id, k: '딜' }); usedNb.push(r.nb); usedId['adv:' + r.id] = 1;
+    });
+    I.alias.forEach(function (al) {
+      var key = al.t + ':' + al.id;
+      if (usedId[key]) return;
+      var hit = false;
+      for (var i = 0; i < al.k.length; i++) if (text.indexOf(al.k[i]) >= 0) { hit = true; break; }
+      if (!hit) return;
+      if (al.also.length) {
+        var ok2 = false;
+        for (var j = 0; j < al.also.length; j++) if (text.indexOf(al.also[j]) >= 0) { ok2 = true; break; }
+        if (!ok2) return;
+      }
+      var it = findItem(al.t, al.id);
+      if (!it) return;
+      var nb = relNorm(relNameBase(it.name || ''));
+      if (nbTaken(nb)) { usedId[key] = 1; return; }
+      props.push({ t: al.t, id: al.id, k: '물건' }); usedNb.push(nb); usedId[key] = 1;
     });
     if (props.length > 6) props = props.slice(0, 6);
-    var parties = relPartiesForText(text).slice(0, 8).map(function (p) {
+    var parties = relPartiesForText(text, I.parties).slice(0, 8).map(function (p) {
       if (p.target.t === 'ship') return { t: 'ship', id: p.target.id, k: p.role === '매도자' ? '매도자' : '화주' };
       return { t: 'ent', q: p.target.q || p.label, k: p.role };
     });
@@ -6111,6 +6217,7 @@
 
   var current = 'home';
   function render(keepScroll) {
+    REL_IDX = null;   /* 데이터가 바뀐 뒤 다시 그릴 때 관련 링크 후보 인덱스도 새로 만듭니다(2027-01-02) */
     vApplyFilter();
     var h = normHash(location.hash);
     /* 칩으로 바꾼 상태는 해시가 그대로면 유지하고, 탭을 직접 눌러 들어오면 기본값으로 돌립니다. */
