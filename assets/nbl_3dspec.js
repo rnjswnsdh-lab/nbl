@@ -14,6 +14,23 @@
   var PY = 3.305785;
   var DEM_KEY = 'nbl:dem:v1:';
 
+  /* ── 물류센터 차량 램프 설계 기준 (2027-01-02 · 램프 설계 정밀 반영) ─────────
+     대형 화물차(5t·11t·트레일러)가 오르는 물류센터 차량 램프의 일반적인 설계 관행을
+     정리한 NBL 자체 '추정' 기준입니다. 인허가·구조설계 기준이 아니며 화면에서는
+     항상 '추정' 등급으로 표시합니다. */
+  var RAMP_STD = {
+    slopeRecMin: 6, slopeRecMax: 8, slopeMax: 10,      /* 권장 6~8% · 상한 10% 내외 */
+    widthMin: 7.5, widthStd: 9.0, shoulder: 1.5,      /* 편도 7.5m + 여유 1.5m = 9.0m */
+    twoLaneDivider: 1.0,                               /* 2차선 지그재그 중앙 분리 1.0m */
+    landingMin: 12,                                    /* 상단 평탄 착지대(랜딩 존) 최소 12m */
+    turningRadius: 15, trailerLen: 16.5,               /* 트레일러 외측 회전 반경(추정) · 트레일러 길이 */
+    spiralMinInnerR: 6.5,                              /* 스파이럴 램프 내측 최소 반경(추정) */
+    parapetH: 1.1, parapetTh: 0.35,                    /* 콘크리트 파라펫(측벽) 높이·두께 */
+    laneW: 3.5, edgeLine: 0.16, centerLine: 0.14,      /* 차로 3.5m · 차선 마킹 폭 */
+    vehicles: '5t·11t·트레일러',
+    basis: '일반 6~8% 권장 · 10% 내외 상한 — 대형 화물차(5t·11t·트레일러) 램프 설계 관행을 정리한 NBL 자체 추정 기준(인허가·설계 기준 아님)'
+  };
+
   function num(v) {
     if (v === null || v === undefined || v === '') return null;
     var n = parseFloat(String(v).replace(/,/g, ''));
@@ -191,7 +208,7 @@
       parcel: null, siteBoundary: null, parcelFull: false, envelope: null, gfaDesignM2: null,
       temp: '', coldRatio: 0,
       docks: null, dockPitch: 3.8, apronD: 32,
-      rampNeeded: false, rampLen: null, rampType: '', rampWidth: 9, rampLevels: 0,
+      rampNeeded: false, rampLen: null, rampType: '', rampWidth: 9, rampLevels: 0, rampSlope: null,
       parkSlots: null,
       grades: {}, basis: [], assumed: [], gate: ''
     };
@@ -272,6 +289,10 @@
     /* 도크 */
     var dk = docksOf([x.scale, x.notes].join(' '));
     if (dk !== null && dk > 0 && dk <= 300) spec.docks = dk;
+
+    /* 램프 경사 — 표기(예: '램프 경사 8%')가 있으면 그 값을 설계 기준으로 씁니다 */
+    var slm = String([x.notes, x.scale].join(' ')).match(/경사\s*(\d+(?:\.\d+)?)\s*%/);
+    if (slm) { var slv = parseFloat(slm[1]); if (slv >= 4 && slv <= 15) spec.rampSlope = slv; }
 
     spec.grades.area = measured ? '실측' : (spec.gfaM2 ? '확인(DB 공개값)' : '미확인');
     spec.grades.land = spec.landM2 ? '확인(DB 공개값)' : '미확인';
@@ -602,6 +623,7 @@
     fromAsset: fromAsset,
     parcelOf: parcelOf, zoneLimit: zoneLimit, slopeClass: slopeClass, pctOf: pctOf,
     SLOPE_MIN_PCT: SLOPE_MIN_PCT, SLOPE_MIN_DH: SLOPE_MIN_DH,
+    RAMP_STD: RAMP_STD, rampStandard: function () { return RAMP_STD; },
     terrainConfig: terrConfig, fetchTerrainGrid: fetchTerrainGrid, demSpan: demSpan, syntheticGrid: syntheticGrid,
     providers: { terrarium: provTerrarium, 'open-meteo': provOpenMeteo, vworld: provVworld }
   };

@@ -98,6 +98,41 @@
   var CSS_URL = 'vendor/maplibre-gl.css';
   var STYLE_URL = 'pilot3d/style.json?v=20270102a';
 
+  /* ══════════════════════════════════════════════════════════════════════
+     🛰️ 브이월드(VWorld) 위성지도 배경 레이어 — 2027-01-02 (기본 ON)
+     · 인증키: assets/config.js 의 NBL_CONFIG.terrain.vworldKey / vworldDomain 만 그대로 읽습니다(하드코딩 없음).
+     · 엔드포인트: VWorld WMTS 1.0.0 — Hybrid(영상+라벨) png→jpg → Satellite(영상) jpeg→jpg 순서로
+       첫 타일을 탐사해 응답하는 소스만 깝니다.
+     · 실패(키 없음·네트워크/CORS·403·타임아웃) → 원래 OpenFreeMap 벡터 배경을 그대로 두고 안내만 남깁니다(자동 폴백).
+     ══════════════════════════════════════════════════════════════════════ */
+  var M3_SAT_LAYERS = [
+    { layer: 'Hybrid', ext: 'png' }, { layer: 'Hybrid', ext: 'jpg' },
+    { layer: 'Satellite', ext: 'jpeg' }, { layer: 'Satellite', ext: 'jpg' }
+  ];
+  function m3SatCfg() {
+    var C = window.NBL_CONFIG || {};
+    var tr = C.terrain || {};
+    var t3 = window.NBL_3D_TERRAIN || {};
+    return { key: String(tr.vworldKey || t3.vworldKey || '').trim(), domain: String(tr.vworldDomain || t3.vworldDomain || '').trim() };
+  }
+  function m3SatUrl(key, layer, ext, z, x, y) {
+    return 'https://api.vworld.kr/req/wmts/1.0.0/' + encodeURIComponent(key) + '/' + layer + '/' + z + '/' + y + '/' + x + '.' + ext;
+  }
+  function m3SatTileXY(lat, lng, z) {
+    var n = Math.pow(2, z), r = lat * Math.PI / 180;
+    return { x: Math.floor((lng + 180) / 360 * n), y: Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n) };
+  }
+  function m3SatLoadImg(url, ms) {
+    return new Promise(function (resolve) {
+      var img = new Image(), done = false;
+      img.crossOrigin = 'anonymous';
+      var t = setTimeout(function () { if (done) return; done = true; try { img.src = ''; } catch (e) { } resolve(null); }, ms || 6000);
+      img.onload = function () { if (done) return; done = true; clearTimeout(t); resolve(img && img.width ? img : null); };
+      img.onerror = function () { if (done) return; done = true; clearTimeout(t); resolve(null); };
+      try { img.src = url; } catch (e) { clearTimeout(t); if (!done) { done = true; resolve(null); } }
+    });
+  }
+
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function fmtInt(v) { return (v == null || !isFinite(+v)) ? '—' : Math.round(+v).toLocaleString('ko-KR'); }
   function fmt1(v) { return (v == null || !isFinite(+v)) ? '—' : (Math.round(+v * 10) / 10).toLocaleString('ko-KR', { maximumFractionDigits: 1 }); }
@@ -444,7 +479,7 @@
     document.removeEventListener('keydown', onKey);
     if (S.root && S.root.parentNode) S.root.parentNode.removeChild(S.root);
     if (S.map) { try { S.map.remove(); } catch (e) { /* noop */ } }
-    S.root = null; S.map = null; S.open = false; S.singleTerrain = null;
+    S.root = null; S.map = null; S.open = false; S.singleTerrain = null; S.sat = null;
     CTX.el = null; CTX.seq++; CTX.point = null;
     document.body.style.overflow = '';
   }
@@ -485,6 +520,7 @@
       '<b>' + title + '</b><span style="color:#9fb0c4">' + sub + '</span>' +
       '<span style="flex:1"></span>' +
       (single ? '' : '<button type="button" data-p3fit style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">전체 보기</button>') +
+      '<button type="button" data-p3sat style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer" title="브이월드 위성지도(영상+라벨)를 배경에 깝니다(기본 ON) — 불러오지 못하면 OpenFreeMap 벡터 배경으로 자동 복귀">🛰️ 위성지도</button>' +
       '<button type="button" data-p3close style="border:1px solid #2b4159;background:#14263a;color:#fff;border-radius:8px;padding:5px 10px;cursor:pointer">' + (single ? '닫기' : '2D 지도로 돌아가기') + '</button></div>';
     root.innerHTML = bar +
       '<div class="p3body"><div id="p3map" class="p3map"></div><aside id="p3panel" class="p3panel hide" aria-label="자산 3D 정보"></aside></div>' +
@@ -496,6 +532,82 @@
     document.addEventListener('keydown', onKey);
 
     var panelEl = root.querySelector('#p3panel');
+    /* 🛰️ 브이월드 위성지도 배경 상태 (2027-01-02 기본 ON) */
+    var satSt = { on: false, loading: false, failed: false, source: '', baseIds: [], tried: false };
+    S.sat = satSt;
+    var noteBase = '';
+    function satSuffix() {
+      if (satSt.loading) return '배경: 브이월드 위성지도 확인 중…';
+      if (satSt.on) return '배경: 브이월드 위성지도(' + (String(satSt.source).indexOf('Hybrid') === 0 ? '영상·라벨' : '영상') + ') © VWorld(국토교통부)';
+      if (satSt.failed) return '배경: OpenFreeMap 벡터 타일·건물 입체(위성지도 응답 없음 — 자동 폴백)';
+      return '배경: OpenFreeMap 벡터 타일·건물 입체';
+    }
+    function applyNote() {
+      try {
+        var n = root.querySelector('#p3note');
+        if (n) n.textContent = (noteBase ? noteBase + ' · ' : '') + satSuffix();
+      } catch (e0) { }
+    }
+    function setSatBtn() {
+      var b = root.querySelector('[data-p3sat]');
+      if (!b) return;
+      b.classList.toggle('on', !!satSt.on);
+      b.setAttribute('aria-pressed', String(!!satSt.on));
+      b.disabled = !!satSt.loading;
+      b.style.background = satSt.on ? '#b08d3f' : '#14263a';
+      b.style.borderColor = satSt.on ? '#b08d3f' : '#2b4159';
+      b.style.color = satSt.on ? '#1c1405' : '#fff';
+      b.textContent = satSt.loading ? '🛰️ 위성 확인 중…' : (satSt.on ? '🛰️ 위성지도 ON' : '🛰️ 위성지도');
+    }
+    function satApplyVis() {
+      var m2 = S.map; if (!m2) return;
+      try {
+        for (var i = 0; i < satSt.baseIds.length; i++) {
+          if (m2.getLayer(satSt.baseIds[i])) m2.setLayoutProperty(satSt.baseIds[i], 'visibility', satSt.on ? 'none' : 'visible');
+        }
+        if (m2.getLayer('vw-sat-layer')) m2.setLayoutProperty('vw-sat-layer', 'visibility', satSt.on ? 'visible' : 'none');
+      } catch (e1) { }
+    }
+    function satProbeAndAdd() {
+      var m2 = S.map; if (!m2) return;
+      var C = m3SatCfg();
+      if (!C.key) { satSt.failed = true; satSt.loading = false; setSatBtn(); applyNote(); return; }
+      var ctr = m2.getCenter ? m2.getCenter() : { lat: 37.5, lng: 127 };
+      var txy = m3SatTileXY(ctr.lat, ctr.lng, 16);
+      satSt.loading = true; satSt.failed = false; setSatBtn(); applyNote();
+      var si = 0;
+      function next() {
+        if (!S.root || S.map !== m2) return;
+        if (si >= M3_SAT_LAYERS.length) { satSt.loading = false; satSt.failed = true; satSt.on = false; satApplyVis(); setSatBtn(); applyNote(); return; }
+        var s = M3_SAT_LAYERS[si++];
+        m3SatLoadImg(m3SatUrl(C.key, s.layer, s.ext, 16, txy.x, txy.y), 6000).then(function (img) {
+          if (!S.root || S.map !== m2) return;
+          if (!img) { next(); return; }
+          try {
+            if (!m2.getSource('vw-sat')) {
+              m2.addSource('vw-sat', {
+                type: 'raster', tiles: ['https://api.vworld.kr/req/wmts/1.0.0/' + encodeURIComponent(C.key) + '/' + s.layer + '/{z}/{y}/{x}.' + s.ext],
+                tileSize: 256, maxzoom: 19, attribution: '© VWorld(국토교통부)'
+              });
+              var beforeId = null, ls = m2.getStyle().layers || [];
+              for (var li = 0; li < ls.length; li++) { if (ls[li].id !== 'background' && ls[li].id.indexOf('jk-') !== 0 && ls[li].id !== 'vw-sat-layer') { beforeId = ls[li].id; break; } }
+              m2.addLayer({ id: 'vw-sat-layer', type: 'raster', source: 'vw-sat', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0 } }, beforeId || undefined);
+            }
+            satSt.source = s.layer + '/' + s.ext;
+            satSt.loading = false; satSt.failed = false; satSt.on = true; satSt.tried = true;
+            satApplyVis(); setSatBtn(); applyNote();
+          } catch (eAdd) { satSt.loading = false; satSt.failed = true; satSt.on = false; setSatBtn(); applyNote(); }
+        });
+      }
+      next();
+    }
+    var satBtn = root.querySelector('[data-p3sat]');
+    if (satBtn) satBtn.addEventListener('click', function () {
+      if (satSt.loading) return;
+      if (satSt.on) { satSt.on = false; satApplyVis(); setSatBtn(); applyNote(); return; }
+      if (satSt.source && S.map && S.map.getLayer('vw-sat-layer')) { satSt.on = true; satApplyVis(); setSatBtn(); applyNote(); return; }
+      satProbeAndAdd();
+    });
     function showPanel(item) {
       if (!panelEl) return;
       var spec = item && item.p ? item.p.spec : null;
@@ -685,16 +797,29 @@
         }
         var noteTxt;
         if (single && massGeo) {
-          noteTxt = (singleMass ? '흰 실선 입체 = 연속지적도 필지 경계에 앉힌 추정 매스 · 흰 점선 = 대지 경계' + (baseGeo ? ' · 보라 반투명 = 지하층 · 주황 띠 = 지하 램프(가정)' : '') : '흰 테두리 입체 = 물건 스펙에서 역산한 정방형 추정 매스(필지 경계 미확보 · 실제 도면 형상 아님)') + ' · 핀·패널에서 상세와 「📐 실내외 3D 시뮬레이션」을 엽니다. · 배경: OpenFreeMap 벡터 타일·건물 입체';
+          noteTxt = (singleMass ? '흰 실선 입체 = 연속지적도 필지 경계에 앉힌 추정 매스 · 흰 점선 = 대지 경계' + (baseGeo ? ' · 보라 반투명 = 지하층 · 주황 띠 = 지하 램프(가정)' : '') : '흰 테두리 입체 = 물건 스펙에서 역산한 정방형 추정 매스(필지 경계 미확보 · 실제 도면 형상 아님)') + ' · 핀·패널에서 상세와 「📐 실내외 3D 시뮬레이션」을 엽니다.';
         } else if (single) {
-          noteTxt = '이 물건 한 건만 표시 — 면적이 없어 추정 매스는 그리지 않았습니다. 핀을 누르면 상세 열기 버튼이 나옵니다. · 배경: OpenFreeMap 벡터 타일·건물 입체';
+          noteTxt = '이 물건 한 건만 표시 — 면적이 없어 추정 매스는 그리지 않았습니다. 핀을 누르면 상세 열기 버튼이 나옵니다.';
         } else {
-          noteTxt = '핀을 누르면 자산 3D 정보 패널이 열립니다 · 가장 밀집한 권역(물건 ' + (multiCluster && multiCluster.n ? multiCluster.n : 0) + '건)부터 보여 줍니다 — 전국은 상단 「전체 보기」 · 배경: OpenFreeMap 벡터 타일·건물 입체 · 브이월드 3D 키는 이 화면에서 쓰지 않습니다.';
+          noteTxt = '핀을 누르면 자산 3D 정보 패널이 열립니다 · 가장 밀집한 권역(물건 ' + (multiCluster && multiCluster.n ? multiCluster.n : 0) + '건)부터 보여 줍니다 — 전국은 상단 「전체 보기」';
         }
-        root.querySelector('#p3note').textContent = noteTxt;
+        noteBase = noteTxt;
+        applyNote();
+        /* 🛰️ 위성지도 배경 — 기본 ON (실패하면 벡터 배경 그대로 + 안내) */
+        try {
+          var baseLayers = (map.getStyle().layers || []).filter(function (l) { return l.id.indexOf('jk-') !== 0 && l.id !== 'vw-sat-layer'; });
+          satSt.baseIds = baseLayers.map(function (l) { return l.id; });
+          satProbeAndAdd();
+        } catch (eSat0) { /* noop */ }
       });
-      map.on('error', function (e) { try { root.querySelector('#p3note').textContent = '3D 타일 오류 — ' + (e && e.error && e.error.message ? e.error.message : '네트워크 확인'); } catch (x) { /* noop */ } });
+      map.on('error', function (e) {
+        try {
+          if (e && e.sourceId === 'vw-sat') return;   /* 위성 타일 일부 오류는 배경 오류로 덮지 않음 */
+          var elN = root.querySelector('#p3note');
+          if (elN) elN.textContent = (noteBase ? noteBase + ' · ' : '') + '3D 타일 오류 — ' + (e && e.error && e.error.message ? e.error.message : '네트워크 확인') + ' · ' + satSuffix();
+        } catch (x) { /* noop */ }
+      });
     });
   }
-  window.NBL_3D = { open: open, close: close, isOpen: function () { return S.open; }, map: function () { return S.map; } };
+  window.NBL_3D = { open: open, close: close, isOpen: function () { return S.open; }, map: function () { return S.map; }, sat: function () { return S.sat || null; } };
 })();
