@@ -1,19 +1,16 @@
 {
  "meta": {
-  "name": "물류센터 캡레이트 참고자료 — 공개 리서치 거래사례 · 권역/유형 통계 · IM 본건 참고",
+  "name": "물류센터 캡레이트 참고자료 — 공개 리서치 거래사례 · 권역/유형 통계",
   "built": "2026-12-29",
   "zone_rule": "권역 평균은 표본 3건 이상일 때만 계산·표시한다",
   "badges": {
-   "public": "공개 리서치",
-   "im": "IM 내부 참고"
+   "public": "공개 리서치"
   },
   "sources": [
-   "Savills Korea Research & Consultancy, 안양물류센터 매입 시장조사(2026.08.10) — 안양물류센터 매입 시장조사(공개 리서치 표 인용, p37·p38·p39·p46·p53·p55·p59)",
-   "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q) — 수도권 상온 물류센터 거래현황 (안양물류센터 매입 IM p11 인용)",
-   "드림물류센터 IM (코람코자산신탁, 2024.12) — 본건 Cap 내부 참고 (Confidential)",
-   "안양물류센터 IM (코람코자산신탁 상장리츠팀, 2026.09) — 본건 Cap 내부 참고 (Strictly Private & Confidential)"
+   "Savills Korea Research & Consultancy, 안양물류센터 매입 시장조사(2026.08.10) — 공개 리서치 표 인용, p37·p38·p39·p46·p53·p55·p59",
+   "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q) — 수도권 상온 물류센터 거래현황"
   ],
-  "note": "NBL 은 내부 팀 전용. 개별 거래사례 20건은 Savills 공개 리서치 표 인용값이고, 본건 Cap(IM 내부 참고)은 구분 배지·출처·기준시점을 분리해 표시한다. 중앙권 Cap 수치는 원문에 없어 만들지 않았다. 이 파일은 pull_market.py 가 data/nbl_market.js 의 cap_reference 로 병합한다(직접 수정 시 pull_market.py 는 기존 cap_assets 만 다시 만든다)."
+  "note": "NBL 은 내부 팀 전용. 개별 거래사례 20건은 Savills 공개 리서치 표 인용값이고, 권역·유형 통계는 젠스타메이트·Savills 공개 리서치 값이다. 중앙권 Cap 수치는 원문에 없어 만들지 않았다. 이 파일은 pull_market.py 가 data/nbl_market.js 의 cap_reference 로 병합한다(직접 수정 시 pull_market.py 는 기존 cap_assets 만 다시 만든다)."
  },
  "cap_deals": [
   {
@@ -95,7 +92,7 @@
    "src": "Savills Korea Research & Consultancy, 안양물류센터 매입 시장조사(2026.08.10) p38",
    "kind": "공개 리서치",
    "grade": "확인(공개 리서치 표, Savills)",
-   "also": "anyang_report p46(Last-mile), anyang_im p13(거래일 2025-07-24, 매도 로지스벨리)"
+   "also": "anyang_report p46(Last-mile)"
   },
   {
    "id": "S-D05",
@@ -297,7 +294,7 @@
    "src": "Savills Korea Research & Consultancy, 안양물류센터 매입 시장조사(2026.08.10) p39",
    "kind": "공개 리서치",
    "grade": "확인(공개 리서치 표, Savills)",
-   "also": "anyang_report p46(Last-mile, Q3/2025), anyang_im p13(거래일 2025-07-24)"
+   "also": "anyang_report p46(Last-mile, Q3/2025)"
   },
   {
    "id": "S-M05",
@@ -318,8 +315,7 @@
    "src": "Savills Korea Research & Consultancy, 안양물류센터 매입 시장조사(2026.08.10) p39",
    "kind": "공개 리서치",
    "grade": "확인(공개 리서치 표, Savills)",
-   "also": "anyang_report p34(Q1/2025, 2,300억, 5,703천원/평, GIC)",
-   "note": "Dream IM(2024.12)의 Stabilized Cap 5.32%(전체 매입가)/5.82%(우선주)와 다른 값 — Savills 표의 3.80%는 거래 시점 실질 기준으로 보임(기준 불명)."
+   "also": "anyang_report p34(Q1/2025, 2,300억, 5,703천원/평, GIC)"
   },
   {
    "id": "S-M06",
@@ -433,7 +429,7 @@
    "volume_eok": 45186,
    "area_man_py": 68.1,
    "asof": "2025년 거래분",
-   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q) — 안양물류센터 매입 IM p11에 인용",
+   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q)",
    "kind": "시장 통계"
   },
   {
@@ -446,7 +442,7 @@
    "volume_eok": 4045,
    "area_man_py": null,
    "asof": "2025년 거래분",
-   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q) — 안양물류센터 매입 IM p11에 인용",
+   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q)",
    "kind": "시장 통계"
   },
   {
@@ -459,7 +455,7 @@
    "volume_eok": 27678,
    "area_man_py": null,
    "asof": "2025년 거래분",
-   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q) — 안양물류센터 매입 IM p11에 인용",
+   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q)",
    "kind": "시장 통계"
   },
   {
@@ -472,7 +468,7 @@
    "volume_eok": 9151,
    "area_man_py": null,
    "asof": "2025년 거래분",
-   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q) — 안양물류센터 매입 IM p11에 인용",
+   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q)",
    "kind": "시장 통계"
   },
   {
@@ -485,7 +481,7 @@
    "volume_eok": 2969,
    "area_man_py": null,
    "asof": "2025년 거래분",
-   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q) — 안양물류센터 매입 IM p11에 인용",
+   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q)",
    "kind": "시장 통계"
   },
   {
@@ -498,7 +494,7 @@
    "volume_eok": null,
    "area_man_py": null,
    "asof": "2025년 거래분",
-   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q) — 안양물류센터 매입 IM p11에 인용",
+   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q)",
    "kind": "시장 통계",
    "note": "원문 지도에 권역명만 표시 — 수치 없음(본건 안양은 중앙권 인접)"
   },
@@ -512,7 +508,7 @@
    "volume_eok": null,
    "area_man_py": null,
    "asof": "2025",
-   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q) — 안양물류센터 매입 IM p11에 인용",
+   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q)",
    "kind": "시장 통계"
   },
   {
@@ -525,7 +521,7 @@
    "volume_eok": null,
    "area_man_py": null,
    "asof": "2026 1Q",
-   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q) — 안양물류센터 매입 IM p11에 인용",
+   "src": "젠스타메이트 · 물류마켓리포트(2025) · 물류마켓리포트(2026 1Q)",
    "kind": "시장 통계",
    "note": "추이('26.1Q 차트): 2024 피크 5.9% → 2025 5.2% → '26.1Q 5.3%. 국고채3년 3.2%, Cap Spread 2.6%p, 개별거래 4.5~5.6%"
   },
@@ -569,125 +565,6 @@
    "asof": "2025~2026 1Q",
    "src": "Savills Korea Research & Consultancy, 안양물류센터 매입 시장조사(2026.08.10) p53",
    "kind": "공개 리서치"
-  },
-  {
-   "zone": "물류센터 (시계열 전망)",
-   "type": "전체",
-   "cap_pct": 5.5,
-   "cap_label": "피크 ('24.1월)",
-   "price_per_py": null,
-   "e_rent": null,
-   "volume_eok": null,
-   "area_man_py": null,
-   "asof": "2024.1",
-   "src": "C&W Research — 드림물류센터 IM p43 (C&W Research, 2024.12 작성)",
-   "kind": "시장 통계"
-  },
-  {
-   "zone": "물류센터 (시계열 전망)",
-   "type": "전체",
-   "cap_pct": 4.5,
-   "cap_label": "'26.1월(F) 전망",
-   "price_per_py": null,
-   "e_rent": null,
-   "volume_eok": null,
-   "area_man_py": null,
-   "asof": "2026.1(F)",
-   "src": "C&W Research — 드림물류센터 IM p43 (C&W Research, 2024.12 작성)",
-   "kind": "시장 통계"
-  },
-  {
-   "zone": "물류센터 (시계열 전망)",
-   "type": "전체",
-   "cap_pct": 4.0,
-   "cap_label": "'26.12월(F) 전망",
-   "price_per_py": null,
-   "e_rent": null,
-   "volume_eok": null,
-   "area_man_py": null,
-   "asof": "2026.12(F)",
-   "src": "C&W Research — 드림물류센터 IM p43 (C&W Research, 2024.12 작성)",
-   "kind": "시장 통계"
-  }
- ],
- "subject_caps": [
-  {
-   "asset": "인천 항동 드림물류센터",
-   "doc": "드림물류센터 IM (코람코자산신탁, 2024년 12월, Confidential)",
-   "kind": "IM 내부 참고",
-   "asof": "2024-12",
-   "src": "드림물류센터 IM p16·p18·p22·p42",
-   "items": [
-    {
-     "label": "Stabilized Cap (매입가 2,300억, 평당 570만원 기준)",
-     "cap_pct": 5.32
-    },
-    {
-     "label": "Stabilized Cap (우선주 2,100억, 평당 521만원 기준)",
-     "cap_pct": 5.82
-    },
-    {
-     "label": "Terminal Cap Rate (예상 매각가 2,727억, 평당 676만원)",
-     "cap_pct": 5.0
-    }
-   ],
-   "note": "Savills p39 거래사례 표의 이 자산 Cap 3.80%(2025.1Q, 드림레미콘→코람코자산신탁)와 다름 — Stabilized(임대 안정화 후) 기준과 거래 시점 실질 기준의 차이로 보이나 Savills 표에 기준 설명이 없음(미확인)."
-  },
-  {
-   "asset": "안양물류센터",
-   "doc": "안양물류센터 IM (코람코자산신탁 상장리츠팀, 2026년 9월, Strictly Private & Confidential)",
-   "kind": "IM 내부 참고",
-   "asof": "2026-09",
-   "src": "안양물류센터 IM p3·p4·p17·p19·p20·p21",
-   "items": [
-    {
-     "label": "매입 Init. Cap Rate = NOI/(매입가-임대보증금), 1년차 NOI 131.05억 / (2,700억-21억)",
-     "cap_pct": 4.89
-    },
-    {
-     "label": "운용기간 평균 Cap Rate 예상",
-     "cap_pct": 5.6
-    },
-    {
-     "label": "1종 우선주 기준 Cap Rate",
-     "cap_pct": 6.8
-    },
-    {
-     "label": "2종 우선주 기준 Cap Rate",
-     "cap_pct": 5.4
-    },
-    {
-     "label": "3종 우선주 기준 Cap Rate",
-     "cap_pct": 5.2
-    },
-    {
-     "label": "매입 Cap Rate 약 (분석가정 표)",
-     "cap_pct": 5.0
-    },
-    {
-     "label": "내재 Exit Cap (IM 매각가치 3,759억 기준)",
-     "cap_pct": 4.86
-    },
-    {
-     "label": "Exit Cap (Savills FS 5.20% · 매각대금 3,667억)",
-     "cap_pct": 5.2
-    }
-   ],
-   "note": "괴리: 본건 Cap IM 4.89% vs Savills 산정 5.16%, Exit Cap IM 내재 4.86% vs Savills FS 5.20%, 매각가치 3,759억 vs 3,667억, 총투자비 2,989억 vs 2,981억 — 두 문서 모두 확인되는 값이며 어느 쪽이 확정안인지는 문서에 없음."
-  },
-  {
-   "asset": "안양물류센터 (본건 산정)",
-   "doc": "Savills Korea Research & Consultancy, 안양물류센터 매입 시장조사(2026.08.10)",
-   "kind": "공개 리서치",
-   "asof": "2026-08-10",
-   "src": "Savills Korea Research & Consultancy, 안양물류센터 매입 시장조사(2026.08.10) p46·p53·p55·p59",
-   "items": [
-    {
-     "label": "Savills 산정 본건 Cap Rate (p46, NOI 139.6억)",
-     "cap_pct": 5.16
-    }
-   ],
-   "note": "적정매입가 2,575~2,929억원(891~1,014만원/평) — Cap 4.77%(수도권 Last-mile 거래 평균)~5.42%(전국 물류 거래 평균) 범위 사용. 본건 거래(매입가 2,700억)는 비공개 딜로 공개 거래사례 목록에는 넣지 않음."
   }
  ]
 }

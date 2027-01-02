@@ -15,7 +15,7 @@ NBL 시장지표 갱신 — 권역별 평당 월 임대료 스냅샷 + 참고 �
      참고 지표(work/nbl_sync/reference_rsquare_logistics.json)를 담는다.
   4) 자산별 캡레이트는 물류 물건(props)·LM notes 에 출처와 함께 적힌 값만 옮긴다.
   5) 외부 리서치·참고 캡레이트(reference_cap_rates.json — Savills 공개 리서치 거래사례 20건,
-     권역·유형 통계, IM 본건 Cap)는 매 실행마다 읽어 cap_reference 로 병합한다.
+     공개 리서치 권역·유형 통계)는 매 실행마다 읽어 cap_reference 로 병합한다.
      이 파일은 pull_market.py 가 다시 써도 지워지지 않는다(별도 원본). 권역 평균은 표본 3건 이상만 계산한다.
 
 정기 갱신: 이 스크립트를 하루 한 번(기존 일일 점검 06:15 스케줄 뒤) 실행하면 된다.
